@@ -127,7 +127,8 @@
     "ajv": "8.20.0",
     "pngjs": "3.4.0",
     "react-native-vision-camera": "5.2.3",
-    "react-native-nitro-image": "0.15.2"
+    "react-native-nitro-image": "0.15.2",
+    "@legendapp/spark-printing": "0.0.7"
   },
   "overrides": {
     "@expo/cli": "55.0.37",

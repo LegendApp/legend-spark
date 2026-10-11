@@ -78,6 +78,7 @@
     "./ui/sheet",
     "./ui/table",
     "./markdown",
-    "./html"
+    "./html",
+    "./printing"
   ]
 }

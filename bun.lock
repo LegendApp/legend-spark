@@ -26,6 +26,7 @@
         "@legendapp/spark-message-dialog": "0.0.7",
         "@legendapp/spark-native-menu": "0.0.7",
         "@legendapp/spark-notifications": "0.0.7",
+        "@legendapp/spark-printing": "0.0.7",
         "@legendapp/spark-processes": "0.0.7",
         "@legendapp/spark-secure-storage": "0.0.7",
         "@legendapp/spark-settings": "0.0.7",
@@ -371,6 +372,7 @@
         "@legendapp/spark-message-dialog": "0.0.7",
         "@legendapp/spark-native-menu": "0.0.7",
         "@legendapp/spark-notifications": "0.0.7",
+        "@legendapp/spark-printing": "0.0.7",
         "@legendapp/spark-processes": "0.0.7",
         "@legendapp/spark-secure-storage": "0.0.7",
         "@legendapp/spark-settings": "0.0.7",
@@ -582,6 +584,17 @@
     },
     "packages/notifications": {
       "name": "@legendapp/spark-notifications",
+      "version": "0.0.7",
+      "dependencies": {
+        "@legendapp/spark-desktop-app": "0.0.7",
+      },
+      "peerDependencies": {
+        "react": "^19.2.0",
+        "react-native": "0.83.10",
+      },
+    },
+    "packages/printing": {
+      "name": "@legendapp/spark-printing",
       "version": "0.0.7",
       "dependencies": {
         "@legendapp/spark-desktop-app": "0.0.7",
@@ -1151,6 +1164,8 @@
     "@legendapp/spark-native-menu": ["@legendapp/spark-native-menu@workspace:packages/native-menu"],
 
     "@legendapp/spark-notifications": ["@legendapp/spark-notifications@workspace:packages/notifications"],
+
+    "@legendapp/spark-printing": ["@legendapp/spark-printing@workspace:packages/printing"],
 
     "@legendapp/spark-processes": ["@legendapp/spark-processes@workspace:packages/processes"],
 
