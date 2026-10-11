@@ -32,6 +32,10 @@ static void SparkInvalid(RCTPromiseRejectBlock reject, NSString *message) { reje
 // The harness strips imports, SparkTestDriver.h included; these apps are never driven.
 static BOOL SparkTestDriverActive(void) { return NO; }
 static BOOL SparkSafeMode(void) { return NO; }
+typedef void (^SparkTestDriverReply)(NSDictionary *reply);
+typedef void (^SparkTestDriverHandler)(NSDictionary *request, SparkTestDriverReply reply);
+static NSMutableDictionary<NSString *, SparkTestDriverHandler> *driverCommands;
+static void SparkTestDriverRegisterCommand(NSString *name, SparkTestDriverHandler handler) { if (!driverCommands) driverCommands = [NSMutableDictionary new]; driverCommands[name] = handler; }
 // ACTUAL_IMPLEMENTATION
 @interface TestWindow : NSObject
 @property (weak) id<NSWindowDelegate> delegate;
@@ -46,6 +50,34 @@ static BOOL SparkSafeMode(void) { return NO; }
 - (void)close { self.closed = YES; [self.delegate windowWillClose:[NSNotification notificationWithName:NSWindowWillCloseNotification object:self]]; }
 @end
 static void Pump() { for (int i=0; i<20; ++i) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]]; }
+static NSString *failure = nil, *reply = nil;
+static void Call(RNDesktopWindows *api, NSString *method, NSDictionary *args) {
+  failure = nil; reply = nil; [api call:method args:SparkJSON(args) resolve:^(id value) { reply = value; } reject:^(NSString *code, NSString *, NSError *) { failure = code; }]; Pump();
+}
+static NSDictionary *DriverCommand(NSString *name, NSDictionary *request) {
+  __block NSDictionary *answer = nil; driverCommands[name](request, ^(NSDictionary *value) { answer = value; }); Pump(); return answer;
+}
+// Display observation through the module: observe returns a snapshot with the current sequence, the driver's
+// simulated source reaches listeners as displaysChanged, and unobserve stops native observation.
+static void TestDisplays(RNDesktopWindows *api) {
+  Call(api, @"observeDisplays", @{}); assert(!failure);
+  NSDictionary *snapshot = SparkArgs(reply); double sequence = [snapshot[@"sequence"] doubleValue];
+  assert([snapshot[@"displays"] count] == NSScreen.screens.count);
+  NSArray *simulated = @[@{ @"id": @"901", @"primary": @YES }];
+  assert([DriverCommand(@"simulateDisplays", @{ @"displays": simulated })[@"ok"] boolValue]);
+  NSDictionary *event = events.lastObject;
+  assert([event[@"type"] isEqual:@"displaysChanged"] && [event[@"displays"] isEqual:simulated] && [event[@"sequence"] doubleValue] > sequence);
+  Call(api, @"displayDetails", @{}); assert([SparkArgs(reply) isEqual:simulated]);
+  assert([DriverCommand(@"simulateDisplays", @{ @"displays": NSNull.null })[@"ok"] boolValue]);
+  assert([events.lastObject[@"displays"] count] == NSScreen.screens.count);
+  for (id invalid in @[@[], @"901", @[@1]]) assert([DriverCommand(@"simulateDisplays", @{ @"displays": invalid })[@"error"][@"code"] isEqual:@"E_INVALID_ARGUMENT"]);
+  assert([DriverCommand(@"simulateDisplays", @{})[@"error"][@"code"] isEqual:@"E_INVALID_ARGUMENT"]);
+  Call(api, @"unobserveDisplays", @{}); assert(!failure);
+  NSUInteger count = events.count;
+  DriverCommand(@"simulateDisplays", @{ @"displays": simulated }); DriverCommand(@"simulateDisplays", @{ @"displays": NSNull.null });
+  assert(events.count == count);
+  puts("Display observation passed");
+}
 int main() { @autoreleasepool {
   events = [NSMutableArray new]; windows = LegendWindowRegistry.sharedRegistry.windows;
   TestWindow *window = [TestWindow new]; windows[@"editor"] = (NSWindow *)window;
@@ -76,4 +108,5 @@ int main() { @autoreleasepool {
   failure = nil; call(@"closeGuard", @{ @"id": @"editor", @"instanceId": instance, @"guardId": @"guard", @"enabled": @NO });
   assert([failure isEqual:@"E_NOT_FOUND"]); assert(![delegates[@"editor"].instanceId isEqual:instance]);
   puts("Window guards passed");
+  TestDisplays(api);
 } }
