@@ -132,6 +132,23 @@ test("real source, manifest, configuration and resolution transitions recompute 
   }
 }, 20000);
 
+test("a warmed member cache recomputes when its workspace root's patch changes", async () => {
+  const { base } = fixture(), workspace = path.join(base, "ws"), member = path.join(workspace, "apps/member");
+  json(path.join(workspace, "package.json"), { workspaces: ["apps/*"], patchedDependencies: { "native@1": "patches/native.patch" } });
+  fs.mkdirSync(path.join(workspace, "patches"));
+  fs.writeFileSync(path.join(workspace, "patches/native.patch"), "one");
+  json(path.join(workspace, "node_modules/native/package.json"), { name: "native", version: "1", spark: { nativeModules: true } });
+  json(path.join(member, "package.json"), { dependencies: { native: "1" } });
+  json(path.join(member, "app.json"), { expo: { name: "Fixture", platforms: ["macos"] } });
+  const cache = createRuntimeInputCache(member);
+  cleanups.push(() => cache.close());
+  let previous = await settle(cache), next;
+  // Late setup events would recompute the inputs without a patch watch.
+  while ((await new Promise(resolve => setTimeout(resolve, 1000)), next = cache.read()) !== previous) previous = next;
+  fs.writeFileSync(path.join(workspace, "patches/native.patch"), "two");
+  await vi.waitFor(() => expect(cache.read().native[0]!.signature).not.toBe(previous.native[0]!.signature), { timeout: 10000, interval: 100 });
+}, 30000);
+
 test("module root replacement is detected synchronously and rearms source watches", async () => {
   const f = fixture(), cache = f.load();
   const previous = await settle(cache);

@@ -1,7 +1,7 @@
-import { realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { installedPackages, nativePackages, type Package, type NativePackage, type Runtime } from "./project.ts";
+import { appPatchFiles, installedPackages, nativePackages, type Package, type NativePackage, type Runtime } from "./project.ts";
 import { isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
 
 type RuntimeInputs = { native: NativePackage[]; development?: Runtime };
@@ -57,6 +57,11 @@ export function createRuntimeInputCache(root: string) {
         }
       }
     }
+    // Patches from an ancestor workspace root lie outside the package and resolution watches.
+    // Watch the files themselves: a directory watch can miss an in-place edit.
+    const patches = appPatchFiles(root);
+    for (const location of [...patches.roots.flatMap(dir => [dir, ...["package.json", "pnpm-workspace.yaml", "patches"].map(name => path.join(dir, name))]), ...patches.patches.map(patch => patch.file)])
+      if (existsSync(location)) add(location, false);
     const recursiveRoots = [...requested].filter(([, recursive]) => recursive).map(([directory]) => directory);
     const roots = [...requested].filter(([directory]) => !recursiveRoots.some(parent => parent !== directory && directory.startsWith(parent + path.sep)));
     const key = JSON.stringify(roots.map(([directory, recursive]) => [directory, recursive, identity(directory)]));
