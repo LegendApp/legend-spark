@@ -217,6 +217,21 @@ int main() { @autoreleasepool {
   [view updateProps:changedRows oldProps:height];
   CHECK(view.parses == 2 && view.reloads == 3 && Table(view).numberOfRows == 0);
 
+  // AppKit can adjust the inset after mount (automaticallyAdjustsContentInsets). An update that leaves
+  // contentInsetTop unchanged, such as a selection change, keeps the adjusted value; an inset change applies.
+  {
+    RNSidebar *view = [RNSidebar new];
+    [view updateProps:items oldProps:nullptr];
+    NSScrollView *scroll = [view valueForKey:@"scrollView"];
+    scroll.contentInsets = NSEdgeInsetsMake(52, 0, 0, 0);
+    auto reselect = std::make_shared<SidebarProps>(*items); reselect->selectedIdsJson = R"(["inbox"])";
+    [view updateProps:reselect oldProps:items];
+    CHECK(Table(view).selectedRow == 0 && scroll.contentInsets.top == 52);
+    auto inset = std::make_shared<SidebarProps>(*reselect); inset->contentInsetTop = 20;
+    [view updateProps:inset oldProps:reselect];
+    CHECK(scroll.contentInsets.top == 20);
+  }
+
   // Row geometry: the source-list table adds row insets to its column, so the column must fit the clip
   // view rather than match the Sidebar's width, or rows run past the trailing edge.
   SidebarKeyWindow *window = [[SidebarKeyWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
