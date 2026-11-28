@@ -2,7 +2,7 @@ import { patchSourceSHA } from "@legendapp/spark-desktop-config/patch-registry.c
 import { SparkError, validatePackageSettings } from "@legendapp/spark-desktop-config/validation.cjs";
 import { assertEnrichedHtmlPins } from "./enriched-html-pins.ts";
 import { nativeWindowOptions } from "@legendapp/spark-window-options";
-import { prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName } from "@legendapp/spark-desktop-config/native-patches.cjs";
+import { appPatchEntries, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName } from "@legendapp/spark-desktop-config/native-patches.cjs";
 import { macOSReleaseSettings } from "./macos-release.ts";
 import { projectPlatform, architecture, type DesktopPlatform } from "./platform.ts";
 import { resolveHelpers } from "./helpers.ts";
@@ -168,6 +168,20 @@ export function hashFiles(root: string, entries: string[], windows = false, excl
   for (const entry of entries.sort()) visit(entry);
   return hash.digest("hex");
 }
+// Package managers apply the app's and its workspace root's patches without changing a package's version,
+// and the patched files may lie outside the hashed directories (react-native-macos's React/).
+function appPatchDigests(root: string) {
+  const roots = [root];
+  for (let dir = path.dirname(root); dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    const file = path.join(dir, "package.json");
+    if (existsSync(path.join(dir, "pnpm-workspace.yaml")) || existsSync(file) && readJson(file).workspaces) { roots.push(dir); break; }
+  }
+  const digests: Record<string, string> = {};
+  for (const dir of roots)
+    for (const [name, patch] of appPatchEntries(dir, readJson(path.join(dir, "package.json"))))
+      digests[name] = (digests[name] ?? "") + createHash("sha256").update(patch.bytes).digest("hex");
+  return digests;
+}
 export function nativePackages(root: string, { applyExcludes = true } = {}): NativePackage[] {
   assertEnrichedHtmlPins(root);
   const installed = installedPackages(root);
@@ -196,6 +210,7 @@ export function nativePackages(root: string, { applyExcludes = true } = {}): Nat
   // Fold it into the mandatory app module's compatibility signature for Go.
   const adapters = installed.filter(pkg => ["@legendapp/spark-desktop-host", "@legendapp/spark-desktop-config"].includes(pkg.name))
     .map(pkg => hashFiles(pkg.root, ["package.json", "AppDelegate.mm", "SparkCustomize.mm", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], false, [], true)).join(":");
+  const patches = appPatchDigests(root);
   return installed.filter(pkg => !applyExcludes || !excluded.includes(pkg.name))
     .filter(
       (pkg) =>
@@ -210,7 +225,7 @@ export function nativePackages(root: string, { applyExcludes = true } = {}): Nat
       ...pkg,
       sdk: pkg.json.spark?.sdk === true || ["@react-native-async-storage/async-storage", "react-native-webview", "@op-engineering/op-sqlite", "@react-native-runtimes/core", "react-native-nitro-modules"].includes(pkg.name),
       requires: pkg.json.spark?.requires ?? [],
-      signature: (signature => pkg.name === "@legendapp/spark-desktop-app" ? digest(signature + adapters) : signature)(hashFiles(pkg.root, [
+      signature: (signature => pkg.name === "@legendapp/spark-desktop-app" ? digest(signature + adapters) : patches[pkg.name] ? digest(signature + patches[pkg.name]) : signature)(hashFiles(pkg.root, [
         "package.json",
         "ios",
         "macos",

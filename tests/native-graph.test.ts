@@ -14,6 +14,7 @@ import {
   localSigningIdentity,
   projectEnvironment,
   incompatible,
+  runtimeFor,
   selection,
   type NativePackage,
   type Runtime,
@@ -174,6 +175,46 @@ test.each([{}, { sdk: true, requires: ["other"], upstreamIntegrity: "sha512-upst
     } finally { rmSync(root, { recursive: true, force: true }); }
   },
 );
+test("app and workspace patch bytes invalidate native reuse for the patched package only", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "spark-app-patch-hash-"));
+  try {
+    const native = "@scope/patched-native", js = "js-only";
+    const write = (file: string, text: string) => { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); writeFileSync(path.join(root, file), text); };
+    write("patches/@scope+patched-native@1.0.0.patch", "native patch");
+    write("patches/js-only@1.0.0.patch", "js patch");
+    const patchedDependencies = { [`${native}@1.0.0`]: "patches/@scope+patched-native@1.0.0.patch", [`${js}@1.0.0`]: "patches/js-only@1.0.0.patch" };
+    const dependencies = { [native]: "1.0.0", [js]: "1.0.0", "unpatched-native": "1.0.0" };
+    write("package.json", JSON.stringify({ workspaces: ["apps/*"], dependencies, patchedDependencies }));
+    write(`node_modules/${native}/package.json`, JSON.stringify({ name: native, version: "1.0.0" }));
+    write(`node_modules/${native}/Native.podspec`, "pod");
+    // Like React/ in react-native-macos: patched sources outside the hashed directories.
+    write(`node_modules/${native}/React/View.mm`, "postimage");
+    write("node_modules/unpatched-native/package.json", JSON.stringify({ name: "unpatched-native", version: "1.0.0" }));
+    write("node_modules/unpatched-native/Unpatched.podspec", "pod");
+    write(`node_modules/${js}/package.json`, JSON.stringify({ name: js, version: "1.0.0" }));
+    // A workspace app relies on the root declaration; a generated workspace copies it with relative paths.
+    write("apps/app/package.json", JSON.stringify({ dependencies }));
+    write("shell/.generated/host/package.json", JSON.stringify({ dependencies, patchedDependencies: Object.fromEntries(Object.entries(patchedDependencies).map(([key, file]) => [key, `../../../${file}`])) }));
+    const roots = [".", "apps/app", "shell/.generated/host"].map(dir => path.join(root, dir));
+    for (const dir of roots) write(path.join(path.relative(root, dir), "app.json"), JSON.stringify({ expo: { name: "Fixture" } }));
+    const keys = () => roots.map(dir => {
+      const packages = nativePackages(dir);
+      return { signatures: Object.fromEntries(packages.map(pkg => [pkg.name, pkg.signature])), runtime: runtimeFor(dir, packages, "dev").fingerprint };
+    });
+    const initial = keys();
+    expect(keys()).toEqual(initial);
+    write("patches/@scope+patched-native@1.0.0.patch", "edited native patch");
+    write(`node_modules/${native}/React/View.mm`, "edited postimage");
+    const edited = keys();
+    edited.forEach((key, index) => {
+      expect(key.signatures[native]).not.toBe(initial[index]!.signatures[native]);
+      expect(key.signatures["unpatched-native"]).toBe(initial[index]!.signatures["unpatched-native"]);
+      expect(key.runtime).not.toBe(initial[index]!.runtime);
+    });
+    write("patches/js-only@1.0.0.patch", "edited js patch");
+    expect(keys()).toEqual(edited);
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 test("dependency stamps retain package scripts and patch receipts", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "spark-dependency-stamp-"));
   try {
