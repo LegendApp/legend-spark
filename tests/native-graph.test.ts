@@ -6,10 +6,12 @@ import {
   VERSION,
   goConfigurationIssues,
   hashFiles,
+  digest,
   dependencyStamp,
   nativePackages,
   lacksMacOSPod,
   nativePreparationFingerprint,
+  nativePreparationInputs,
   installedPackages,
   localSigningIdentity,
   projectEnvironment,
@@ -257,7 +259,46 @@ test("patch discovery reads pnpm YAML and only an owning workspace root", () => 
     write("outer/patches/native.patch", "edited outer patch");
     expect([standalone, unlisted, inner].map(signature)).toEqual(unpatched);
     expect(signature(listed)).not.toBe(patched);
+    // pnpm's YAML wins over package.json and may list directory globs with a trailing separator; Bun reads only package.json.
+    write("overlap/pnpm-workspace.yaml", "packages:\n  - apps/*/\npatchedDependencies:\n  native-lib@1.0.0: fixes/native.patch\n");
+    write("overlap/package.json", JSON.stringify({ workspaces: ["apps/*"], patchedDependencies: { "native-lib@1.0.0": "bun/native.patch" } }));
+    write("overlap/fixes/native.patch", "pnpm patch");
+    write("overlap/bun/native.patch", "bun patch");
+    const overlap = app("overlap/apps/member");
+    let edits = 0;
+    const active = (file: string) => { const previous = signature(overlap); write(`overlap/${file}`, `edit ${++edits}`); return signature(overlap) !== previous; };
+    expect([active("fixes/native.patch"), active("bun/native.patch")]).toEqual([true, false]);
+    write("overlap/bun.lock", "");
+    expect([active("fixes/native.patch"), active("bun/native.patch")]).toEqual([false, true]);
   } finally { rmSync(base, { recursive: true, force: true }); }
+});
+test("the preparation key follows sources a patch adds, removes or renames, not its hunks", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "spark-patch-sources-"));
+  try {
+    const write = (file: string, text: string) => { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); writeFileSync(path.join(root, file), text); };
+    write("app.json", JSON.stringify({ expo: { name: "Fixture" } }));
+    write("package.json", JSON.stringify({ dependencies: { "native-lib": "1.0.0" } }));
+    write("node_modules/native-lib/package.json", JSON.stringify({ name: "native-lib", version: "1.0.0" }));
+    write("node_modules/native-lib/Native.podspec", "s.source_files = 'React/*.mm'");
+    const moduleRoot = path.join(root, "node_modules/native-lib");
+    expect(nativePreparationInputs(root, nativePackages(root)).packages[0]![2]).toBe(digest(hashFiles(moduleRoot, ["package.json", "src", "Native.podspec"]) + "[]"));
+    write("package.json", JSON.stringify({ dependencies: { "native-lib": "1.0.0" }, patchedDependencies: { "native-lib@1.0.0": "patches/native.patch" } }));
+    const key = (patch: string) => { write("patches/native.patch", patch); return nativePreparationFingerprint(root, nativePackages(root)); };
+    const edit = (line: string) => `diff --git a/React/View.mm b/React/View.mm\n--- a/React/View.mm\n+++ b/React/View.mm\n@@ -1,3 +1,3 @@\n /*\n--- /dev/null\n${line}\n */\n`;
+    const add = (name: string) => `diff --git a/${name} b/${name}\nnew file mode 100644\n--- /dev/null\n+++ b/${name}\t\n@@ -0,0 +1 @@\n+added\n`;
+    const body = key(edit("+ordinary"));
+    // Hunk lines that look like file headers are body edits.
+    expect(key(edit("+++ b/React/View.mm"))).toBe(body);
+    // A patch edited after install may no longer parse.
+    expect(key(edit("+ordinary") + "+stray\n")).not.toBe(body);
+    const sources = [
+      add("React/New One.mm"),
+      add("React/New Two.mm"),
+      "diff --git a/React/View.mm b/React/Renamed.mm\nsimilarity index 100%\nrename from React/View.mm\nrename to React/Renamed.mm\n",
+      "diff --git a/React/View.mm b/React/View.mm\ndeleted file mode 100644\n--- a/React/View.mm\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\n",
+    ].map(key);
+    expect(new Set([body, ...sources]).size).toBe(5);
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 test("dependency stamps retain package scripts and patch receipts", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "spark-dependency-stamp-"));

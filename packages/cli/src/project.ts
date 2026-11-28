@@ -20,6 +20,7 @@ import path from "node:path";
 
 import { readJson, writeJson } from "./json.ts";
 import { readPnpmConfig } from "./package-manager-config.ts";
+import { parsePatch } from "diff";
 export { readJson, writeJson };
 
 export const VERSION = "0.0.7";
@@ -170,22 +171,25 @@ export function hashFiles(root: string, entries: string[], windows = false, excl
   return hash.digest("hex");
 }
 function patchManifest(dir: string) {
-  const pnpm = existsSync(path.join(dir, "pnpm-workspace.yaml")) ? readPnpmConfig(dir).toJS() ?? {} : undefined;
   const json = existsSync(path.join(dir, "package.json")) ? readJson(path.join(dir, "package.json")) : {};
+  // pnpm's YAML overrides package.json; Bun reads only package.json.
+  const manager = json.packageManager?.split("@")[0] ?? (["bun.lock", "bun.lockb"].some(lock => existsSync(path.join(dir, lock))) ? "bun" : "pnpm");
+  const pnpm = manager === "pnpm" && existsSync(path.join(dir, "pnpm-workspace.yaml")) ? readPnpmConfig(dir).toJS() ?? {} : undefined;
   const workspaces = pnpm ? pnpm.packages ?? [] : Array.isArray(json.workspaces) ? json.workspaces : json.workspaces && (json.workspaces.packages ?? []);
-  return { dir, workspaces: workspaces as string[] | undefined, json: { ...json, patchedDependencies: { ...pnpm?.patchedDependencies, ...json.patchedDependencies } } };
+  return { dir, workspaces: workspaces as string[] | undefined, json: { ...json, patchedDependencies: { ...json.patchedDependencies, ...pnpm?.patchedDependencies } } };
 }
 // Package managers apply the app's and its workspace root's patches without changing a package's version,
 // and the patched files may lie outside the hashed directories (react-native-macos's React/).
 export function appPatchFiles(root: string) {
-  const roots = [patchManifest(root)];
+  const roots = [patchManifest(root)], inspected = [root];
   for (let dir = path.dirname(root); !roots[0]!.workspaces && dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    inspected.push(dir);
     let workspace;
     // An unrelated ancestor's manifest may be malformed.
     try { workspace = patchManifest(dir); } catch { continue; }
     if (!workspace.workspaces) continue;
     const member = path.relative(dir, root).split(path.sep).join("/");
-    const matches = (negated: boolean) => workspace.workspaces!.some(pattern => pattern.startsWith("!") === negated && path.matchesGlob(member, path.posix.normalize(pattern.slice(+negated))));
+    const matches = (negated: boolean) => workspace.workspaces!.some(pattern => pattern.startsWith("!") === negated && path.matchesGlob(member, path.posix.normalize(pattern.slice(+negated)).replace(/\/$/, "")));
     if (matches(false) && !matches(true)) roots.push(workspace);
     break;
   }
@@ -196,7 +200,7 @@ export function appPatchFiles(root: string) {
       const file = path.resolve(dir, patch.file);
       patches.set(`${name}\0${file}`, { name, file, bytes: patch.bytes });
     }
-  return { roots: roots.map(({ dir }) => dir), patches: [...patches].sort(([a], [b]) => a < b ? -1 : 1).map(([, patch]) => patch) };
+  return { roots: roots.map(({ dir }) => dir), manifests: inspected.flatMap(dir => ["package.json", "pnpm-workspace.yaml"].map(name => path.join(dir, name))), patches: [...patches].sort(([a], [b]) => a < b ? -1 : 1).map(([, patch]) => patch) };
 }
 export function nativePackages(root: string, { applyExcludes = true } = {}): NativePackage[] {
   assertEnrichedHtmlPins(root);
@@ -353,6 +357,16 @@ function nativeSourceNames(root: string) {
   return ["macos", "ios", "cpp", "common"].filter(directory => existsSync(path.join(root, directory)))
     .flatMap(directory => readdirSync(path.join(root, directory), { recursive: true }).map(name => path.join(directory, String(name)))).sort();
 }
+function patchedSourceList(text: string) {
+  let files;
+  // Until the package manager rejects a malformed patch, any edit to it may change the source list.
+  try { files = parsePatch(text); } catch { return [text]; }
+  return [
+    ...files.filter(file => file.oldFileName === "/dev/null" || file.newFileName === "/dev/null").map(file => `${file.oldFileName}\0${file.newFileName}`),
+    // parsePatch skips Git's extended headers, which a hunk line cannot resemble.
+    ...text.match(/^(?:rename|copy) (?:from|to) .*$/gm) ?? [],
+  ];
+}
 export function nativePreparationInputs(root: string, packages: NativePackage[]) {
   const patches = appPatchFiles(root).patches;
   return {
@@ -366,9 +380,8 @@ export function nativePreparationInputs(root: string, packages: NativePackage[])
         p.json.codegenConfig?.jsSrcsDir ?? "src",
         ...readdirSync(p.root).filter((name) => name.endsWith(".podspec")),
       ]) + JSON.stringify(nativeSourceNames(p.root))
-        // A patch can add or delete a source outside those directories, such as react-native-macos's React/.
-        + patches.filter(patch => patch.name === p.name).flatMap(patch => [...patch.bytes.toString().matchAll(/^--- (\S+).*\n\+\+\+ (\S+)/gm)])
-          .filter(([, from, to]) => from === "/dev/null" || to === "/dev/null").map(([, from, to]) => `\0${from}\0${to}`).join("")),
+        // A patch can add, delete or rename a source outside those directories, such as react-native-macos's React/.
+        + patches.filter(patch => patch.name === p.name).flatMap(patch => patchedSourceList(patch.bytes.toString())).map(file => `\0${file}`).join("")),
     ] as const),
     plugin: hostSourceSignature(root),
   };

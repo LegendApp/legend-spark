@@ -43,6 +43,7 @@ export function createRuntimeInputCache(root: string) {
     const add = (location: string, recursive: boolean) => {
       const directory = realpathSync(location);
       requested.set(directory, recursive || requested.get(directory) || false);
+      return directory;
     };
     const paths = new Map<string, string | null>();
     for (const pkg of [{ root, json: {} }, ...installed]) {
@@ -57,13 +58,13 @@ export function createRuntimeInputCache(root: string) {
         }
       }
     }
-    // Patches from an ancestor workspace root lie outside the package and resolution watches.
-    // Watch the files themselves: a directory watch can miss an in-place edit.
+    // Patches and workspace manifests that decide ownership may lie outside the package and resolution watches.
+    // Watch the files themselves, even under a recursive watch: a directory watch can miss an in-place edit.
     const patches = appPatchFiles(root);
-    for (const location of [...patches.roots.flatMap(dir => [dir, ...["package.json", "pnpm-workspace.yaml", "patches"].map(name => path.join(dir, name))]), ...patches.patches.map(patch => patch.file)])
-      if (existsSync(location)) add(location, false);
+    const files = new Set([...patches.manifests, ...patches.patches.map(patch => patch.file)].filter(file => existsSync(file)).map(file => add(file, false)));
+    for (const directory of patches.roots.flatMap(dir => [dir, path.join(dir, "patches")])) if (existsSync(directory)) add(directory, false);
     const recursiveRoots = [...requested].filter(([, recursive]) => recursive).map(([directory]) => directory);
-    const roots = [...requested].filter(([directory]) => !recursiveRoots.some(parent => parent !== directory && directory.startsWith(parent + path.sep)));
+    const roots = [...requested].filter(([directory]) => files.has(directory) || !recursiveRoots.some(parent => parent !== directory && directory.startsWith(parent + path.sep)));
     const key = JSON.stringify(roots.map(([directory, recursive]) => [directory, recursive, identity(directory)]));
     if (key === observedRoots) { resolutionPaths = paths; return; }
     const next: FSWatcher[] = [];

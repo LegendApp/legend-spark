@@ -281,17 +281,17 @@ test("codegen and podspec edits update Pods without regenerating the native proj
 
 test("patch body edits compile incrementally, while patch-added or removed sources update Pods", async () => {
   const patch = (body: string) => write(path.join(root, "patches/fixture.patch"), `--- a/React/View.mm\n+++ b/React/View.mm\n${body}`);
-  patch("-old\n+new\n");
+  patch("@@ -1 +1 @@\n-old\n+new\n");
   writeJson(path.join(root, "package.json"), { main: "index.ts", dependencies: { fixture: "1.0.0" }, patchedDependencies: { "fixture@1.0.0": "patches/fixture.patch" } });
   await build(root, "dev");
-  patch("-old\n+newer\n");
+  patch("@@ -1 +1 @@\n-old\n+newer\n");
   await build(root, "dev");
   expect([commandCount("pod"), commandCount("xcodebuild")]).toEqual([1, 2]);
-  patch("-old\n+newer\n--- /dev/null\n+++ b/React/Added.mm\n+added\n");
+  patch("@@ -1 +1 @@\n-old\n+newer\n--- /dev/null\n+++ b/React/Added.mm\n@@ -0,0 +1 @@\n+added\n");
   write(path.join(moduleRoot, "React/Added.mm"), "added");
   await build(root, "dev");
   expect([commandCount("pod"), commandCount("xcodebuild")]).toEqual([2, 3]);
-  patch("-old\n+newer\n");
+  patch("@@ -1 +1 @@\n-old\n+newer\n");
   rmSync(path.join(moduleRoot, "React/Added.mm"));
   await build(root, "dev");
   expect([commandCount("pod"), commandCount("xcodebuild")]).toEqual([3, 4]);
