@@ -1,7 +1,7 @@
-import { realpathSync, statSync, watch, type FSWatcher } from "node:fs";
+import { existsSync, realpathSync, statSync, watch, type FSWatcher } from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { installedPackages, nativePackages, type Package, type NativePackage, type Runtime } from "./project.ts";
+import { appPatchFiles, installedPackages, nativePackages, type Package, type NativePackage, type Runtime } from "./project.ts";
 import { isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
 
 type RuntimeInputs = { native: NativePackage[]; development?: Runtime };
@@ -43,6 +43,7 @@ export function createRuntimeInputCache(root: string) {
     const add = (location: string, recursive: boolean) => {
       const directory = realpathSync(location);
       requested.set(directory, recursive || requested.get(directory) || false);
+      return directory;
     };
     const paths = new Map<string, string | null>();
     for (const pkg of [{ root, json: {} }, ...installed]) {
@@ -57,8 +58,13 @@ export function createRuntimeInputCache(root: string) {
         }
       }
     }
+    // Patches and workspace manifests that decide ownership may lie outside the package and resolution watches.
+    // Watch the files themselves, even under a recursive watch: a directory watch can miss an in-place edit.
+    const patches = appPatchFiles(root);
+    const files = new Set([...patches.manifests, ...patches.patches.map(patch => patch.file)].filter(file => existsSync(file)).map(file => add(file, false)));
+    for (const directory of patches.roots.flatMap(dir => [dir, path.join(dir, "patches")])) if (existsSync(directory)) add(directory, false);
     const recursiveRoots = [...requested].filter(([, recursive]) => recursive).map(([directory]) => directory);
-    const roots = [...requested].filter(([directory]) => !recursiveRoots.some(parent => parent !== directory && directory.startsWith(parent + path.sep)));
+    const roots = [...requested].filter(([directory]) => files.has(directory) || !recursiveRoots.some(parent => parent !== directory && directory.startsWith(parent + path.sep)));
     const key = JSON.stringify(roots.map(([directory, recursive]) => [directory, recursive, identity(directory)]));
     if (key === observedRoots) { resolutionPaths = paths; return; }
     const next: FSWatcher[] = [];

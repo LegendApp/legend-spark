@@ -2,7 +2,7 @@ import { patchSourceSHA } from "@legendapp/spark-desktop-config/patch-registry.c
 import { SparkError, validatePackageSettings } from "@legendapp/spark-desktop-config/validation.cjs";
 import { assertEnrichedHtmlPins } from "./enriched-html-pins.ts";
 import { nativeWindowOptions } from "@legendapp/spark-window-options";
-import { prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName } from "@legendapp/spark-desktop-config/native-patches.cjs";
+import { appPatchEntries, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName } from "@legendapp/spark-desktop-config/native-patches.cjs";
 import { macOSReleaseSettings } from "./macos-release.ts";
 import { projectPlatform, architecture, type DesktopPlatform } from "./platform.ts";
 import { resolveHelpers } from "./helpers.ts";
@@ -19,6 +19,8 @@ import {
 import path from "node:path";
 
 import { readJson, writeJson } from "./json.ts";
+import { readPnpmConfig } from "./package-manager-config.ts";
+import { parsePatch } from "diff";
 export { readJson, writeJson };
 
 export const VERSION = "0.0.7";
@@ -168,6 +170,38 @@ export function hashFiles(root: string, entries: string[], windows = false, excl
   for (const entry of entries.sort()) visit(entry);
   return hash.digest("hex");
 }
+function patchManifest(dir: string) {
+  const json = existsSync(path.join(dir, "package.json")) ? readJson(path.join(dir, "package.json")) : {};
+  // pnpm's YAML overrides package.json; Bun reads only package.json.
+  const manager = json.packageManager?.split("@")[0] ?? (["bun.lock", "bun.lockb"].some(lock => existsSync(path.join(dir, lock))) ? "bun" : "pnpm");
+  const pnpm = manager === "pnpm" && existsSync(path.join(dir, "pnpm-workspace.yaml")) ? readPnpmConfig(dir).toJS() ?? {} : undefined;
+  const workspaces = pnpm ? pnpm.packages ?? [] : Array.isArray(json.workspaces) ? json.workspaces : json.workspaces && (json.workspaces.packages ?? []);
+  return { dir, workspaces: workspaces as string[] | undefined, json: { ...json, patchedDependencies: { ...json.patchedDependencies, ...pnpm?.patchedDependencies } } };
+}
+// Package managers apply the app's and its workspace root's patches without changing a package's version,
+// and the patched files may lie outside the hashed directories (react-native-macos's React/).
+export function appPatchFiles(root: string) {
+  const roots = [patchManifest(root)], inspected = [root];
+  for (let dir = path.dirname(root); !roots[0]!.workspaces && dir !== path.dirname(dir); dir = path.dirname(dir)) {
+    inspected.push(dir);
+    let workspace;
+    // An unrelated ancestor's manifest may be malformed.
+    try { workspace = patchManifest(dir); } catch { continue; }
+    if (!workspace.workspaces) continue;
+    const member = path.relative(dir, root).split(path.sep).join("/");
+    const matches = (negated: boolean) => workspace.workspaces!.some(pattern => pattern.startsWith("!") === negated && path.matchesGlob(member, path.posix.normalize(pattern.slice(+negated)).replace(/\/$/, "")));
+    if (matches(false) && !matches(true)) roots.push(workspace);
+    break;
+  }
+  // A member may list the root's patch file again; patch-package series files stay distinct.
+  const patches = new Map<string, { name: string; file: string; bytes: Buffer }>();
+  for (const { dir, json } of roots)
+    for (const [name, patch] of appPatchEntries(dir, json)) {
+      const file = path.resolve(dir, patch.file);
+      patches.set(`${name}\0${file}`, { name, file, bytes: patch.bytes });
+    }
+  return { roots: roots.map(({ dir }) => dir), manifests: inspected.flatMap(dir => ["package.json", "pnpm-workspace.yaml"].map(name => path.join(dir, name))), patches: [...patches].sort(([a], [b]) => a < b ? -1 : 1).map(([, patch]) => patch) };
+}
 export function nativePackages(root: string, { applyExcludes = true } = {}): NativePackage[] {
   assertEnrichedHtmlPins(root);
   const installed = installedPackages(root);
@@ -196,6 +230,12 @@ export function nativePackages(root: string, { applyExcludes = true } = {}): Nat
   // Fold it into the mandatory app module's compatibility signature for Go.
   const adapters = installed.filter(pkg => ["@legendapp/spark-desktop-host", "@legendapp/spark-desktop-config"].includes(pkg.name))
     .map(pkg => hashFiles(pkg.root, ["package.json", "AppDelegate.mm", "SparkCustomize.mm", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], false, [], true)).join(":");
+  const patches = appPatchFiles(root).patches;
+  const fold = (name: string, signature: string) => {
+    const suffix = name === "@legendapp/spark-desktop-app" ? adapters
+      : patches.filter(patch => patch.name === name).map(patch => createHash("sha256").update(patch.bytes).digest("hex")).join("");
+    return suffix || name === "@legendapp/spark-desktop-app" ? digest(signature + suffix) : signature;
+  };
   return installed.filter(pkg => !applyExcludes || !excluded.includes(pkg.name))
     .filter(
       (pkg) =>
@@ -210,7 +250,7 @@ export function nativePackages(root: string, { applyExcludes = true } = {}): Nat
       ...pkg,
       sdk: pkg.json.spark?.sdk === true || ["@react-native-async-storage/async-storage", "react-native-webview", "@op-engineering/op-sqlite", "@react-native-runtimes/core", "react-native-nitro-modules"].includes(pkg.name),
       requires: pkg.json.spark?.requires ?? [],
-      signature: (signature => pkg.name === "@legendapp/spark-desktop-app" ? digest(signature + adapters) : signature)(hashFiles(pkg.root, [
+      signature: fold(pkg.name, hashFiles(pkg.root, [
         "package.json",
         "ios",
         "macos",
@@ -317,7 +357,18 @@ function nativeSourceNames(root: string) {
   return ["macos", "ios", "cpp", "common"].filter(directory => existsSync(path.join(root, directory)))
     .flatMap(directory => readdirSync(path.join(root, directory), { recursive: true }).map(name => path.join(directory, String(name)))).sort();
 }
+function patchedSourceList(text: string) {
+  let files;
+  // Until the package manager rejects a malformed patch, any edit to it may change the source list.
+  try { files = parsePatch(text); } catch { return [text]; }
+  return [
+    ...files.filter(file => file.oldFileName === "/dev/null" || file.newFileName === "/dev/null").map(file => `${file.oldFileName}\0${file.newFileName}`),
+    // parsePatch skips Git's extended headers, which a hunk line cannot resemble.
+    ...text.match(/^(?:rename|copy) (?:from|to) .*$/gm) ?? [],
+  ];
+}
 export function nativePreparationInputs(root: string, packages: NativePackage[]) {
+  const patches = appPatchFiles(root).patches;
   return {
     config: readAppConfig(root),
     packages: packages.map((p) => [
@@ -328,7 +379,9 @@ export function nativePreparationInputs(root: string, packages: NativePackage[])
         "package.json",
         p.json.codegenConfig?.jsSrcsDir ?? "src",
         ...readdirSync(p.root).filter((name) => name.endsWith(".podspec")),
-      ]) + JSON.stringify(nativeSourceNames(p.root))),
+      ]) + JSON.stringify(nativeSourceNames(p.root))
+        // A patch can add, delete or rename a source outside those directories, such as react-native-macos's React/.
+        + patches.filter(patch => patch.name === p.name).flatMap(patch => patchedSourceList(patch.bytes.toString())).map(file => `\0${file}`).join("")),
     ] as const),
     plugin: hostSourceSignature(root),
   };

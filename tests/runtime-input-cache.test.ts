@@ -132,6 +132,40 @@ test("real source, manifest, configuration and resolution transitions recompute 
   }
 }, 20000);
 
+test("a warmed member cache recomputes when its patches or workspace membership change", async () => {
+  const base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "spark-input-cache-")));
+  cleanups.push(() => fs.rmSync(base, { recursive: true, force: true }));
+  // Every watch is fake and events arrive by hand: FSEvents delivery timing is not deterministic.
+  watching.base = path.join(base, "unwatched");
+  const workspace = path.join(base, "ws"), member = path.join(workspace, "apps/member"), manifest = path.join(workspace, "package.json");
+  const workspacePatch = path.join(workspace, "patches/native.patch"), memberPatch = path.join(member, "patches/native.patch");
+  json(manifest, { workspaces: ["apps/*", "!apps/member"], patchedDependencies: { "native@1": "patches/native.patch" } });
+  json(path.join(workspace, "node_modules/native/package.json"), { name: "native", version: "1", spark: { nativeModules: true } });
+  json(path.join(member, "package.json"), { dependencies: { native: "1" }, patchedDependencies: { "native@1": "patches/native.patch" } });
+  json(path.join(member, "app.json"), { expo: { name: "Fixture", platforms: ["macos"] } });
+  for (const file of [workspacePatch, memberPatch]) json(file, "one");
+  const cache = createRuntimeInputCache(member);
+  cleanups.push(() => cache.close());
+  const deliver = async (location: string, value: unknown) => {
+    cache.read();
+    await new Promise(setImmediate);
+    const previous = cache.read();
+    expect(cache.read()).toBe(previous);
+    json(location, value);
+    const call = vi.mocked(fs.watch).mock.calls.filter(([target]) => String(target) === location).at(-1) as unknown as [string, object, fs.WatchListener<string>] | undefined;
+    expect(call, location).toBeDefined();
+    call![2]("change", path.basename(location));
+    const next = cache.read().native[0]!.signature;
+    expect(next).not.toBe(previous.native[0]!.signature);
+    expect(next).toBe(nativePackages(member)[0]!.signature);
+  };
+  // The member's own patch lies under its recursive watch, which can miss an in-place edit.
+  await deliver(memberPatch, "two");
+  // Including the member adopts its workspace's patch.
+  await deliver(manifest, { workspaces: ["apps/*"], patchedDependencies: { "native@1": "patches/native.patch" } });
+  await deliver(workspacePatch, "two");
+});
+
 test("module root replacement is detected synchronously and rearms source watches", async () => {
   const f = fixture(), cache = f.load();
   const previous = await settle(cache);

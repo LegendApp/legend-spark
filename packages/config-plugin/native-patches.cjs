@@ -399,4 +399,4 @@ function patchExpoComputerName(expo) {
   fs.renameSync(temporary, file);
 }
 
-module.exports = { appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatches, layerPatches, resolveManifest, withoutReceipt };
+module.exports = { appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };
