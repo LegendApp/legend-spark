@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, renameSync, cpSync } from "node:fs";
 import path from "node:path";
@@ -16,11 +16,17 @@ export async function packAudio(root: string, output: string) {
   const pin = readJson(path.join(root, "patches/workspace/upstream.json"))["expo-audio"];
   const cache = path.join(root, ".spark/vendor/audio"); mkdirSync(cache, { recursive: true }); mkdirSync(output, { recursive: true });
   const archive = path.join(cache, "upstream.tgz");
-  if (!existsSync(archive)) {
+  const matchesIntegrity = (bytes: Uint8Array) => `sha512-${createHash("sha512").update(bytes).digest("base64")}` === pin.integrity;
+  const hasArchive = existsSync(archive);
+  if (!hasArchive || !matchesIntegrity(readFileSync(archive))) {
+    if (hasArchive) rmSync(archive);
     const response = await fetch(pin.url); if (!response.ok) throw new Error(`Download expo-audio: HTTP ${response.status}`);
-    writeFileSync(archive, new Uint8Array(await response.arrayBuffer()));
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (!matchesIntegrity(bytes)) throw new Error("Integrity mismatch: expo-audio");
+    const temporary = `${archive}.tmp-${process.pid}-${randomUUID()}`;
+    try { writeFileSync(temporary, bytes, { flag: "wx" }); renameSync(temporary, archive); }
+    finally { rmSync(temporary, { force: true }); }
   }
-  if (`sha512-${createHash("sha512").update(readFileSync(archive)).digest("base64")}` !== pin.integrity) throw new Error("Integrity mismatch: expo-audio");
   const stage = path.join(cache, "stage"); rmSync(stage, { recursive: true, force: true }); mkdirSync(stage);
   await run(root, ["tar", "-xzf", archive, "--strip-components=1", "-C", stage], { capture: true });
   if (readJson(path.join(stage, "package.json")).version !== pin.version) throw new Error("Unexpected expo-audio version");
