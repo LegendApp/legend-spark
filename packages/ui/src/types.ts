@@ -38,7 +38,16 @@ export interface CheckboxProps extends ControlProps {
   onValueChange: (value: boolean) => void;
   children?: string;
 }
+export interface TextInputFocusRef { focus(): void; blur(): void }
 interface TextInputCommonProps extends ControlProps {
+  /** AppKit focus and single-line submission. Other platforms reject this option. */
+  macos?: {
+    focusRef?: Ref<TextInputFocusRef>;
+    onFocus?: () => void;
+    onBlur?: () => void;
+    /** Handles single-line Return without blurring. Multiline Return keeps inserting newlines. */
+    onSubmitEditing?: () => void;
+  };
   /** Shown while the input is empty. */
   placeholder?: string;
   /** Several lines that wrap and scroll (an NSTextView on macOS, a `textarea` on web); Return inserts a newline. Defaults to one line. */

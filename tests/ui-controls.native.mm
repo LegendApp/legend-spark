@@ -7,7 +7,7 @@ namespace facebook::react {
 struct Props { using Shared = std::shared_ptr<const Props>; virtual ~Props() = default; };
 struct SparkTextInputProps : Props {
   std::string defaultText, text, testId, accessibilityLabel, placeholder;
-  bool controlled = false, disabled = false, multiline = false;
+  bool controlled = false, disabled = false, multiline = false, handlesSubmit = false;
   int eventCount = 0;
 };
 struct TextInputSearchProps : SparkTextInputProps { std::string appearance; };
@@ -31,7 +31,14 @@ struct SparkButtonProps : Props { std::string title, accessibilityLabel, testId,
 struct EventEmitter { using Shared = std::shared_ptr<const EventEmitter>; virtual ~EventEmitter() = default; };
 struct TextChange { std::string text; int eventCount; };
 static std::vector<TextChange> changes;
-struct SparkTextInputEventEmitter : EventEmitter { void onTextChange(TextChange event) const { changes.push_back(event); } };
+static int inputFocuses = 0, inputBlurs = 0, inputSubmits = 0;
+struct SparkTextInputEventEmitter : EventEmitter {
+  struct Empty {};
+  void onTextChange(TextChange event) const { changes.push_back(event); }
+  void onInputFocus(Empty) const { ++inputFocuses; }
+  void onInputBlur(Empty) const { ++inputBlurs; }
+  void onSubmitEditing(Empty) const { ++inputSubmits; }
+};
 struct NativeSelectEventEmitter : EventEmitter {
   struct OnValueChange { std::string value; };
   void onValueChange(OnValueChange event) const {}
@@ -122,6 +129,18 @@ static NSColor *RCTUIColorFromSharedColor(const SharedColor &value) { return val
 @interface RNSparkProgressIndicator : RCTViewComponentView @end
 @interface RNSparkRadioGroup : RCTViewComponentView @end
 static void RCTTextInputSearchHandleCommand(id view, const NSString *name, const NSArray *args) {}
+@protocol RCTSparkTextInputViewProtocol
+- (void)focus;
+- (void)blur;
+@end
+static void RCTSparkTextInputHandleCommand(id<RCTSparkTextInputViewProtocol> view, const NSString *name, const NSArray *args) {
+  if ([name isEqual:@"focus"]) [view focus];
+  if ([name isEqual:@"blur"]) [view blur];
+}
+@interface SparkMarkedTextView : NSTextView @end
+@implementation SparkMarkedTextView
+- (BOOL)hasMarkedText { return YES; }
+@end
 // ACTUAL_IMPLEMENTATION
 static void Update(RNSparkTextInput *view, std::shared_ptr<SparkTextInputProps> props) { [view updateProps:props oldProps:view->_props]; }
 int main() { @autoreleasepool {
@@ -169,6 +188,67 @@ int main() { @autoreleasepool {
   props = std::make_shared<SparkTextInputProps>(*props); props->disabled = true; Update(view, props); assert(!textView.editable);
   props = std::make_shared<SparkTextInputProps>(*props); props->disabled = false; props->multiline = false; Update(view, props);
   assert(textView.enclosingScrollView.superview == nil && field.superview == view && [field.stringValue isEqual:@"x"]);
+  assert(field.bezelStyle == NSTextFieldRoundedBezel && field.cell.isScrollable && !field.cell.wraps);
+  NSTextView *editor = [NSTextView new];
+  assert(![view control:field textView:editor doCommandBySelector:@selector(insertNewline:)]);
+  props->handlesSubmit = true; Update(view, props);
+  assert(![view control:field textView:editor doCommandBySelector:@selector(insertTab:)]);
+  assert(![view control:field textView:[SparkMarkedTextView new] doCommandBySelector:@selector(insertNewline:)]);
+  assert([view control:field textView:editor doCommandBySelector:@selector(insertNewline:)]);
+  assert(inputSubmits == 1);
+  props->multiline = true; Update(view, props);
+  assert(![view control:field textView:editor doCommandBySelector:@selector(insertNewline:)]);
+  [view prepareForRecycle];
+  assert(![view control:field textView:editor doCommandBySelector:@selector(insertNewline:)]);
+
+  NSWindow *inputWindow = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 240, 80)
+    styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+  inputWindow.contentView = view;
+  props = std::make_shared<SparkTextInputProps>(); props->controlled = true; props->text = "draft"; props->handlesSubmit = true;
+  props->placeholder = "Title"; Update(view, props);
+  [view handleCommand:@"focus" args:@[]];
+  NSTextView *fieldEditor = (NSTextView *)field.currentEditor;
+  assert(fieldEditor && inputWindow.firstResponder == fieldEditor && inputFocuses == 1);
+  fieldEditor.selectedRange = NSMakeRange(1, 3);
+  [view focus];
+  Update(view, props);
+  assert(NSEqualRanges(fieldEditor.selectedRange, NSMakeRange(1, 3)) && inputFocuses == 1 && inputBlurs == 0);
+  [view handleCommand:@"blur" args:@[]];
+  assert(inputWindow.firstResponder != fieldEditor && inputBlurs == 1);
+  [view handleCommand:@"focus" args:@[]];
+  assert(inputWindow.firstResponder == fieldEditor && inputFocuses == 2);
+  assert(NSEqualRanges(fieldEditor.selectedRange, NSMakeRange(1, 3)));
+  assert([view control:field textView:fieldEditor doCommandBySelector:@selector(insertNewline:)]);
+  props = std::make_shared<SparkTextInputProps>(*props); props->text = ""; Update(view, props);
+  assert([fieldEditor.string isEqual:@""] && inputWindow.firstResponder == fieldEditor && inputBlurs == 1);
+  [view blur];
+
+  NSView *container = [NSView new];
+  inputWindow.contentView = container;
+  [container addSubview:view];
+  NSTextField *otherField = [NSTextField textFieldWithString:@"editor"];
+  [container addSubview:otherField];
+  [view focus];
+  assert([inputWindow makeFirstResponder:otherField]);
+  NSResponder *otherResponder = inputWindow.firstResponder;
+  [view blur];
+  assert(inputWindow.firstResponder == otherResponder && inputBlurs == 3);
+  // AppKit's selectText: can start the actual field editor without becomeFirstResponder on the field.
+  [inputWindow makeFirstResponder:nil];
+  props = std::make_shared<SparkTextInputProps>(*props); props->text = "selected draft"; Update(view, props);
+  const auto focusesBeforeDirectSelection = inputFocuses;
+  [field selectText:nil];
+  NSTextView *selectedEditor = (NSTextView *)field.currentEditor;
+  assert(selectedEditor && inputWindow.firstResponder == selectedEditor);
+  assert(inputFocuses == focusesBeforeDirectSelection + 1 && "selectText must signal focus");
+  selectedEditor.selectedRange = NSMakeRange(2, 4);
+  [view blur];
+  assert(inputBlurs == 4);
+  [view focus];
+  assert(inputWindow.firstResponder == selectedEditor);
+  assert(NSEqualRanges(selectedEditor.selectedRange, NSMakeRange(2, 4)));
+  [view blur];
+
   RNNativeSelect *select = [RNNativeSelect new];
   auto choices = std::make_shared<NativeSelectProps>();
   choices->itemsJson = R"([{"label":"Same","value":""},{"label":"Same","value":"second"}])";

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { Platform } from "react-native";
 import { SparkError, type Availability } from "@legendapp/spark-desktop-app/src/contracts";
 import { selectionIndex } from "./select";
 import type { ButtonProps, CheckboxProps, ControlProps, ControlRef, RadioGroupProps, SegmentedControlProps, TextInputProps } from "./types";
@@ -54,6 +55,19 @@ export function validateRadioGroup(props: RadioGroupProps) {
   if (typeof props.onValueChange !== "function" || (props.orientation !== undefined && !["vertical", "horizontal"].includes(props.orientation)) || (props.size !== undefined && !["regular", "small", "mini"].includes(props.size))) throw new SparkError("E_INVALID_ARGUMENT", "Invalid radio group options");
 }
 export function useTextValue(props: TextInputProps) {
+  if (props.macos !== undefined) {
+    if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "TextInput macos options require macOS");
+    const options = props.macos;
+    if (!options || typeof options !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
+    for (const key of Object.keys(options)) {
+      if (key !== "focusRef" && key !== "onFocus" && key !== "onBlur" && key !== "onSubmitEditing") {
+        throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
+      }
+    }
+    if ([options.onFocus, options.onBlur, options.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
+      throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
+    }
+  }
   const controlled = props.value !== undefined;
   const initialMode = useRef(controlled), initialText = useRef(props.defaultValue ?? ""), latestCount = useRef(0);
   if (initialMode.current !== controlled) throw new SparkError("E_INVALID_ARGUMENT", "TextInput cannot switch controlled mode; remount it instead");
