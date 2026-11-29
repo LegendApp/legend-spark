@@ -47,6 +47,8 @@ interface TextInputCommonProps extends ControlProps {
     onBlur?: () => void;
     /** Handles single-line Return without blurring. Multiline Return keeps inserting newlines. */
     onSubmitEditing?: () => void;
+    /** Set false to hide AppKit's focus ring on the single-line field. Defaults to true. */
+    showFocusRing?: boolean;
   };
   /** Shown while the input is empty. */
   placeholder?: string;

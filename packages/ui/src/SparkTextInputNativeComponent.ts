@@ -12,6 +12,7 @@ export interface NativeProps extends ViewProps {
   multiline?: WithDefault<boolean, false>;
   eventCount?: Int32;
   handlesSubmit?: WithDefault<boolean, false>;
+  showFocusRing?: WithDefault<boolean, true>;
   onInputFocus?: DirectEventHandler<Readonly<{}>>;
   onInputBlur?: DirectEventHandler<Readonly<{}>>;
   onSubmitEditing?: DirectEventHandler<Readonly<{}>>;

@@ -329,7 +329,7 @@ One `/drag-drop` component handles files/text/URLs/custom MIME payloads. Use con
 
 `/ui` owns the small common controls. `Button`, `Switch`, `TextInput`, `Select` share disabled/accessibility/testID/style/ref conventions; input-specific `onChangeText` and value-specific `onValueChange` remain recognizable. Controlled and uncontrolled input modes are explicitly typed. `NativeSelect` should not be a second ordinary selector with `enabled/onChange` vocabulary. Keep segmented control as a distinct control.
 
-On macOS, standard `TextInput` accepts `macos.focusRef` for focus and blur and `macos.onFocus` and `macos.onBlur` for responder changes. An installed `macos.onSubmitEditing` handles single-line Return without changing focus. Text changes reach `onChangeText` in event order before submission. Multiline Return inserts a newline. Other platforms reject the `macos` option.
+On macOS, standard `TextInput` accepts `macos.focusRef` for focus and blur and `macos.onFocus` and `macos.onBlur` for responder changes. An installed `macos.onSubmitEditing` handles single-line Return without changing focus. Text changes reach `onChangeText` in event order before submission. Multiline Return inserts a newline. Set `macos.showFocusRing` to `false` to hide the single-line field’s AppKit focus ring while retaining keyboard focus. Other platforms reject the `macos` option.
 
 Keep coherent capability subpaths for split view, sidebar, glass, symbols, and search if their native cost or specialization warrants them. They use the same React Native baseline props and typed consumer events. Group AppKit chrome options; name pane composition and layout readiness. Apple symbols stay explicitly Apple-specific. Raw generated native components are internal.
 

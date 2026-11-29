@@ -78,7 +78,7 @@ export function TextInput(props: TextInputProps) {
   const onSubmit = multiline ? undefined : macos?.onSubmitEditing;
   return <NativeTextInput ref={macos?.focusRef ? nativeRef : control.ref} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
     disabled={control.disabled} placeholder={placeholder} multiline={multiline} onTextChange={changed} onUnavailable={control.unavailable}
-    handlesSubmit={onSubmit ? true : undefined}
+    handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
     onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
     onInputBlur={macos?.onBlur && (() => { if (control.mounted()) macos.onBlur?.(); })}
     onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })}

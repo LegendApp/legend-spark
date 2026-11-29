@@ -60,11 +60,14 @@ export function useTextValue(props: TextInputProps) {
     const options = props.macos;
     if (!options || typeof options !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
     for (const key of Object.keys(options)) {
-      if (key !== "focusRef" && key !== "onFocus" && key !== "onBlur" && key !== "onSubmitEditing") {
+      if (key !== "focusRef" && key !== "onFocus" && key !== "onBlur" && key !== "onSubmitEditing" && key !== "showFocusRing") {
         throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
       }
     }
-    if ([options.onFocus, options.onBlur, options.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
+    if (
+      [options.onFocus, options.onBlur, options.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function") ||
+      (options.showFocusRing !== undefined && typeof options.showFocusRing !== "boolean")
+    ) {
       throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
     }
   }

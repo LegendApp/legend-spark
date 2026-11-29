@@ -173,6 +173,8 @@ using namespace facebook::react;
   const auto &value = *std::static_pointer_cast<const SparkTextInputProps>(props);
   [self setMultiline:value.multiline];
   _handlesSubmit = value.handlesSubmit;
+  const NSFocusRingType focusRingType = value.showFocusRing ? NSFocusRingTypeDefault : NSFocusRingTypeNone;
+  if (_field.focusRingType != focusRingType) _field.focusRingType = focusRingType;
   if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _initialized = YES; }
   if (value.controlled && value.eventCount >= _eventCount) {
     NSString *text = [NSString stringWithUTF8String:value.text.c_str()];
@@ -216,6 +218,7 @@ using namespace facebook::react;
   _handlesSubmit = NO;
   _selectionOnBlur = NSMakeRange(NSNotFound, 0);
   [_field abortEditing];
+  _field.focusRingType = NSFocusRingTypeDefault;
   [self setMultiline:NO];
   [super prepareForRecycle];
   _initialized = NO; _eventCount = 0; _field.enabled = YES; _field.stringValue = @""; _field.placeholderString = nil; _field.accessibilityIdentifier = nil; _field.accessibilityLabel = nil;

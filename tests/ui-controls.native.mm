@@ -8,6 +8,7 @@ struct Props { using Shared = std::shared_ptr<const Props>; virtual ~Props() = d
 struct SparkTextInputProps : Props {
   std::string defaultText, text, testId, accessibilityLabel, placeholder;
   bool controlled = false, disabled = false, multiline = false, handlesSubmit = false;
+  bool showFocusRing = true;
   int eventCount = 0;
 };
 struct TextInputSearchProps : SparkTextInputProps { std::string appearance; };
@@ -210,6 +211,13 @@ int main() { @autoreleasepool {
   NSTextView *fieldEditor = (NSTextView *)field.currentEditor;
   assert(fieldEditor && inputWindow.firstResponder == fieldEditor && inputFocuses == 1);
   fieldEditor.selectedRange = NSMakeRange(1, 3);
+  assert(field.focusRingType == NSFocusRingTypeDefault);
+  props = std::make_shared<SparkTextInputProps>(*props);
+  props->showFocusRing = false;
+  Update(view, props);
+  assert(field.focusRingType == NSFocusRingTypeNone && "single-line focus ring suppression");
+  assert(inputWindow.firstResponder == fieldEditor);
+  assert(NSEqualRanges(fieldEditor.selectedRange, NSMakeRange(1, 3)));
   [view focus];
   Update(view, props);
   assert(NSEqualRanges(fieldEditor.selectedRange, NSMakeRange(1, 3)) && inputFocuses == 1 && inputBlurs == 0);
@@ -221,6 +229,10 @@ int main() { @autoreleasepool {
   assert([view control:field textView:fieldEditor doCommandBySelector:@selector(insertNewline:)]);
   props = std::make_shared<SparkTextInputProps>(*props); props->text = ""; Update(view, props);
   assert([fieldEditor.string isEqual:@""] && inputWindow.firstResponder == fieldEditor && inputBlurs == 1);
+  props = std::make_shared<SparkTextInputProps>(*props);
+  props->showFocusRing = true;
+  Update(view, props);
+  assert(field.focusRingType == NSFocusRingTypeDefault);
   [view blur];
 
   NSView *container = [NSView new];
