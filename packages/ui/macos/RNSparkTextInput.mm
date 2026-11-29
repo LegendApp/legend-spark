@@ -127,7 +127,7 @@ using namespace facebook::react;
   if (!_handlesSubmit || _multiline || !_field.enabled || command != @selector(insertNewline:) || editor.hasMarkedText) return NO;
   const auto emitter = std::static_pointer_cast<const SparkTextInputEventEmitter>(_eventEmitter);
   if (!emitter) return NO;
-  emitter->onSubmitEditing({});
+  emitter->onSparkTextInputSubmit({});
   return YES;
 }
 - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args {

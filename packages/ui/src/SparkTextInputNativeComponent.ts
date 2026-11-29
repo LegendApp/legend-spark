@@ -15,7 +15,7 @@ export interface NativeProps extends ViewProps {
   showFocusRing?: WithDefault<boolean, true>;
   onInputFocus?: DirectEventHandler<Readonly<{}>>;
   onInputBlur?: DirectEventHandler<Readonly<{}>>;
-  onSubmitEditing?: DirectEventHandler<Readonly<{}>>;
+  onSparkTextInputSubmit?: DirectEventHandler<Readonly<{}>>;
   onTextChange?: DirectEventHandler<Readonly<{ text: string; eventCount: Int32 }>>;
 }
 type NativeComponentType = HostComponent<NativeProps>;

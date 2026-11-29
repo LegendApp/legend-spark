@@ -38,7 +38,7 @@ struct SparkTextInputEventEmitter : EventEmitter {
   void onTextChange(TextChange event) const { changes.push_back(event); }
   void onInputFocus(Empty) const { ++inputFocuses; }
   void onInputBlur(Empty) const { ++inputBlurs; }
-  void onSubmitEditing(Empty) const { ++inputSubmits; }
+  void onSparkTextInputSubmit(Empty) const { ++inputSubmits; }
 };
 struct NativeSelectEventEmitter : EventEmitter {
   struct OnValueChange { std::string value; };

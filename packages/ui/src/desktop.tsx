@@ -81,7 +81,7 @@ export function TextInput(props: TextInputProps) {
     handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
     onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
     onInputBlur={macos?.onBlur && (() => { if (control.mounted()) macos.onBlur?.(); })}
-    onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })}
+    onSparkTextInputSubmit={onSubmit && (() => { if (control.active()) onSubmit(); })}
     accessibilityLabel={accessibilityLabel} testID={testID} style={[size, style]} />;
 }
 function Selection({ segmented, size = "regular", distribution = "fit", ...props }: SelectProps & Pick<SegmentedControlProps, "size" | "distribution"> & { segmented: boolean }) {

@@ -55,7 +55,7 @@ test("macOS input opts into focus, blur and handled single-line Return", async (
   layoutRef.current!.measureInWindow(vi.fn());
   expect(target.measureInWindow).toHaveBeenCalled();
   native.onInputFocus();
-  native.onSubmitEditing();
+  native.onSparkTextInputSubmit();
   native.onInputBlur();
   expect(onFocus).toHaveBeenCalledTimes(1);
   expect(onBlur).toHaveBeenCalledTimes(1);
@@ -66,7 +66,7 @@ test("macOS input opts into focus, blur and handled single-line Return", async (
   await act(async () => rendered.update(React.createElement(TextInput, { ...props, disabled: true })));
   const disabled = rendered.root.findByType("SparkTextInput").props;
   disabled.onInputFocus();
-  disabled.onSubmitEditing();
+  disabled.onSparkTextInputSubmit();
   disabled.onInputBlur();
   expect(onFocus).toHaveBeenCalledTimes(1);
   expect(onBlur).toHaveBeenCalledTimes(2);

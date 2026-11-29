@@ -25,6 +25,29 @@ for (const directory of ["packages", "fixtures"]) for (const name of readdirSync
     expect(readdirSync(packageRoot).some(name => name.endsWith(".podspec"))).toBe(true);
   });
 }
+test("SparkTextInput direct events do not collide with React Native macOS bubbling events", () => {
+  const { TypeScriptParser } = rnRequire("@react-native/codegen/lib/parsers/typescript/parser");
+  const { generate } = rnRequire("@react-native/codegen/lib/generators/components/GenerateViewConfigJs");
+  const schema = new TypeScriptParser().parseFile(path.join(root, "packages/ui/src/SparkTextInputNativeComponent.ts"));
+  const generated: string = generate("SparkTextInput", schema).get("SparkTextInputNativeViewConfig.js");
+  const directTable = generated.match(/directEventTypes: (\{[\s\S]+?\n  \})/)?.[1];
+  expect(directTable).toBeDefined();
+  const directEvents = Object.keys(new Function(`return (${directTable})`)());
+
+  const rnMacOS = path.dirname(require.resolve("react-native-macos/package.json"));
+  const readBubblingEvents = (platform: "ios" | "macos", iosEvents?: object) => {
+    const source = readFileSync(path.join(rnMacOS, "Libraries/NativeComponent", `BaseViewConfig.${platform}.js`), "utf8");
+    // The event tables are JavaScript literals inside otherwise Flow-typed modules.
+    const table = source.match(/const bubblingEventTypes = (\{[\s\S]+?\n\});/)?.[1];
+    expect(table).toBeDefined();
+    return new Function("PlatformBaseViewConfigIos", `return (${table})`)({ bubblingEventTypes: iosEvents });
+  };
+  const bubblingEvents = readBubblingEvents("macos", readBubblingEvents("ios"));
+  for (const event of directEvents) {
+    expect(Object.hasOwn(bubblingEvents, event), `Event cannot be both direct and bubbling: ${event}`).toBe(false);
+  }
+});
+
 test("SDK production selection retains host and only the imported capability pods", () => {
   const packages = nativePackages(root);
   const result = selection(packages, new Set(["@legendapp/spark-clipboard"]));
