@@ -173,6 +173,40 @@ int main() { @autoreleasepool {
     assert(emitted == before + 1);
     assert([events.lastObject[@"body"][@"id"] isEqual:identifier]);
   }
+  // Model Dvorak–QWERTY Cmd's translation in this layout-independent fixture.
+  NSEvent *commandW = KeyboardEvent(13, true, NX_COMMANDMASK);
+  NSEvent *commandComma = KeyboardEvent(43, true, NX_COMMANDMASK);
+  Method translate = class_getInstanceMethod(NSEvent.class, @selector(charactersByApplyingModifiers:));
+  IMP translateOriginal = method_getImplementation(translate);
+  IMP translateRemapped = imp_implementationWithBlock(^NSString *(NSEvent *event, NSEventModifierFlags flags) {
+    if (event == commandW) return flags == cmd ? @"w" : @",";
+    if (event == commandComma) return flags == cmd ? @"," : @"w";
+    return ((NSString *(*)(NSEvent *, SEL, NSEventModifierFlags))translateOriginal)(event, @selector(charactersByApplyingModifiers:), flags);
+  });
+  method_setImplementation(translate, translateRemapped);
+
+  RNKeyboardManager *layoutManager = [RNKeyboardManager new];
+  [layoutManager startObserving];
+  Configure(layoutManager, @"layout-close", @[Rule(@"w", cmd)], NO);
+  assert([layoutManager handleKeyboardEvent:commandW] == nil);
+  assert([events.lastObject[@"body"][@"key"] isEqual:@"w"]);
+  assert([layoutManager handleKeyboardEvent:commandComma] == commandComma);
+  assert([events.lastObject[@"body"][@"key"] isEqual:@","]);
+  [layoutManager invalidate];
+
+  NSDictionary *settings = @{ @"id":@"settings", @"key":@",", @"modifiers":@(cmd) };
+  NSString *settingsJSON = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:settings options:0 error:nil] encoding:NSUTF8StringEncoding];
+  __block BOOL registered = NO;
+  [shortcuts call:@"register" args:settingsJSON resolve:^(id) { registered = YES; } reject:^(NSString *, NSString *, NSError *) { assert(false); }];
+  for (int n = 0; n < 100 && !registered; n++) [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+  assert(registered);
+  NSUInteger before = emitted;
+  assert(shortcutHandler(commandW) == commandW && emitted == before);
+  assert(shortcutHandler(commandComma) == nil && emitted == before + 1);
+  assert([events.lastObject[@"body"][@"id"] isEqual:@"settings"]);
+  method_setImplementation(translate, translateOriginal);
+  imp_removeBlock(translateRemapped);
+
   shortcuts.monitor = nil;
   [shortcuts invalidate];
   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];

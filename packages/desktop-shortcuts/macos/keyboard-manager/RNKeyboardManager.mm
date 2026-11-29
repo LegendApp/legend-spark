@@ -34,7 +34,9 @@ static BOOL SparkKeyboardBoolean(id value) { return [value isKindOfClass:NSNumbe
 // private-use code and U+007F instead. Tab and Return are also C0 but already spell their
 // accelerators, so only keys whose unmodified character identifies them are substituted.
 NSString *SparkKeyboardKeyString(NSEvent *event) {
-  NSString *key = [event charactersByApplyingModifiers:0] ?: @"";
+  // Command can select a different layout, such as Dvorak–QWERTY Cmd.
+  NSEventModifierFlags layoutModifiers = event.modifierFlags & NSEventModifierFlagCommand;
+  NSString *key = [event charactersByApplyingModifiers:layoutModifiers] ?: @"";
   if (key.length == 1 && [key characterAtIndex:0] < 0x20) {
     NSString *unmodified = event.charactersIgnoringModifiers;
     if (unmodified.length == 1) {
