@@ -3,14 +3,14 @@ import { Text, View, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl, useTextValue } from "../control";
 import { macosViewAvailability, appearance } from "../specialized";
-import type { ControlRef, ControlledTextInputProps, UncontrolledTextInputProps } from "../types";
+import type { ControlRef, ControlledTextInputProps, TextInputFocusRef, UncontrolledTextInputProps } from "../types";
 import NativeSearch, { Commands } from "./TextInputSearchNativeComponent";
-export type TextInputSearchProps = (Omit<ControlledTextInputProps, "ref"> | Omit<UncontrolledTextInputProps, "ref">) & {
+export type TextInputSearchProps = (Omit<ControlledTextInputProps, "ref" | "macos"> | Omit<UncontrolledTextInputProps, "ref" | "macos">) & {
   appearance?: "dark" | "light" | "system";
   placeholder?: string;
   ref?: Ref<TextInputSearchRef>;
 };
-export interface TextInputSearchRef extends ControlRef { focus(): void; blur(): void }
+export interface TextInputSearchRef extends ControlRef, TextInputFocusRef {}
 export function getSearchAvailability() { return macosViewAvailability("TextInputSearch"); }
 export function TextInputSearch({ ref, appearance: theme = "system", placeholder = "", ...props }: TextInputSearchProps) {
   appearance(theme);

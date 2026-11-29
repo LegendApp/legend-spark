@@ -2,10 +2,10 @@ import { beforeEach, afterEach, expect, test, vi } from "vitest";
 import { createRequire } from "node:module";
 import React, { act, StrictMode, createRef } from "react";
 const { create } = createRequire(import.meta.url)("react-test-renderer");
-const { platform, registered } = vi.hoisted(() => ({ platform: { OS: "macos" }, registered: vi.fn(() => true) }));
+const { platform, registered, commands } = vi.hoisted(() => ({ platform: { OS: "macos" }, registered: vi.fn(() => true), commands: { focus: vi.fn(), blur: vi.fn() } }));
 vi.mock("react-native", () => ({ Platform: platform, UIManager: { hasViewManagerConfig: registered }, View: "View", Text: "Text", TextInput: "RNTextInput", Switch: "RNSwitch" }));
 vi.mock("../packages/ui/src/SparkButtonNativeComponent", () => ({ default: "SparkButton" }));
-vi.mock("../packages/ui/src/SparkTextInputNativeComponent", () => ({ default: "SparkTextInput" }));
+vi.mock("../packages/ui/src/SparkTextInputNativeComponent", () => ({ default: "SparkTextInput", Commands: commands }));
 vi.mock("../packages/ui/src/SparkSelectNativeComponent", () => ({ default: "SparkSelect" }));
 vi.mock("../packages/ui/src/native-select/NativeSelectNativeComponent", () => ({ default: "NativeSelect" }));
 vi.mock("../packages/ui/src/native-select/NativeSegmentedControlNativeComponent", () => ({ default: "NativeSegmentedControl" }));
@@ -14,7 +14,7 @@ vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({}) })
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
   frame: vi.fn(), buttonStyle: vi.fn(), pickerStyle: vi.fn(), tag: vi.fn(), disabled: vi.fn(), accessibilityLabel: vi.fn(), accessibilityHint: vi.fn(),
 }));
-import { Button, Checkbox, Switch, RadioGroup, TextInput, Select, SegmentedControl, getControlAvailability, type ControlRef } from "../packages/ui/src/index.macos";
+import { Button, Checkbox, Switch, RadioGroup, TextInput, Select, SegmentedControl, getControlAvailability, type ControlRef, type TextInputFocusRef } from "../packages/ui/src/index.macos";
 import { TextInput as MobileTextInput } from "../packages/ui/src/mobile-input";
 import { Button as WebButton, Checkbox as WebCheckbox, TextInput as WebTextInput, Select as WebSelect, SegmentedControl as WebSegmentedControl, RadioGroup as WebRadioGroup } from "../packages/ui/src/index.web";
 import { selectionIndex } from "../packages/ui/src/select";
@@ -39,6 +39,50 @@ test("desktop controlled input acknowledges edits even when its value is unchang
   expect(after.acknowledge).toBeUndefined(); expect(onChangeText.mock.calls).toEqual([["edit"], ["newer"]]);
   after.onTextChange(event("bad", NaN)); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
   await act(async () => rendered.unmount()); rendered = undefined; after.onTextChange(event("late", 3)); expect(onChangeText).toHaveBeenCalledTimes(2);
+});
+test("macOS input opts into focus, blur and handled single-line Return", async () => {
+  const focusRef = createRef<TextInputFocusRef>(), layoutRef = createRef<ControlRef>();
+  const onFocus = vi.fn(), onBlur = vi.fn(), onSubmitEditing = vi.fn();
+  const target = { measureInWindow: vi.fn() };
+  const props = { ref: layoutRef, macos: { focusRef, onFocus, onBlur, onSubmitEditing } };
+  await act(async () => { rendered = create(React.createElement(TextInput, props), { createNodeMock: () => target }); });
+  const native = rendered.root.findByType("SparkTextInput").props;
+  expect(native.handlesSubmit).toBe(true);
+  focusRef.current!.focus();
+  focusRef.current!.blur();
+  expect(commands.focus).toHaveBeenCalledWith(target);
+  expect(commands.blur).toHaveBeenCalledWith(target);
+  layoutRef.current!.measureInWindow(vi.fn());
+  expect(target.measureInWindow).toHaveBeenCalled();
+  native.onInputFocus();
+  native.onSubmitEditing();
+  native.onInputBlur();
+  expect(onFocus).toHaveBeenCalledTimes(1);
+  expect(onBlur).toHaveBeenCalledTimes(1);
+  expect(onSubmitEditing).toHaveBeenCalledTimes(1);
+
+  await act(async () => rendered.update(React.createElement(TextInput, { ...props, multiline: true })));
+  expect(rendered.root.findByType("SparkTextInput").props.handlesSubmit).toBeUndefined();
+  await act(async () => rendered.update(React.createElement(TextInput, { ...props, disabled: true })));
+  const disabled = rendered.root.findByType("SparkTextInput").props;
+  disabled.onInputFocus();
+  disabled.onSubmitEditing();
+  disabled.onInputBlur();
+  expect(onFocus).toHaveBeenCalledTimes(1);
+  expect(onBlur).toHaveBeenCalledTimes(2);
+  expect(onSubmitEditing).toHaveBeenCalledTimes(1);
+});
+test.each(["onSubmitEditting", "unknownOption"])("macOS input rejects unknown %s options", async key => {
+  const macos = { onBlur: vi.fn(), [key]: key === "onSubmitEditting" ? vi.fn() : undefined };
+  await expect(mount(React.createElement(TextInput, { macos }))).rejects.toMatchObject({
+    code: "E_UNSUPPORTED_OPTION",
+  });
+});
+test("other platforms retain regular text inputs and reject macOS options", async () => {
+  platform.OS = "windows";
+  await mount(React.createElement(TextInput, { defaultValue: "title" }));
+  expect(rendered.root.findByType("SparkTextInput").props.handlesSubmit).toBeUndefined();
+  await expect(act(async () => rendered.update(React.createElement(TextInput, { macos: {} })))).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
 });
 test("uncontrolled input retains its original default and disabled controls do not emit", async () => {
   const onChangeText = vi.fn(); await mount(React.createElement(TextInput, { defaultValue: "one", onChangeText }));

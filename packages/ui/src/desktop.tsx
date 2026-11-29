@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useCallback, useImperativeHandle, useRef, useState, type ElementRef } from "react";
 import { Platform, Text, View, type NativeSyntheticEvent } from "react-native";
-import NativeTextInput from "./SparkTextInputNativeComponent";
+import NativeTextInput, { Commands as TextInputCommands } from "./SparkTextInputNativeComponent";
 import NativeButton from "./SparkButtonNativeComponent";
 import NativeSelect from "./native-select/NativeSelectNativeComponent";
 import WindowsSelect from "./SparkSelectNativeComponent";
@@ -13,7 +13,7 @@ import { getControlAvailability } from "./availability";
 import { selectionIndex, validateSelectVariant } from "./select";
 import type { ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, SelectProps, SegmentedControlProps } from "./types";
 export { Switch } from "./switch";
-export type { SwitchProps, ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, ControlledTextInputProps, UncontrolledTextInputProps, SelectProps, SelectOption, SegmentedControlProps, ControlProps, ControlRef, ControlKind } from "./types";
+export type { SwitchProps, ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, ControlledTextInputProps, UncontrolledTextInputProps, TextInputFocusRef, SelectProps, SelectOption, SegmentedControlProps, ControlProps, ControlRef, ControlKind } from "./types";
 export { getControlAvailability } from "./availability";
 
 // AppKit controls can report their intrinsic size. Explicit styles take precedence.
@@ -56,6 +56,16 @@ export function Checkbox(props: CheckboxProps) {
 export function TextInput(props: TextInputProps) {
   const control = useControl(props, getControlAvailability("text-input"));
   const value = useTextValue(props);
+  const { macos } = props;
+  const native = useRef<ElementRef<typeof NativeTextInput>>(null);
+  const nativeRef = useCallback((view: ElementRef<typeof NativeTextInput> | null) => {
+    native.current = view;
+    control.ref(view);
+  }, [control.ref]);
+  useImperativeHandle(macos?.focusRef, () => ({
+    focus() { if (native.current) TextInputCommands.focus(native.current); },
+    blur() { if (native.current) TextInputCommands.blur(native.current); },
+  }), []);
   function changed(event: NativeSyntheticEvent<{ text: string; eventCount: number }>) {
     if (!control.active()) return;
     const data = event?.nativeEvent;
@@ -65,7 +75,14 @@ export function TextInput(props: TextInputProps) {
   const { accessibilityLabel, style, testID, placeholder, multiline = false } = props;
   const size = { width: 240, height: multiline ? 80 : 36 };
   if (control.failed) return <View ref={control.ref} style={[size, style]} testID={testID} accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: true }}><Text>{value.controlled ? value.text : value.defaultText}</Text></View>;
-  return <NativeTextInput ref={control.ref} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount} disabled={control.disabled} placeholder={placeholder} multiline={multiline} onTextChange={changed} onUnavailable={control.unavailable} accessibilityLabel={accessibilityLabel} testID={testID} style={[size, style]} />;
+  const onSubmit = multiline ? undefined : macos?.onSubmitEditing;
+  return <NativeTextInput ref={macos?.focusRef ? nativeRef : control.ref} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
+    disabled={control.disabled} placeholder={placeholder} multiline={multiline} onTextChange={changed} onUnavailable={control.unavailable}
+    handlesSubmit={onSubmit ? true : undefined}
+    onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
+    onInputBlur={macos?.onBlur && (() => { if (control.mounted()) macos.onBlur?.(); })}
+    onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })}
+    accessibilityLabel={accessibilityLabel} testID={testID} style={[size, style]} />;
 }
 function Selection({ segmented, size = "regular", distribution = "fit", ...props }: SelectProps & Pick<SegmentedControlProps, "size" | "distribution"> & { segmented: boolean }) {
   selectionIndex(props.options, props.value);
