@@ -725,9 +725,10 @@ Behavior changes:
 - `/files` writes on a read-only volume now reject with `E_READ_ONLY`, and on a
   full volume or exhausted quota with `E_NO_SPACE`. They previously surfaced as
   `E_NATIVE` or `E_PERMISSION_DENIED`. The new printing `exportPDF` reports the
-  same codes. In every Spark macOS API, a Cocoa error without a more specific
-  code now reports the code of the POSIX error it wraps, for example
-  `E_NOT_FOUND` instead of `E_NATIVE`. Review code that checks those codes, and
+  same codes. On macOS, files, app, notifications, processes, system and PDF
+  export failures that carry a Cocoa error without a more specific code now
+  report the code of the POSIX error it wraps, for example `E_NOT_FOUND` instead
+  of `E_NATIVE`. Review code that checks those codes, and
   add the new codes to any exhaustive `switch` over `SparkErrorCode`.
 
 **Before**
