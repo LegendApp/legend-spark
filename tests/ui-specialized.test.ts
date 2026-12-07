@@ -34,6 +34,10 @@ test("search clears controlled text, acknowledges edits, and owns a bounded ref"
   native.onChangeText({ nativeEvent: { text: 12, eventCount: 2 } }); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
   await act(async () => { rendered.unmount(); rendered = undefined; }); expect(() => handle.focus()).toThrow(expect.objectContaining({ code: "E_CLOSED" }));
 });
+test("search rejects TextInput's macos options instead of ignoring them", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  await expect(mount(React.createElement(TextInputSearch, { value: "", onChangeText: vi.fn(), macos: { onFocus: vi.fn() } } as any))).rejects.toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_OPTION" }));
+});
 test("uncontrolled search edits preserve native ownership without a React render", async () => {
   const onChangeText = vi.fn(); await mount(React.createElement(TextInputSearch, { defaultValue: "query", onChangeText }));
   const before = rendered.root.findByType("TextInputSearch").props;
