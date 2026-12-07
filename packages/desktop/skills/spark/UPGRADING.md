@@ -697,3 +697,64 @@ registered for Spark 0.0.6 and later. `HotkeyCapture` media-key labels are
 display-only; saved bindings do not change.
 
 Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests.
+
+## 0.0.8
+
+Breaking: no. This release adds printing, display details and file OS
+integration, and TextInput focus and submission on macOS. Rebuild custom macOS
+hosts to get the new native modules and fixes.
+
+New APIs:
+
+- `@legendapp/spark/printing` (macOS): the print panel, page setup and
+  headless PDF export of text, HTML, PDF, window or view content (#285).
+- `@legendapp/spark/displays` (macOS): display details (arrangement origin,
+  notch safe area, refresh rate range, color space, EDR headroom) and change
+  events with a computed difference (#324). `getDisplays()` in `/windows` and
+  `onSystemEvent("displaysChanged")` are unchanged.
+- `@legendapp/spark/files`: security-scoped bookmarks, Full Disk Access status,
+  `coordinated: true` reads and writes, open with, file icons, thumbnails,
+  Quick Look, extended attributes, quarantine and disk space, each with its own
+  availability query (#231). Sandboxed apps that create bookmarks need the
+  `com.apple.security.files.bookmarks.app-scope` entitlement.
+- `TextInput` on macOS takes `macos.focusRef`, `onFocus`, `onBlur`,
+  `onSubmitEditing` and `showFocusRing`. Other platforms reject the `macos`
+  option.
+
+Behavior changes:
+
+- Writes on a read-only volume now reject with `E_READ_ONLY`, and on a full
+  volume or exhausted quota with `E_NO_SPACE`, in `/files` and other Spark APIs
+  that write files, such as printing's `exportPDF`. They previously surfaced as
+  `E_NATIVE` or `E_PERMISSION_DENIED`. On macOS, a Cocoa error without a more
+  specific code now reports the code of the POSIX error it wraps, for example
+  `E_NOT_FOUND` instead of `E_NATIVE`. Review code that checks those codes, and
+  add the new codes to any exhaustive `switch` over `SparkErrorCode`.
+
+**Before**
+
+```ts
+try { await writeText(path, text); }
+catch (error) { if (error instanceof SparkError && error.code === "E_NATIVE") showDiskError(); }
+```
+
+**After**
+
+```ts
+try { await writeText(path, text); }
+catch (error) {
+  if (error instanceof SparkError && (error.code === "E_READ_ONLY" || error.code === "E_NO_SPACE")) showDiskError(error.code);
+}
+```
+
+- macOS Close and Settings shortcuts follow a keyboard layout that remaps keys
+  while Command is held, such as Dvorak–QWERTY ⌘.
+- The macOS sidebar keeps the inset AppKit sets for the titlebar and toolbar
+  when unrelated props update, so rows no longer jump on selection changes.
+- Native reuse now includes the app's patches for native packages, including
+  pnpm-workspace.yaml patches and those at an owning workspace root. Editing
+  such a patch rebuilds the native host instead of reusing a stale one.
+- Packing the Expo Audio dependency recovers from a corrupt cached archive.
+
+Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests. Rebuild
+custom macOS hosts and check any flows that handle file write errors.
