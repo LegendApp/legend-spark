@@ -574,6 +574,7 @@
     "Switch",
     "SwitchProps",
     "TextInput",
+    "TextInputFocusRef",
     "TextInputProps",
     "UncontrolledTextInputProps",
     "getControlAvailability"
