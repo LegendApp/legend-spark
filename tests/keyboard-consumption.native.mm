@@ -142,10 +142,13 @@ int main() { @autoreleasepool {
   [manager stopObserving]; NSUInteger previous = emitted; assert(Key(manager, YES, @"a", 0)); assert(emitted == previous); Key(manager, NO, @"a", 0);
   [manager startObserving]; events = nil;
   auto start = std::chrono::steady_clock::now();
-  for (int n = 0; n < 10000; n++) { Key(manager, YES, @"a", 0); Key(manager, NO, @"a", 0); }
+  for (int n = 0; n < 10000; n++) {
+    Key(manager, YES, @"a", 0); Key(manager, NO, @"a", 0);
+    Key(manager, YES, @"b", 11); Key(manager, NO, @"b", 11);
+  }
   auto milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-  assert(milliseconds < 1000); // The old 10 ms sleep would take 200 seconds.
-  printf("Keyboard consumption passed: 20000 events in %.3f ms\n", milliseconds);
+  assert(milliseconds < 1000); // A 10 ms wait per event, consumed or not, would take minutes.
+  printf("Keyboard consumption passed: 40000 events in %.3f ms\n", milliseconds);
   [manager invalidate];
   [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.01]];
   assert(!Key(manager, YES, @"a", 0));
