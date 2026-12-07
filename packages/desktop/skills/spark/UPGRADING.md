@@ -701,8 +701,7 @@ Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests.
 ## 0.0.8
 
 Breaking: no. This release adds printing, display details and file OS
-integration, and TextInput focus and submission on macOS. Rebuild custom macOS
-hosts to get the new native modules and fixes.
+integration, and TextInput focus and submission on macOS.
 
 New APIs:
 
@@ -757,4 +756,4 @@ catch (error) {
 - Packing the Expo Audio dependency recovers from a corrupt cached archive.
 
 Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests. Rebuild
-custom macOS hosts and check any flows that handle file write errors.
+custom macOS hosts for the new native modules and fixes.
