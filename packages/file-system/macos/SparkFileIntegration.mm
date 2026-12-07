@@ -289,10 +289,11 @@ BOOL SparkShowQuickLook(NSArray<NSURL *> *urls, NSError **error) {
   [window makeKeyAndOrderFront:nil];
   QLPreviewPanel *panel = QLPreviewPanel.sharedPreviewPanel;
   [panel updateController];
-  if (panel.dataSource != controller) return Fail(error, Coded(@"E_NATIVE", @"Quick Look did not accept the Spark preview controller"));
+  // The panel adopts its controller (beginPreviewPanelControl:) only once it is ordered front.
+  [panel makeKeyAndOrderFront:nil];
+  if (panel.dataSource != controller) { [panel orderOut:nil]; return Fail(error, Coded(@"E_NATIVE", @"Quick Look did not accept the Spark preview controller")); }
   [panel reloadData];
   panel.currentPreviewItemIndex = 0;
-  [panel makeKeyAndOrderFront:nil];
   if (!panel.isVisible) return Fail(error, Coded(@"E_NATIVE", @"The Quick Look panel did not appear"));
   return YES;
 }
