@@ -15,7 +15,7 @@ export function getSearchAvailability() { return macosViewAvailability("TextInpu
 export function TextInputSearch({ ref, appearance: theme = "system", placeholder = "", ...props }: TextInputSearchProps) {
   appearance(theme);
   if (typeof placeholder !== "string") throw new SparkError("E_INVALID_ARGUMENT", "Expected search placeholder");
-  if ("macos" in props) throw new SparkError("E_UNSUPPORTED_OPTION", "TextInputSearch has no macos options; use its ref to focus");
+  if ((props as { macos?: unknown }).macos !== undefined) throw new SparkError("E_UNSUPPORTED_OPTION", "TextInputSearch has no macos options; use its ref to focus");
   const layout = useRef<ControlRef>(null), native = useRef<ElementRef<typeof NativeSearch>>(null);
   const control = useControl({ ...props, ref: layout }, getSearchAvailability()), value = useTextValue(props);
   const nativeRef = useCallback((view: ElementRef<typeof NativeSearch> | null) => { native.current = view; control.ref(view); }, [control.ref]);
