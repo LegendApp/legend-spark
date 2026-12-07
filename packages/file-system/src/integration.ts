@@ -170,10 +170,10 @@ export async function clearQuarantine(path: string): Promise<void> {
 
 // Disk space
 
-/** availableBytes is space available to this user now. macOS importantUsageBytes adds purgeable space the system can free for user-initiated work. */
+/** availableBytes is space available to this user now. totalBytes is the volume's capacity on macOS; on Windows it is the total for this user, which a disk quota can make smaller than the volume. macOS importantUsageBytes adds purgeable space the system can free for user-initiated work. */
 export interface DiskSpace { totalBytes: number; availableBytes: number; macos?: { importantUsageBytes: number } }
 export function getDiskSpaceAvailability(): Availability { return featureAvailability("diskSpace"); }
-/** Capacity of the volume containing an existing path. */
+/** Space on the volume containing an existing path. */
 export async function getDiskSpace(path: string): Promise<DiskSpace> {
   return featureCall("diskSpace", "Disk space", "diskSpace", { path: absolute(path) }, value => record(value) && isCount(value.totalBytes) && isCount(value.availableBytes)
     && (value.macos === undefined || (record(value.macos) && isCount(value.macos.importantUsageBytes)))

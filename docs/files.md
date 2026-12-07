@@ -60,7 +60,7 @@ These capabilities have their own availability queries. Each is synchronous, saf
 | Quarantine | `getQuarantineAvailability()` | yes (`com.apple.quarantine`) | yes (Mark of the Web) |
 | Disk space | `getDiskSpaceAvailability()` | yes | yes |
 
-The Windows implementations of icons, thumbnails, open-with, Mark of the Web, disk space and the typed volume errors have not yet been compiled or run on Windows.
+The Windows implementations compile, and the open-with listing, Mark of the Web and disk space have run on Windows. Icons, thumbnails, opening with an application and the typed volume errors have not yet run there.
 
 ### Typed volume errors
 
@@ -73,7 +73,7 @@ await writeText(path, text, { coordinated: true });
 const text = await readText(path, { coordinated: true });
 ```
 
-`readText`, `readBytes`, `writeText`, `writeBytes`, `copy`, `move` and `remove` accept `coordinated: true`. The operation then runs inside an `NSFileCoordinator` claim: a read claim for reads, a replacing write claim for writes, a deleting claim for `remove`, read plus write claims for `copy`, and moving plus replacing claims for `move`, which also reports the move to file presenters. Use it for files that other processes or iCloud Drive may change. Without the option, operations are uncoordinated, as before. Requesting coordination where it is unavailable rejects; it never runs uncoordinated.
+`readText`, `readBytes`, `writeText`, `writeBytes`, `copy`, `move` and `remove` accept `coordinated: true`. The operation then runs inside an `NSFileCoordinator` claim: a read claim for reads, a replacing write claim for writes, a deleting claim for `remove`, read plus write claims for `copy`, and moving plus replacing claims for `move`, which also reports the move to file presenters. In the App Sandbox, renaming an item needs access to its folder: a file the user picked in an open panel can be read and bookmarked, but `move` to a new name beside it rejects with `E_PERMISSION_DENIED`, coordinated or not. Ask the user for the folder when the app must rename its items. Use it for files that other processes or iCloud Drive may change. Without the option, operations are uncoordinated, as before. Requesting coordination where it is unavailable rejects; it never runs uncoordinated.
 
 ### Security-scoped bookmarks
 
@@ -83,7 +83,7 @@ await writeBytes(bookmarkFile, bookmark);
 
 // After a relaunch:
 const summary = await withBookmarkAccess(await readBytes(bookmarkFile), async access => {
-  if (access.stale) await writeBytes(bookmarkFile, await createBookmark(access.path));
+  if (access.stale) await writeBytes(bookmarkFile, await createBookmark(access.path, { readOnly: true }));
   return list(access.path);
 });
 ```
@@ -103,7 +103,7 @@ Sandboxed apps must declare the bookmark entitlement:
 } } } }
 ```
 
-Without it, a sandboxed app's `createBookmark` and `accessBookmark` reject with `E_UNAVAILABLE`. (macOS itself fails with an opaque `NSFileReadUnknownError` from ScopedBookmarksAgent.) Unsandboxed apps need no entitlement. A test signs the native implementation ad hoc with each entitlement set and runs it in the sandbox. That covers bookmarks to items in the app's container. Bookmarks to items the user grants through an open panel have not been tested in the sandbox.
+Without it, a sandboxed app's `createBookmark` and `accessBookmark` reject with `E_UNAVAILABLE`. (macOS itself fails with an opaque `NSFileReadUnknownError` from ScopedBookmarksAgent.) Unsandboxed apps need no entitlement. A test signs the native implementation ad hoc with each entitlement set and runs it in the sandbox. That covers bookmarks to items in the app's container. A Kitchen Sink check in the sandbox also bookmarked a file granted through an open panel, outside the container and without access to its folder, then resolved and read it after a relaunch and a rename made outside the app.
 
 ### Full Disk Access
 
@@ -138,10 +138,10 @@ await showQuickLook([path]);
 
 `getQuarantine(path)` returns `{ agentName?, originURL?, dataURL?, timestamp? }` (Unix milliseconds), or `null` when the item is not marked as downloaded. `setQuarantine(path, info)` marks an existing item, and `clearQuarantine(path)` removes the mark; an unmarked item is success.
 
-- macOS writes `com.apple.quarantine` through LaunchServices with `agentName` and `timestamp`. LaunchServices accepts origin and data URLs but stores neither: they are missing from the attribute, from the read-back and from `QuarantineEventsV2`. A native test checks this on every run. Passing `originURL` or `dataURL` therefore rejects with `E_UNSUPPORTED_OPTION` rather than being dropped. `getQuarantine` still reports URLs that the OS recorded.
+- macOS writes `com.apple.quarantine` through LaunchServices with `agentName` and `timestamp`. LaunchServices accepts origin and data URLs but stores neither: a native test checks on every run that they are missing from the read-back and from the raw attribute. Passing `originURL` or `dataURL` therefore rejects with `E_UNSUPPORTED_OPTION` rather than being dropped. `getQuarantine` still reports URLs that the OS recorded.
 - In the macOS App Sandbox, every file the app writes is already quarantined with the app as agent. The system ignores a requested `agentName` or `timestamp`, so passing either rejects with `E_UNSUPPORTED_OPTION`, and `clearQuarantine` rejects with `E_PERMISSION_DENIED`.
 - Windows writes the `Zone.Identifier` stream with `ZoneId=3` (Internet), `originURL` as `ReferrerUrl` and `dataURL` as `HostUrl`. It has no agent or timestamp, so those fields reject with `E_UNSUPPORTED_OPTION`. Zones below Internet read as `null`.
 
 ### Disk space
 
-`getDiskSpace(path)` returns `{ totalBytes, availableBytes }` for the volume containing an existing path. `availableBytes` is the space available to this user now. On macOS, `macos.importantUsageBytes` adds purgeable space that the system can free for user-initiated work.
+`getDiskSpace(path)` returns `{ totalBytes, availableBytes }` for the volume containing an existing path. `availableBytes` is the space available to this user now. On macOS, `totalBytes` is the volume's capacity. On Windows it is the total for this user, as `GetDiskFreeSpaceExW` reports it, so a disk quota can make it smaller than the volume. `macos.importantUsageBytes` adds purgeable space that the system can free for user-initiated work.

@@ -210,8 +210,8 @@ id SparkGetQuarantine(NSURL *url, NSError **error) {
 BOOL SparkSetQuarantine(NSURL *url, NSDictionary *info, NSError **error) {
   if (!Exists(url, error)) return NO;
   NSMutableDictionary *properties = [@{ (__bridge NSString *)kLSQuarantineTypeKey: (__bridge NSString *)kLSQuarantineTypeOtherDownload } mutableCopy];
-  // LaunchServices accepts kLSQuarantineOriginURLKey/DataURLKey but stores neither in the xattr or
-  // QuarantineEventsV2 (tests/file-integration.native.mm), so reject instead of dropping them.
+  // LaunchServices accepts kLSQuarantineOriginURLKey/DataURLKey but stores neither
+  // (tests/file-integration.native.mm), so reject instead of dropping them.
   if (info[@"originURL"] || info[@"dataURL"]) return Fail(error, Coded(@"E_UNSUPPORTED_OPTION", @"macOS LaunchServices discards quarantine download URLs"));
   // In the App Sandbox the system records the app itself as agent with its own timestamp.
   if (SparkIsSandboxed() && (info[@"agentName"] || info[@"timestamp"])) return Fail(error, Coded(@"E_UNSUPPORTED_OPTION", @"Sandboxed apps cannot choose the quarantine agent or timestamp"));
