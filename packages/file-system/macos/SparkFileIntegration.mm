@@ -248,7 +248,8 @@ BOOL SparkCoordinate(SparkCoordination kind, NSURL *url, NSURL *to, NSError **er
   else
     [coordinator coordinateWritingItemAtURL:url options:NSFileCoordinatorWritingForMoving writingItemAtURL:to options:NSFileCoordinatorWritingForReplacing error:&coordination byAccessor:^(NSURL *a, NSURL *b) {
       NSError *e = nil; ok = accessor(a, b, &e); failure = e;
-      if (ok) [coordinator itemAtURL:a didMoveToURL:b];
+      // A transfer that published its destination has moved the item even when cleanup afterwards failed.
+      if (ok || failure.userInfo[@"SparkPublishedDestinationPath"]) [coordinator itemAtURL:a didMoveToURL:b];
     }];
   if (coordination) return Fail(error, coordination);
   if (!ok) return Fail(error, failure ?: Coded(@"E_NATIVE", @"Coordinated file operation failed"));

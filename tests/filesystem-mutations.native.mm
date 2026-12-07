@@ -1,9 +1,18 @@
 #import "SparkFileMutations.h"
 #import "SparkDesktopError.h"
+#import "SparkFileIntegration.h"
 #import <sys/stat.h>
 #import <errno.h>
 #import <fcntl.h>
 static void check(BOOL value, const char *message) { if (!value) { fprintf(stderr, "%s\n", message); exit(1); } }
+@interface MovePresenter : NSObject <NSFilePresenter>
+@property (atomic) NSURL *presentedItemURL;
+@property NSOperationQueue *presentedItemOperationQueue;
+@property dispatch_semaphore_t moved;
+@end
+@implementation MovePresenter
+- (void)presentedItemDidMoveToURL:(NSURL *)url { self.presentedItemURL = url; dispatch_semaphore_signal(self.moved); }
+@end
 int main(int argc, const char **argv) { @autoreleasepool {
   NSFileManager *fm = NSFileManager.defaultManager;
   check([SparkDesktopErrorCode([NSError errorWithDomain:NSPOSIXErrorDomain code:EEXIST userInfo:nil]) isEqual:@"E_EXISTS"], "map POSIX destination conflict to public exists code");
@@ -133,5 +142,30 @@ int main(int argc, const char **argv) { @autoreleasepool {
   chmod(blockedDirectory.fileSystemRepresentation, 0700);
   check(!removed && error.code == NSFileReadNoPermissionError, "permission failure is not absence"); error = nil;
   check(SparkRemoveFile(blockedDirectory, YES, &error) && !error, "recursive removal");
+  // Presenters follow a move once its destination is published, even when cleanup afterwards fails. A copied
+  // (cross-volume) item has a new identity, so only the coordinator's notification can move the presenter.
+  for (NSNumber *failure in @[@0, @(SparkFailBackupRemoval), @(SparkFailPublish)]) {
+    NSURL *source = [root URLByAppendingPathComponent:@"presented-source"], *destination = [root URLByAppendingPathComponent:@"presented-destination"];
+    check([@"new" writeToURL:source atomically:YES encoding:NSUTF8StringEncoding error:nil] && [@"old" writeToURL:destination atomically:YES encoding:NSUTF8StringEncoding error:nil], "create presented files");
+    MovePresenter *presenter = [MovePresenter new];
+    presenter.presentedItemURL = source; presenter.presentedItemOperationQueue = [NSOperationQueue new]; presenter.moved = dispatch_semaphore_create(0);
+    [NSFileCoordinator addFilePresenter:presenter];
+    SparkSetTransferTestFailures(failure.unsignedIntValue, YES);
+    error = nil;
+    BOOL moved = SparkCoordinate(SparkCoordinateMove, source, destination, &error, ^BOOL(NSURL *a, NSURL *b, NSError **e) { return SparkTransferPath(a, b, SparkTransferMove, YES, e); });
+    BOOL notified = dispatch_semaphore_wait(presenter.moved, dispatch_time(DISPATCH_TIME_NOW, (failure.unsignedIntValue == SparkFailPublish ? 300 : 5000) * NSEC_PER_MSEC)) == 0;
+    [NSFileCoordinator removeFilePresenter:presenter];
+    NSString *backup = error.userInfo[@"SparkRecoverableBackupPath"];
+    if (failure.unsignedIntValue == SparkFailPublish) {
+      check(!moved && !notified && [presenter.presentedItemURL isEqual:source], "uncommitted move leaves presenters on the source");
+      check([fm removeItemAtURL:source error:nil], "remove unmoved source");
+    } else {
+      check(failure.boolValue ? !moved && backup.length && [error.userInfo[@"SparkPublishedDestinationPath"] isEqual:destination.path] : moved, "committed move result keeps cleanup failure and recovery metadata");
+      check(notified && [presenter.presentedItemURL.URLByResolvingSymlinksInPath.path isEqual:destination.URLByResolvingSymlinksInPath.path], "presenter follows the committed move");
+      if (backup.length) check([fm removeItemAtPath:backup error:nil], "remove recovery backup");
+    }
+    check([fm removeItemAtURL:destination error:nil], "remove presented destination");
+  }
+  SparkSetTransferTestFailures(0, NO);
   puts("Filesystem mutation tests passed");
 } }
