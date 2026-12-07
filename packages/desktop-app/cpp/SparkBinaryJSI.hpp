@@ -25,7 +25,17 @@ public:
 private:
   std::vector<uint8_t> value_;
 };
-inline jsi::Value Buffer(jsi::Runtime &rt, std::shared_ptr<jsi::MutableBuffer> const &bytes) { return jsi::ArrayBuffer(rt, bytes); }
+inline jsi::Value Buffer(jsi::Runtime &rt, std::shared_ptr<jsi::MutableBuffer> const &bytes) {
+#ifdef _WIN32
+  // React Native Windows' ABI-safe JSI cannot wrap native memory (createArrayBuffer
+  // terminates), so copy into an ArrayBuffer that JS allocates.
+  auto buffer = rt.global().getPropertyAsFunction(rt, "ArrayBuffer").callAsConstructor(rt, static_cast<double>(bytes->size())).asObject(rt).getArrayBuffer(rt);
+  if (bytes->size()) memcpy(buffer.data(rt), bytes->data(), bytes->size());
+  return jsi::Value(std::move(buffer));
+#else
+  return jsi::ArrayBuffer(rt, bytes);
+#endif
+}
 inline Builder JSON(std::string value) {
   return [value = std::move(value)](jsi::Runtime &rt) { auto json = rt.global().getPropertyAsObject(rt, "JSON"); return json.getPropertyAsFunction(rt, "parse").callWithThis(rt, json, jsi::String::createFromUtf8(rt, value)); };
 }
