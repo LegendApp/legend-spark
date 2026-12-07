@@ -40,9 +40,11 @@ A fixed-rate display reports one rate, for example `{ minimum: 60, maximum: 60, 
 for a 60 Hz panel such as the M1 MacBook Air's or a 60 Hz external display. A ProMotion panel (14- and
 16-inch MacBook Pro) varies its rate with content and reports the range it can run at. Measured on a
 16-inch MacBook Pro (M4 Max, macOS 27): `{ minimum: 24, maximum: 120, variable: true }`. The values
-come from AppKit's refresh intervals for the display's current mode. When AppKit reports a fixed rate,
-the rate comes from Core Graphics' current display mode instead, which is current as soon as the mode
-changes; Core Graphics has no range for an adaptive mode. A fixed rate picked in System Settings >
+come from AppKit's refresh intervals for the display's current mode. When both intervals give the same
+rate and Core Graphics reports a positive rate for the current display mode, that Core Graphics rate
+replaces them. AppKit can update its intervals a few hundred milliseconds after its change
+notification, while Core Graphics can already have the new mode's rate, so a refresh change is
+reported on a best-effort basis: it may arrive with the change or only with a later event. A fixed rate picked in System Settings >
 Displays, an adaptive-sync external display and the M1 MacBook Air have not been measured.
 
 `variable` is always `minimum < maximum`; a native report that disagrees is rejected as
@@ -80,7 +82,7 @@ interface DisplayChangeEvent {
 | The primary (menu bar) display changes | `primary` and `origin` on the displays involved |
 | Resolution or "looks like" size changes | `size`, `workArea`, and `scaleFactor` when the backing scale changes |
 | Dock or menu bar changes | `workArea` |
-| Refresh rate changes (ProMotion on or off, a new mode) | `refreshRate`. A new fixed rate arrives with the change. An adaptive range is best effort: AppKit can update it after its change notification, so it may arrive only with a later event |
+| Refresh rate changes (ProMotion on or off, a new mode) | `refreshRate`, best effort: it may arrive only with a later event (see [Refresh rate](#refresh-rate)) |
 | Color profile changes | `colorSpace` |
 | EDR headroom changes | `edrHeadroom` |
 
