@@ -7,7 +7,7 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 - printing: Add `@legendapp/spark/printing` with the macOS print panel, page setup and headless PDF export of text, HTML, PDF, window or view content (#285).
 - displays: Add `@legendapp/spark/displays` with macOS display details (origin, safe area, refresh rate range, color space, EDR headroom) and change events with a computed difference (#324).
 - files: Add security-scoped bookmarks, Full Disk Access status, coordinated IO, open with, file icons, thumbnails, Quick Look, extended attributes, quarantine and disk space, each with its own availability query (#231).
-- [Behavior change] Writes on a read-only or full volume reject with `E_READ_ONLY` or `E_NO_SPACE` instead of `E_NATIVE` or `E_PERMISSION_DENIED`, in `/files` and other APIs that write files, such as printing's `exportPDF`. On macOS, a Cocoa error without a more specific code reports the code of the POSIX error it wraps. See UPGRADING.md (#231).
+- [Behavior change] `/files` writes on a read-only or full volume reject with `E_READ_ONLY` or `E_NO_SPACE` instead of `E_NATIVE` or `E_PERMISSION_DENIED`; the new printing `exportPDF` reports the same codes. In every Spark macOS API, a Cocoa error without a more specific code reports the code of the POSIX error it wraps. See UPGRADING.md (#231).
 - ui: Add `TextInput` `macos.focusRef`, `onFocus`, `onBlur`, `onSubmitEditing` and `showFocusRing` on macOS.
 - keyboard: Follow Command-remapped keyboard layouts for the macOS Close and Settings shortcuts.
 - ui: Keep the macOS sidebar's AppKit-adjusted inset when unrelated props update.
