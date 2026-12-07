@@ -1,77 +1,15 @@
-// Drives the real RNSidebar/RNSidebarItem against a stand-in Fabric base class.
+// Drives the real, separately compiled RNSidebar/RNSidebarItem against a stand-in Fabric base class
+// and codegen types in tests/sidebar-updates-headers.
 // React Native macOS mounts every inserted view with `updateProps:oldProps:nullptr`
 // (RCTMountingManager Insert); the mount must configure rows, selection and heights.
 // Compiled and run by tests/sidebar-updates-native.test.ts.
-#import <AppKit/AppKit.h>
+#import "sidebar/RNSidebar.h"
 #import <objc/runtime.h>
 #include <cstdio>
 #include <memory>
 #include <string>
 #include <vector>
-namespace facebook::react {
-struct Props { using Shared = std::shared_ptr<Props const>; virtual ~Props() = default; };
-// Codegen defaults: empty strings, zero numbers, false booleans.
-enum class SidebarListStyle { Sidebar, Plain };
-struct SidebarProps : Props {
-  SidebarListStyle listStyle = SidebarListStyle::Sidebar;
-  std::string itemsJson, selectedIdsJson, collapsedIdsJson;
-  bool allowsMultipleSelection = false;
-  int selectionRevision = 0;
-  double contentInsetTop = 0, defaultRowHeight = 0;
-};
-struct SidebarItemProps : Props {
-  std::string itemId, parentId;
-  bool selectable = false, autoHeight = false, group = false;
-  int count = -1;
-  double rowHeight = 0;
-};
-struct EventEmitter { using Shared = std::shared_ptr<EventEmitter const>; virtual ~EventEmitter() = default; };
-struct SidebarEventEmitter : EventEmitter {
-  struct OnSidebarLayout { double height, width; };
-  struct OnSidebarRowLayout { double width; };
-  struct OnSidebarSelectionChange { std::string id, idsJson; };
-  struct OnSidebarExpandedChange { bool expanded; std::string id; };
-  struct OnSidebarDoubleClick { std::string id; };
-  mutable std::vector<double> rowWidths;
-  mutable std::vector<std::string> selections, expansions, doubleClicks;
-  void onSidebarLayout(OnSidebarLayout event) const {}
-  void onSidebarRowLayout(OnSidebarRowLayout event) const { rowWidths.push_back(event.width); }
-  void onSidebarSelectionChange(OnSidebarSelectionChange event) const { selections.push_back(event.id + " " + event.idsJson); }
-  void onSidebarExpandedChange(OnSidebarExpandedChange event) const { expansions.push_back((event.expanded ? "+" : "-") + event.id); }
-  void onSidebarDoubleClick(OnSidebarDoubleClick event) const { doubleClicks.push_back(event.id); }
-};
-struct SidebarItemEventEmitter : EventEmitter {
-  struct OnRightClick { bool altKey; double button; bool ctrlKey, metaKey; double pageX, pageY; bool shiftKey; double x, y; };
-  struct OnSidebarItemLayout { double width; };
-  mutable std::vector<double> widths;
-  void onRightClick(OnRightClick event) const {}
-  void onSidebarItemLayout(OnSidebarItemLayout event) const { widths.push_back(event.width); }
-};
-enum class LayoutDirection { Undefined, LeftToRight, RightToLeft };
-struct LayoutMetrics { CGRect frame; LayoutDirection layoutDirection = LayoutDirection::Undefined; };
-struct SidebarComponentDescriptor {};
-struct SidebarItemComponentDescriptor {};
-using ComponentDescriptorProvider = int;
-template <class T> int concreteComponentDescriptorProvider() { return 0; }
-}
 using namespace facebook::react;
-#define RCTUIView NSView
-@protocol RCTComponentViewProtocol @end
-@protocol RCTSidebarViewProtocol @end
-@protocol RCTSidebarItemViewProtocol @end
-// Mirrors RCTViewComponentView: it diffs against its own `_props`, never `oldProps`.
-@interface RCTViewComponentView : NSView <RCTComponentViewProtocol> {
-@public
-  Props::Shared _props;
-  EventEmitter::Shared _eventEmitter;
-}
-- (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps;
-- (void)updateLayoutMetrics:(const LayoutMetrics &)metrics oldLayoutMetrics:(const LayoutMetrics &)old;
-- (void)mountChildComponentView:(NSView<RCTComponentViewProtocol> *)child index:(NSInteger)index;
-- (void)unmountChildComponentView:(NSView<RCTComponentViewProtocol> *)child index:(NSInteger)index;
-- (void)layoutSubviews;
-- (void)prepareForRecycle;
-@end
 @implementation RCTViewComponentView
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps { _props = props; }
 - (void)updateLayoutMetrics:(const LayoutMetrics &)metrics oldLayoutMetrics:(const LayoutMetrics &)old { self.frame = metrics.frame; }
@@ -80,10 +18,7 @@ using namespace facebook::react;
 - (void)layoutSubviews {}
 - (void)prepareForRecycle {}
 @end
-@interface RNSidebar : RCTViewComponentView @end
-@interface RNSidebarItem : RCTViewComponentView @end
-// ACTUAL_IMPLEMENTATION
-@interface RNSidebar (Testing)
+@interface RNSidebar (Testing) <NSOutlineViewDataSource, NSOutlineViewDelegate>
 - (NSArray *)itemsFromJson:(std::string const &)json;
 - (void)reloadRows;
 - (void)updateSelection;
