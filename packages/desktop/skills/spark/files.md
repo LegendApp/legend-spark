@@ -15,6 +15,8 @@ Exports: `@legendapp/spark/files`, `/dialogs`, `/drag-drop`.
 - `remove` is non-recursive by default and succeeds when the path is absent; `mkdir` is recursive by default. `copy`/`move` reject an existing destination unless `{ overwrite: true }`. Prefer `trash` for user-visible deletes.
 - `watch` notifications mean "re-read"; they are not an exact change log. Remove watches when done.
 - `scanFiles` (macOS) enumerates large trees in batches with `AbortSignal` support.
+- Writes reject with `E_READ_ONLY` on a read-only volume and `E_NO_SPACE` when it is full. `readText`/`readBytes`/`writeText`/`writeBytes`/`copy`/`move`/`remove` take `coordinated: true` for an `NSFileCoordinator` claim (macOS).
+- OS integration, each with its own `get*Availability()`: security-scoped bookmarks (`createBookmark`, `withBookmarkAccess`; always close access), Full Disk Access status, open with, file icons and thumbnails (PNG bytes), Quick Look, extended attributes, quarantine and disk space. See `docs/files.md` in the Spark repository for platform details.
 
 ```ts
 import { getDirectory, list, mkdir, readText, writeText } from '@legendapp/spark/files';
