@@ -244,7 +244,7 @@ test("updates expose availability without starting and preserve native errors", 
 const processes = await import("../packages/processes/src/index.ts");
 const globalShortcuts = await import("../packages/global-shortcuts/src/index.ts");
 const system = await import("../packages/system/src/index.ts");
-const displays = await import("../packages/desktop-windows/src/displays.ts");
+const displays = await import("../packages/desktop/displays.ts");
 const messages = await import("../packages/message-dialog/src/index.ts");
 test("global hotkey conflicts clean subscriptions and distinct registrations dispose independently", async () => {
   let hits = 0;
@@ -315,6 +315,23 @@ test("display detail events and /system displaysChanged events never reach each 
   expect(systemEvents).toEqual(["displaysChanged"]);
   expect(displayEvents).toHaveLength(1); expect(errors).toEqual([]);
   await displayRegistration.remove(); await systemSubscription.remove();
+});
+test("display listeners share a frozen list, so one listener cannot change another's event or the next difference", async () => {
+  const display = { id: "1", persistentId: null, name: "Display", primary: true, origin: { x: 0, y: 0 }, size: { width: 1920, height: 1080 }, workArea: { x: 0, y: 0, width: 1920, height: 1080 }, scaleFactor: 2,
+    safeArea: { top: 0, left: 0, bottom: 0, right: 0 }, refreshRate: { minimum: 60, maximum: 60, variable: false }, colorSpace: { name: null, gamut: "srgb" }, edrHeadroom: { current: 1, potential: 1, reference: null } };
+  handlers.set("NativeDesktopWindowManager.observeDisplays", () => ({ sequence: 1, displays: [display] }));
+  const seen: { displays: readonly { size: { width: number } }[] }[] = [], errors: unknown[] = [];
+  const mutating = await displays.addDisplayListener(event => { (event.displays[0]!.size as { width: number }).width = 3840; }, { onError: error => errors.push(error) });
+  const observing = await displays.addDisplayListener(event => seen.push(event), { onError: error => errors.push(error) });
+  const scaled = [{ ...display, scaleFactor: 1 }];
+  emit("NativeDesktopApp", "desktop", { type: "displayDetailsChanged", sequence: 2, displays: scaled });
+  expect(seen).toMatchObject([{ changed: [{ id: "1", fields: ["scaleFactor"] }] }]);
+  expect(seen[0]!.displays[0]!.size.width).toBe(1920);
+  expect(errors).toHaveLength(1);
+  await mutating.remove();
+  emit("NativeDesktopApp", "desktop", { type: "displayDetailsChanged", sequence: 3, displays: [{ ...display, scaleFactor: 1 }] });
+  expect(seen).toHaveLength(1); expect(errors).toHaveLength(1);
+  await observing.remove();
 });
 test("Dock menus identify their owner and remove only once", async () => {
   const selected: string[] = [];

@@ -64,12 +64,14 @@ the full new `displays` list and the difference from the previous one:
 
 ```ts
 interface DisplayChangeEvent {
-  displays: DisplayDetails[];
+  displays: readonly Frozen<DisplayDetails>[];       // deeply readonly and frozen: every listener shares it
   added: DisplayId[];                                // connected
   removed: DisplayId[];                              // disconnected
   changed: { id: DisplayId; fields: DisplayField[] }[];
 }
 ```
+
+`Frozen<T>` makes every nested property readonly; the objects are frozen at runtime too.
 
 | What happened | Reported as |
 | --- | --- |

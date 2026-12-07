@@ -35,9 +35,11 @@ export interface DisplayDetails extends DisplayInfo {
   edrHeadroom: DisplayEDRHeadroom;
 }
 export type DisplayField = Exclude<keyof DisplayDetails, "id">;
+type Frozen<T> = { readonly [K in keyof T]: Frozen<T[K]> };
 /** One reported change: the new display list and what differs from the previous one. */
 export interface DisplayChangeEvent {
-  displays: DisplayDetails[];
+  /** Frozen: every listener shares it, and it is the baseline for the next change. */
+  displays: readonly Frozen<DisplayDetails>[];
   added: DisplayId[];
   removed: DisplayId[];
   changed: { id: DisplayId; fields: DisplayField[] }[];
@@ -92,6 +94,10 @@ function compare(previous: readonly DisplayDetails[], displays: DisplayDetails[]
   });
   return added.length || removed.length || changed.length ? { displays, added, removed, changed } : undefined;
 }
+function freeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) { Object.values(value).forEach(freeze); Object.freeze(value); }
+  return value;
+}
 function report(options: DisplayListenerOptions, cause: unknown) { try { (options.onError ?? console.error)(nativeError(cause)); } catch (error) { console.error(error); } }
 
 /**
@@ -111,7 +117,7 @@ export async function addDisplayListener(listener: (event: DisplayChangeEvent) =
     if (!finite(event.sequence) || event.sequence <= sequence) return;
     sequence = event.sequence;
     if (!isDetailsList(event.displays)) { report(options, new SparkError("E_INVALID_DATA", "Malformed display event")); return; }
-    const change = compare(last, event.displays);
+    const change = compare(last, freeze(event.displays));
     last = event.displays;
     if (change) try { listener(change); } catch (cause) { report(options, cause); }
   };
