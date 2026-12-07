@@ -40,6 +40,8 @@ inline fs::path FilePath(hstring const &input) {
     std::vector<wchar_t> decoded(32768); DWORD length = static_cast<DWORD>(decoded.size());
     check_hresult(PathCreateFromUrlW(value.c_str(), decoded.data(), &length, 0)); value.assign(decoded.data());
   }
+  // Shell parsing APIs reject '/' with E_INVALIDARG, and the guard below must see the form Win32 uses.
+  std::replace(value.begin(), value.end(), L'/', L'\\');
   // Device namespaces are not ordinary filesystem paths. Extended drive/UNC paths are supported.
   if (value.starts_with(L"\\\\.\\") || (value.starts_with(L"\\\\?\\") &&
       !(value.size() > 6 && value[5] == L':' && value[6] == L'\\') && !value.starts_with(L"\\\\?\\UNC\\")))
