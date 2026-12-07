@@ -270,6 +270,13 @@ test("patch discovery reads pnpm YAML and only an owning workspace root", () => 
     expect([active("fixes/native.patch"), active("bun/native.patch")]).toEqual([true, false]);
     write("overlap/bun.lock", "");
     expect([active("fixes/native.patch"), active("bun/native.patch")]).toEqual([false, true]);
+    // A malformed pnpm-workspace.yaml at the app root leaves package.json patches in effect.
+    const stray = app("stray", { patchedDependencies: { "native-lib@1.0.0": "patches/native.patch" } });
+    write("stray/pnpm-workspace.yaml", "packages: [a\n");
+    write("stray/patches/native.patch", "stray patch");
+    const strayBefore = signature(stray);
+    write("stray/patches/native.patch", "edited stray patch");
+    expect(signature(stray)).not.toBe(strayBefore);
   } finally { rmSync(base, { recursive: true, force: true }); }
 });
 test("the preparation key follows sources a patch adds, removes or renames, not its hunks", () => {

@@ -174,7 +174,9 @@ function patchManifest(dir: string) {
   const json = existsSync(path.join(dir, "package.json")) ? readJson(path.join(dir, "package.json")) : {};
   // pnpm's YAML overrides package.json; Bun reads only package.json.
   const manager = json.packageManager?.split("@")[0] ?? (["bun.lock", "bun.lockb"].some(lock => existsSync(path.join(dir, lock))) ? "bun" : "pnpm");
-  const pnpm = manager === "pnpm" && existsSync(path.join(dir, "pnpm-workspace.yaml")) ? readPnpmConfig(dir).toJS() ?? {} : undefined;
+  let pnpm: any;
+  // pnpm reports a malformed file itself; patch discovery must not fail first, as in an npm app with a stray file.
+  if (manager === "pnpm" && existsSync(path.join(dir, "pnpm-workspace.yaml"))) try { pnpm = readPnpmConfig(dir).toJS() ?? {}; } catch {}
   const workspaces = pnpm ? pnpm.packages ?? [] : Array.isArray(json.workspaces) ? json.workspaces : json.workspaces && (json.workspaces.packages ?? []);
   return { dir, workspaces: workspaces as string[] | undefined, json: { ...json, patchedDependencies: { ...json.patchedDependencies, ...pnpm?.patchedDependencies } } };
 }
