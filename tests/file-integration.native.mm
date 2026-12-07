@@ -28,6 +28,12 @@ static int Sandboxed(BOOL bookmarkEntitlement) {
     CHECK([resolved startAccessingSecurityScopedResource], "sandboxed security scope starts");
     [resolved stopAccessingSecurityScopedResource];
   }
+  // The sandbox quarantines files the app writes, records the app as agent, and refuses removal.
+  CHECK([SparkGetQuarantine(file, &error)[@"agentName"] length] > 0, "sandbox quarantines written files");
+  error = nil; CHECK(!SparkSetQuarantine(file, @{ @"agentName": @"Spark" }, &error) && [Code(error) isEqual:@"E_UNSUPPORTED_OPTION"], "sandboxed quarantine rejects an agent name it would drop");
+  error = nil; CHECK(!SparkSetQuarantine(file, @{ @"timestamp": @1700000000000 }, &error) && [Code(error) isEqual:@"E_UNSUPPORTED_OPTION"], "sandboxed quarantine rejects a timestamp it would drop");
+  error = nil; CHECK(SparkSetQuarantine(file, @{}, &error), "sandboxed quarantine marks without fields");
+  error = nil; CHECK(!SparkClearQuarantine(file, &error) && [Code(error) isEqual:@"E_PERMISSION"], "sandbox refuses quarantine removal");
   if (failures) return 1;
   printf("Sandboxed file integration tests passed\n");
   return 0;

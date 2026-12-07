@@ -103,7 +103,7 @@ Sandboxed apps must declare the bookmark entitlement:
 } } } }
 ```
 
-Without it, a sandboxed app's `createBookmark` and `accessBookmark` reject with `E_UNAVAILABLE`. (macOS itself fails with an opaque `NSFileReadUnknownError` from ScopedBookmarksAgent.) Unsandboxed apps need no entitlement. A test signs the native implementation ad hoc with each entitlement set and runs it in the sandbox. That covers bookmarks to items in the app's container. Items the user grants through an open panel, and bookmarks persisted across launches of a sandboxed app, have not been tested in the sandbox; the Kitchen Sink relaunch check runs unsandboxed.
+Without it, a sandboxed app's `createBookmark` and `accessBookmark` reject with `E_UNAVAILABLE`. (macOS itself fails with an opaque `NSFileReadUnknownError` from ScopedBookmarksAgent.) Unsandboxed apps need no entitlement. A test signs the native implementation ad hoc with each entitlement set and runs it in the sandbox. That covers bookmarks to items in the app's container. Bookmarks to items the user grants through an open panel have not been tested in the sandbox.
 
 ### Full Disk Access
 
@@ -139,6 +139,7 @@ await showQuickLook([path]);
 `getQuarantine(path)` returns `{ agentName?, originURL?, dataURL?, timestamp? }` (Unix milliseconds), or `null` when the item is not marked as downloaded. `setQuarantine(path, info)` marks an existing item, and `clearQuarantine(path)` removes the mark; an unmarked item is success.
 
 - macOS writes `com.apple.quarantine` through LaunchServices with `agentName` and `timestamp`. LaunchServices accepts origin and data URLs but stores neither: they are missing from the attribute, from the read-back and from `QuarantineEventsV2`. A native test checks this on every run. Passing `originURL` or `dataURL` therefore rejects with `E_UNSUPPORTED_OPTION` rather than being dropped. `getQuarantine` still reports URLs that the OS recorded.
+- In the macOS App Sandbox, every file the app writes is already quarantined with the app as agent. The system ignores a requested `agentName` or `timestamp`, so passing either rejects with `E_UNSUPPORTED_OPTION`, and `clearQuarantine` rejects with `E_PERMISSION_DENIED`.
 - Windows writes the `Zone.Identifier` stream with `ZoneId=3` (Internet), `originURL` as `ReferrerUrl` and `dataURL` as `HostUrl`. It has no agent or timestamp, so those fields reject with `E_UNSUPPORTED_OPTION`. Zones below Internet read as `null`.
 
 ### Disk space

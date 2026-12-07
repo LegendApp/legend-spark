@@ -137,7 +137,7 @@ export async function removeExtendedAttribute(path: string, name: string): Promi
 
 /**
  * macOS com.apple.quarantine / Windows Mark of the Web (Zone.Identifier). timestamp is Unix ms.
- * macOS records agentName and timestamp; LaunchServices accepts origin/data URLs but stores neither
+ * macOS records agentName and timestamp (the App Sandbox records the app instead and rejects both); LaunchServices accepts origin/data URLs but stores neither
  * (tests/file-integration.native.mm checks this), so setQuarantine rejects them. getQuarantine still
  * reports URLs an OS recorded. Windows records originURL (ReferrerUrl) and dataURL (HostUrl).
  */
