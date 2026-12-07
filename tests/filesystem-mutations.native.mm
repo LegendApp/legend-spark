@@ -160,7 +160,7 @@ int main(int argc, const char **argv) { @autoreleasepool {
       check(!moved && !notified && [presenter.presentedItemURL isEqual:source], "uncommitted move leaves presenters on the source");
       check([fm removeItemAtURL:source error:nil], "remove unmoved source");
     } else {
-      check(failure.boolValue ? !moved && backup.length && [error.userInfo[@"SparkPublishedDestinationPath"] isEqual:destination.path] : moved, "committed move result keeps cleanup failure and recovery metadata");
+      check(failure.boolValue ? !moved && backup.length && [[NSURL fileURLWithPath:error.userInfo[@"SparkPublishedDestinationPath"]].URLByResolvingSymlinksInPath.path isEqual:destination.URLByResolvingSymlinksInPath.path] : moved, "committed move result keeps cleanup failure and recovery metadata");
       check(notified && [presenter.presentedItemURL.URLByResolvingSymlinksInPath.path isEqual:destination.URLByResolvingSymlinksInPath.path], "presenter follows the committed move");
       if (backup.length) check([fm removeItemAtPath:backup error:nil], "remove recovery backup");
     }

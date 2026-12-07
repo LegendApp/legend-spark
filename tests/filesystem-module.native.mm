@@ -1,18 +1,23 @@
 #import "RNDesktopFileSystem.h"
 #import <RNDesktopApp/SparkDesktop.h>
+#import "../packages/desktop-app/macos/SparkDesktopError.h"
 #include <cassert>
 
 // Desktop-app helpers the module links against.
 NSString *SparkJSON(id value) { return [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:value options:NSJSONWritingFragmentsAllowed error:nil] encoding:NSUTF8StringEncoding]; }
 NSDictionary *SparkArgs(NSString *json) { return [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]; }
-void SparkReject(RCTPromiseRejectBlock reject, NSError *error) { reject(@"E_NATIVE", error.localizedDescription, error); }
+void SparkReject(RCTPromiseRejectBlock reject, NSError *error) { reject(SparkDesktopErrorCode(error), error.localizedDescription, error); }
 void SparkInvalid(RCTPromiseRejectBlock reject, NSString *message) { reject(@"E_INVALID_ARGUMENT", message, nil); }
 NSString *SparkStorageNamespace(void) { return @"spark.filesystem.test"; }
 
 static dispatch_semaphore_t events;
 static NSMutableArray<NSString *> *eventIDs;
+static NSMutableDictionary<NSString *, NSString *> *eventPaths;
 @implementation RCTEventEmitter
-- (void)sendEventWithName:(NSString *)name body:(id)body { @synchronized (eventIDs) { [eventIDs addObject:body[@"id"]]; } dispatch_semaphore_signal(events); }
+- (void)sendEventWithName:(NSString *)name body:(id)body {
+  @synchronized (eventIDs) { [eventIDs addObject:body[@"id"]]; if ([body[@"path"] isKindOfClass:NSString.class]) eventPaths[body[@"id"]] = body[@"path"]; }
+  dispatch_semaphore_signal(events);
+}
 - (void)invalidate {}
 @end
 @interface RNDesktopFileSystem (Test)
@@ -43,6 +48,7 @@ static void expectEvent(NSString *watchID, const char *step) {
 int main(int argc, const char **argv) { @autoreleasepool {
   events = dispatch_semaphore_create(0);
   eventIDs = [NSMutableArray new];
+  eventPaths = [NSMutableDictionary new];
   NSFileManager *fm = NSFileManager.defaultManager;
   NSString *directory = @(argv[1]);
   NSString *root = [directory stringByAppendingPathComponent:@"library"];
@@ -65,6 +71,11 @@ int main(int argc, const char **argv) { @autoreleasepool {
   expectEvent(@"tree", "creating the recursive root");
   assert([@"changed" writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:nil]);
   expectEvent(@"note", "replacing the watched file");
+  @synchronized (eventIDs) { assert([eventPaths[@"note"].stringByResolvingSymlinksInPath isEqual:file.stringByResolvingSymlinksInPath]); }
+
+  // A recursive watch below a regular file has no directory to watch.
+  for (NSString *path in @[ file, [file stringByAppendingPathComponent:@"child"], [file stringByAppendingPathComponent:@"missing/nested"] ])
+    assert([call(module, @"watch", @{ @"path": path, @"id": @"under-file", @"recursive": @YES }) isEqual:@"E_NOT_FOUND"]);
 
   // Unwatching frees the id.
   assert(!call(module, @"unwatch", @{ @"id": @"tree" }));
