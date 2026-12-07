@@ -212,6 +212,8 @@ int main(int argc, char **argv) { @autoreleasepool {
   SparkPrintFailure capture = ^(NSString *value, NSString *message) { code = value; };
   CHECK(SparkExportPDF(textView, letter, file(@"missing-folder/out.pdf"), nil, capture) == 0 && [code isEqual:@"E_NOT_FOUND"]);
   CHECK(SparkExportPDF(textView, letter, directory, nil, capture) == 0 && [code isEqual:@"E_ALREADY_EXISTS"]);
+  // A read-only volume reports E_READ_ONLY, as /files does.
+  CHECK(SparkExportPDF(textView, letter, [@(argv[2]) stringByAppendingPathComponent:@"out.pdf"], nil, capture) == 0 && [code isEqual:@"E_READ_ONLY"]);
   // Export replaces an existing file atomically.
   CHECK(SparkExportPDF(textView, letter, file(@"replaced.pdf"), nil, Unexpected()) == textPages);
   CHECK(SparkExportPDF(windowView, letter, file(@"replaced.pdf"), nil, Unexpected()) == 1 && [[PDFDocument alloc] initWithURL:[NSURL fileURLWithPath:file(@"replaced.pdf")]].pageCount == 1);

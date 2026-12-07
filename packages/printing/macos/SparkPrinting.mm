@@ -1,5 +1,6 @@
 #import "SparkPrinting.h"
 #import <PDFKit/PDFKit.h>
+#import <RNDesktopApp/SparkDesktopError.h>
 
 static NSSize SparkPrintableSize(NSSize paper, NSPrintInfo *info)
 {
@@ -241,18 +242,6 @@ NSDictionary *SparkPageSetup(NSPrintInfo *info, NSDictionary *requested)
   };
 }
 
-static NSString *SparkWriteErrorCode(NSError *error)
-{
-  if (![error.domain isEqual:NSCocoaErrorDomain]) return @"E_NATIVE";
-  switch (error.code) {
-    case NSFileNoSuchFileError: case NSFileWriteInvalidFileNameError: return @"E_NOT_FOUND";
-    case NSFileWriteNoPermissionError: return @"E_PERMISSION_DENIED";
-    case NSFileWriteOutOfSpaceError: return @"E_NO_SPACE";
-    case NSFileWriteVolumeReadOnlyError: return @"E_READ_ONLY";
-    default: return @"E_NATIVE";
-  }
-}
-
 NSInteger SparkExportPDF(SparkPrintView *view, NSDictionary *pageSetup, NSString *path, NSString *title, SparkPrintFailure failure)
 {
   BOOL directory = NO;
@@ -293,6 +282,6 @@ NSInteger SparkExportPDF(SparkPrintView *view, NSDictionary *pageSetup, NSString
   CGPDFContextClose(context);
   CGContextRelease(context);
   NSError *error = nil;
-  if (![data writeToFile:path options:NSDataWritingAtomic error:&error]) { failure(SparkWriteErrorCode(error), error.localizedDescription ?: @"The PDF could not be written"); return 0; }
+  if (![data writeToFile:path options:NSDataWritingAtomic error:&error]) { failure(SparkDesktopErrorCode(error), error.localizedDescription ?: @"The PDF could not be written"); return 0; }
   return count;
 }
