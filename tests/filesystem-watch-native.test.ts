@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "vitest";
@@ -7,13 +7,21 @@ import { runOk } from "./subprocess";
 test.skipIf(process.platform !== "darwin")("recursive native watches survive missing roots, creation and replacement and stop on removal", async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "spark-watch-"));
   try {
-    const source = readFileSync("packages/file-system/macos/RNDesktopFileSystem.mm", "utf8")
-      .replace(/^#import .*$/gm, line => /RNDesktopFileSystem.h|SparkBinaryJSI.h|SparkDesktop.h/.test(line) ? "" : line)
-      .replace("RCT_EXPORT_MODULE(NativeDesktopFileSystem)", "")
-      .replace(/- \(std::shared_ptr[\s\S]*$/, "@end\n");
-    const input = path.join(directory, "watch.mm"), binary = path.join(directory, "watch");
-    writeFileSync(input, readFileSync("tests/filesystem-watch-prelude.h", "utf8") + source + readFileSync("tests/filesystem-watch.native.mm", "utf8"));
-    await runOk("clang++", ["-fobjc-arc", "-fblocks", "-std=c++20", "-framework", "AppKit", "-framework", "CoreServices", "-I", "packages/file-system/macos", "-I", "packages/desktop-app/macos", input, "packages/file-system/macos/SparkFileMutations.mm", "-o", binary], { timeout: 30000 });
+    const binary = path.join(directory, "watch");
+    await runOk("clang++", ["-fobjc-arc", "-fblocks", "-std=c++20", "-framework", "Foundation", "-framework", "CoreServices", "-I", "packages/file-system/macos",
+      "packages/file-system/macos/SparkFileWatch.mm", "tests/filesystem-watch.native.mm", "-o", binary], { timeout: 30000 });
     expect(await runOk(binary, [directory], { timeout: 30000 })).toContain("Recursive watches passed");
   } finally { rmSync(directory, { recursive: true, force: true }); }
 }, 60000);
+
+test.skipIf(process.platform !== "darwin")("the file-system module shares one watch id space and stops every watch on invalidate", async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "spark-watch-module-"));
+  try {
+    const binary = path.join(directory, "module"), files = path.join(directory, "files");
+    mkdirSync(files);
+    await runOk("clang++", ["-fobjc-arc", "-fblocks", "-std=c++20", "-framework", "AppKit", "-framework", "CoreServices", "-framework", "Quartz", "-framework", "QuickLookThumbnailing", "-framework", "Security", "-framework", "UniformTypeIdentifiers",
+      "-I", "tests/filesystem-module-headers", "-I", "packages/file-system/macos", "packages/file-system/macos/RNDesktopFileSystem.mm", "packages/file-system/macos/SparkFileMutations.mm",
+      "packages/file-system/macos/SparkFileIntegration.mm", "packages/file-system/macos/SparkFileWatch.mm", "tests/filesystem-module.native.mm", "-o", binary], { timeout: 60000 });
+    expect(await runOk(binary, [files], { timeout: 30000 })).toContain("Module watches passed");
+  } finally { rmSync(directory, { recursive: true, force: true }); }
+}, 90000);

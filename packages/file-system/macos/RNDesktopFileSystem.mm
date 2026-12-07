@@ -3,33 +3,13 @@
 #import <AppKit/AppKit.h>
 #import "SparkFileMutations.h"
 #import "SparkFileIntegration.h"
+#import "SparkFileWatch.h"
 #import <RNDesktopApp/SparkDesktop.h>
 #import <fcntl.h>
 #import <unistd.h>
-#import <stdlib.h>
 #import <sys/stat.h>
 #import <errno.h>
 #import <math.h>
-#import <CoreServices/CoreServices.h>
-
-@interface SparkRecursiveWatch : NSObject
-@property FSEventStreamRef stream;
-@property NSString *path;
-@property (copy) void (^changed)(void);
-- (void)stop;
-@end
-@implementation SparkRecursiveWatch
-- (void)stop { if (_stream) { FSEventStreamStop(_stream); FSEventStreamInvalidate(_stream); FSEventStreamRelease(_stream); _stream = NULL; } }
-- (void)dealloc { [self stop]; }
-@end
-static void RecursiveChanges(ConstFSEventStreamRef stream, void *info, size_t count, void *paths, const FSEventStreamEventFlags flags[], const FSEventStreamEventId ids[]) {
-  SparkRecursiveWatch *watch = (__bridge SparkRecursiveWatch *)info;
-  NSArray *changed = (__bridge NSArray *)paths;
-  for (NSUInteger i = 0; i < count; i++) {
-    NSString *path = changed[i];
-    if ([watch.path isEqual:@"/"] || (flags[i] & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagRootChanged)) || [path isEqual:watch.path] || [path hasPrefix:[watch.path stringByAppendingString:@"/"]] || [watch.path hasPrefix:[path stringByAppendingString:@"/"]]) { watch.changed(); break; }
-  }
-}
 
 @interface SparkOpenFile : NSObject
 @property int descriptor;
@@ -240,33 +220,11 @@ RCT_EXPORT_MODULE(NativeDesktopFileSystem)
         NSString *watchID = args[@"id"];
         if (self.watches[watchID] || self.recursiveWatches[watchID]) { SparkInvalid(reject, @"Watch id already exists"); return; }
         if ([args[@"recursive"] boolValue]) {
-          NSString *existing = url.path;
-          NSMutableArray<NSString *> *missing = [NSMutableArray new];
-          struct stat info;
-          while (stat(existing.fileSystemRepresentation, &info) != 0) {
-            if (errno != ENOENT) { SparkReject(reject, [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil]); return; }
-            [missing insertObject:existing.lastPathComponent atIndex:0];
-            existing = existing.stringByDeletingLastPathComponent;
-          }
-          if (!S_ISDIR(info.st_mode)) { SparkReject(reject, [NSError errorWithDomain:NSPOSIXErrorDomain code:ENOTDIR userInfo:nil]); return; }
-          SparkRecursiveWatch *watch = [SparkRecursiveWatch new];
-          // Keep real filesystem paths: Foundation can strip /private while a path
-          // exists, then preserve it after deletion, breaking event comparisons.
-          char *resolved = realpath(existing.fileSystemRepresentation, NULL);
-          if (!resolved) { SparkReject(reject, [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil]); return; }
-          NSString *ancestor = [NSString stringWithUTF8String:resolved]; free(resolved);
-          watch.path = ancestor;
-          for (NSString *component in missing) watch.path = [watch.path stringByAppendingPathComponent:component];
           __weak RNDesktopFileSystem *weakSelf = self;
-          watch.changed = ^{ [weakSelf sendEventWithName:@"change" body:@{ @"id": watchID, @"path": url.path }]; };
-          FSEventStreamContext context = {0, (__bridge void *)watch, NULL, NULL, NULL};
-          // Observe the parent too, keeping deletion/replacement of the root visible.
-          NSArray *roots = @[[ancestor stringByDeletingLastPathComponent]];
-          watch.stream = FSEventStreamCreate(NULL, RecursiveChanges, &context, (__bridge CFArrayRef)roots, kFSEventStreamEventIdSinceNow, 0.05,
-            kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagNoDefer);
-          if (!watch.stream) { reject(@"E_WATCH", @"Could not create directory watcher", nil); return; }
-          FSEventStreamSetDispatchQueue(watch.stream, self.ioQueue);
-          if (!FSEventStreamStart(watch.stream)) { [watch stop]; reject(@"E_WATCH", @"Could not start directory watcher", nil); return; }
+          NSError *failure = nil;
+          SparkRecursiveWatch *watch = SparkStartRecursiveWatch(url.path, self.ioQueue, ^{ [weakSelf sendEventWithName:@"change" body:@{ @"id": watchID, @"path": url.path }]; }, &failure);
+          if (failure) { SparkReject(reject, failure); return; }
+          if (!watch) { reject(@"E_WATCH", @"Could not start directory watcher", nil); return; }
           self.recursiveWatches[watchID] = watch; resolve(binary ? NSNull.null : @"null"); return;
         }
         // Observe the parent so replacing a file atomically does not lose its watch.
