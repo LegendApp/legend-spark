@@ -232,9 +232,9 @@ export function nativePackages(root: string, { applyExcludes = true } = {}): Nat
     .map(pkg => hashFiles(pkg.root, ["package.json", "AppDelegate.mm", "SparkCustomize.mm", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], false, [], true)).join(":");
   const patches = appPatchFiles(root).patches;
   const fold = (name: string, signature: string) => {
-    const suffix = name === "@legendapp/spark-desktop-app" ? adapters
-      : patches.filter(patch => patch.name === name).map(patch => createHash("sha256").update(patch.bytes).digest("hex")).join("");
-    return suffix || name === "@legendapp/spark-desktop-app" ? digest(signature + suffix) : signature;
+    if (name === "@legendapp/spark-desktop-app") return digest(signature + adapters);
+    const suffix = patches.filter(patch => patch.name === name).map(patch => createHash("sha256").update(patch.bytes).digest("hex")).join("");
+    return suffix ? digest(signature + suffix) : signature;
   };
   return installed.filter(pkg => !applyExcludes || !excluded.includes(pkg.name))
     .filter(

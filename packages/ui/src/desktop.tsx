@@ -76,7 +76,7 @@ export function TextInput(props: TextInputProps) {
   const size = { width: 240, height: multiline ? 80 : 36 };
   if (control.failed) return <View ref={control.ref} style={[size, style]} testID={testID} accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: true }}><Text>{value.controlled ? value.text : value.defaultText}</Text></View>;
   const onSubmit = multiline ? undefined : macos?.onSubmitEditing;
-  return <NativeTextInput ref={macos?.focusRef ? nativeRef : control.ref} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
+  return <NativeTextInput ref={nativeRef} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
     disabled={control.disabled} placeholder={placeholder} multiline={multiline} onTextChange={changed} onUnavailable={control.unavailable}
     handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
     onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
