@@ -86,8 +86,28 @@ int main(int argc, char **argv) { @autoreleasepool {
     if (![read isEqual:setup]) fprintf(stderr, "ROUND TRIP %s -> %s\n", setup.description.UTF8String, read.description.UTF8String);
     CHECK([read isEqual:setup]);
   }
-  // Without a requested setup (the panels' results) the values are AppKit's, rounded to 0.01 point,
-  // and the orientation follows the sheet's shape.
+  NSDictionary *fractionalMargins = Setup(612, 792, @"portrait", 72, 269.875, 72, 270.125);
+  NSPrintInfo *fractionalInfo = SparkPrintInfo(fractionalMargins);
+  CHECK([SparkPageSetup(fractionalInfo, fractionalMargins) isEqual:fractionalMargins]);
+  fractionalInfo.paperSize = NSMakeSize(595, 842);
+  CHECK(SparkPageSetup(fractionalInfo, fractionalMargins) == nil);
+  NSDictionary *inwardSnap = Setup(595.25, 842, @"portrait", 72, 263.25, 72, 260);
+  NSPrintInfo *inwardInfo = SparkPrintInfo(inwardSnap);
+  inwardInfo.paperSize = NSMakeSize(595, 842);
+  CHECK(SparkPageSetup(inwardInfo, inwardSnap) == nil);
+  NSPrintInfo *roundedInfo = SparkPrintInfo(Setup(300, 500, @"portrait", 72, 100, 72, 128));
+  roundedInfo.paperSize = NSMakeSize(299.999, 500);
+  CHECK(roundedInfo.paperSize.width < 300 && SparkPageSetup(roundedInfo, nil) == nil);
+  roundedInfo.leftMargin = 127.998;
+  CHECK([SparkPageSetup(roundedInfo, nil)[@"paperSize"][@"width"] isEqual:@300]);
+  roundedInfo.paperSize = NSMakeSize(300.001, 500);
+  roundedInfo.leftMargin = 128.0005;
+  CHECK([SparkPageSetup(roundedInfo, nil)[@"paperSize"][@"width"] doubleValue] == roundedInfo.paperSize.width);
+  roundedInfo.paperSize = NSMakeSize(1000, 14400);
+  CHECK([SparkPageSetup(roundedInfo, nil)[@"paperSize"][@"height"] isEqual:@14400]);
+  roundedInfo.paperSize = NSMakeSize(1000, 14401);
+  CHECK(SparkPageSetup(roundedInfo, nil) == nil);
+  // Without a requested setup the paper dimensions are rounded and orientation follows the sheet's shape.
   NSDictionary *read = SparkPageSetup(info, nil);
   CHECK([read[@"orientation"] isEqual:@"landscape"] && [read[@"margins"] isEqual:a4Landscape[@"margins"]]);
   CHECK(fabs([read[@"paperSize"][@"width"] doubleValue] - 595.28) <= 1 && fabs([read[@"paperSize"][@"height"] doubleValue] - 841.89) <= 1);
@@ -123,6 +143,10 @@ int main(int argc, char **argv) { @autoreleasepool {
   CHECK([textView knowsPageRange:&range] && (NSInteger)range.length > textPages);
   operation.printInfo.scalingFactor = 0.5;                          // As if the panel scaled to 50%.
   CHECK([textView knowsPageRange:&range] && NearRect([textView rectForPage:1], NSMakeRect(0, 0, 1296, 936)));
+  operation.printInfo.leftMargin = operation.printInfo.paperSize.width;
+  CHECK([textView knowsPageRange:&range] && range.length == 0 && !textView.hasPrintablePages);
+  CHECK(NSIsEmptyRect(textView.frame));
+  CHECK([textView layoutPagesOfSize:NSMakeSize(468, INFINITY)] == 0 && !textView.hasPrintablePages);
   [NSPrintOperation setCurrentOperation:nil];
 
   // HTML in landscape A4, while the app is dark: text without a color still prints dark on white.

@@ -70,10 +70,10 @@ every call takes the setup to use.
 - Validation: paper sides from 1 to 14,400 points (the largest PDF page), `width <= height`,
   margins of 0 or more that leave at least 72 points of printable width and height.
 - AppKit snaps a sheet to the nearest paper of the current printer, or of its generic list on a
-  Mac without printers (there A4 is 595 x 842). A sheet within 1 point of the one passed in reads
-  back exactly as passed, so a setup round-trips the same with or without printers; other values
-  read from AppKit are rounded to 0.01 point. The orientation follows the sheet's shape. Printing
-  uses the snapped paper; `exportPDF` uses the exact values.
+  Mac without printers (there A4 is 595 x 842). A valid requested size within 1 point of the
+  snapped size is preserved. Other paper dimensions are rounded to 0.01 point when rounding
+  preserves a valid setup. Margins keep their full precision, and orientation follows the
+  sheet's shape. Printing uses the snapped paper. `exportPDF` uses the supplied dimensions.
 
 ## Printing
 
@@ -89,8 +89,9 @@ the user saves as PDF from the panel.
 | Failed | Rejects with a `SparkError` (below) |
 
 AppKit's `runOperation` returns NO both when the panel is canceled and when the job fails.
-Spark treats an unsuccessful run whose job disposition is `NSPrintCancelJob` as canceled, and
-any other unsuccessful run as a failure (`E_NATIVE`).
+Spark treats an unsuccessful run whose job disposition is `NSPrintCancelJob` as canceled.
+Invalid print geometry or an empty page layout rejects with `E_INVALID_ARGUMENT`. Other
+unsuccessful runs reject with `E_NATIVE`.
 
 Cancellation is an expected result and failures reject, as for every Spark command
 ([API conventions](api-contracts.md#3-shared-api-conventions)). One print or page setup panel
@@ -145,6 +146,3 @@ page setup panel or window/view content.
   but never run (their pagination matches the export), and real exports parsed back with PDFKit
   (page count, page sizes, text, and rendered pixels for margins, dark-appearance text and layer
   colors).
-- Kitchen Sink: Document model > Printing (`spark-ks://document-model/printing`). Launching with
-  `--ks-print-export <path>` exports the report on start, because the driver backend cannot click
-  yet; `e2e/flows/document-model/printing-pdf-export-driver.yaml` uses it.

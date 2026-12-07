@@ -14,6 +14,7 @@ typedef void (^SparkPrintFailure)(NSString *code, NSString *message);
 + (nullable instancetype)viewWithSnapshotOf:(NSView *)view failure:(SparkPrintFailure)failure;
 /// Lays out pages of `size` points (the paper minus its margins) and returns how many there are.
 - (NSInteger)layoutPagesOfSize:(NSSize)size;
+@property (nonatomic, readonly) BOOL hasPrintablePages;
 @end
 
 /// A copy of the shared print info with `pageSetup` ({ paperSize, orientation, margins } in points) applied.
@@ -22,7 +23,7 @@ FOUNDATION_EXPORT NSPrintInfo *SparkPrintInfo(NSDictionary *_Nullable pageSetup)
 FOUNDATION_EXPORT NSPrintOperation *SparkPrintOperation(SparkPrintView *view, NSDictionary *_Nullable pageSetup, NSString *_Nullable jobTitle);
 /// The page setup of `info`; paperSize is the portrait sheet (width <= height) and the orientation
 /// follows the sheet's shape. A sheet within 1 point of `requested`'s reads back as requested.
-FOUNDATION_EXPORT NSDictionary *SparkPageSetup(NSPrintInfo *info, NSDictionary *_Nullable requested);
+FOUNDATION_EXPORT NSDictionary *_Nullable SparkPageSetup(NSPrintInfo *info, NSDictionary *_Nullable requested);
 /// Renders every page into a PDF at `path` (atomically replacing a file) without the printing system,
 /// so it never shows UI or reaches a printer. Returns the page count, or 0 after calling failure.
 FOUNDATION_EXPORT NSInteger SparkExportPDF(SparkPrintView *view, NSDictionary *pageSetup, NSString *path, NSString *_Nullable title, SparkPrintFailure failure);

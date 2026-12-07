@@ -1,6 +1,6 @@
 # App lifecycle and documents
 
-Exports: `@legendapp/spark/app`, `/app/documents`, `/links`.
+Exports: `@legendapp/spark/app`, `/app/documents`, `/links`, `/printing`.
 
 ## App lifecycle (`/app`)
 
@@ -50,6 +50,18 @@ subscription.remove();
 ## Links (`/links`)
 
 Expo Linking subset: `openURL`, `canOpenURL`, `getInitialURL`, `addEventListener('url', …)`, plus desktop `openPath(path)` to open a file with its default app. Subscribe before awaiting `getInitialURL()`. The live listener excludes launch replay and file opens; use `/app/documents` when you need both. URL scheme associations need a custom build (the generic Spark Runner does not own your scheme).
+
+## Printing (`/printing`)
+
+On macOS, use `print(content, { windowId, pageSetup, title })` for the system print panel, `showPageSetup()` to choose paper and orientation, or `exportPDF(content, path)` for a PDF without a panel. Check `getPrintingAvailability()` before enabling a print command. Persist the returned page setup after an uncanceled panel if the app should remember it.
+
+```ts
+import { getPrintingAvailability, print } from '@legendapp/spark/printing';
+
+if (getPrintingAvailability('printPanel').available) {
+  await print({ type: 'text', text: 'Document text' }, { windowId: 'main' });
+}
+```
 
 ## Platforms
 

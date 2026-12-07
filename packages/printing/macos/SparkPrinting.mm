@@ -1,6 +1,16 @@
 #import "SparkPrinting.h"
 #import <PDFKit/PDFKit.h>
 
+static NSSize SparkPrintableSize(NSSize paper, NSPrintInfo *info)
+{
+  const CGFloat maxPoints = 14400; // The public PageSetup limit for PDF paper sizes.
+  if (paper.width > maxPoints || paper.height > maxPoints ||
+      !(info.leftMargin >= 0 && info.rightMargin >= 0 && info.topMargin >= 0 && info.bottomMargin >= 0)) return NSZeroSize;
+  CGFloat width = paper.width - info.leftMargin - info.rightMargin;
+  CGFloat height = paper.height - info.topMargin - info.bottomMargin;
+  return width >= 72 && height >= 72 ? NSMakeSize(width, height) : NSZeroSize;
+}
+
 @implementation SparkPrintView {
   NSLayoutManager *_layout; // Text and HTML: one text container per page.
   NSTextStorage *_text;
@@ -73,8 +83,19 @@
 
 - (CGFloat)imageScale { return MIN(1, _page.width / _image.size.width); }
 
+- (BOOL)hasPrintablePages { return _count > 0; }
+
+- (NSInteger)clearPages
+{
+  _count = 0;
+  _page = NSZeroSize;
+  self.frame = NSZeroRect;
+  return 0;
+}
+
 - (NSInteger)layoutPagesOfSize:(NSSize)size
 {
+  if (!isfinite(size.width) || !isfinite(size.height) || size.width <= 0 || size.height <= 0) return [self clearPages];
   _page = size;
   if (_layout) {
     while (_layout.textContainers.count) [_layout removeTextContainerAtIndex:0];
@@ -85,11 +106,13 @@
       NSRange glyphs = [_layout glyphRangeForTextContainer:container];
       if (NSMaxRange(glyphs) >= _layout.numberOfGlyphs) break;
       // A container that takes no glyphs would never finish the text; stop instead of adding pages forever.
-      if (!glyphs.length) { _count = 0; return 0; }
+      if (!glyphs.length) return [self clearPages];
     }
     _count = (NSInteger)_layout.textContainers.count;
   } else if (_image) {
-    _count = MAX(1, (NSInteger)ceil(_image.size.height * self.imageScale / size.height - 0.001));
+    CGFloat pages = ceil(_image.size.height * self.imageScale / size.height - 0.001);
+    if (!isfinite(pages) || pages >= (CGFloat)NSIntegerMax) return [self clearPages];
+    _count = MAX(1, (NSInteger)pages);
   } else {
     _count = _pdf.pageCount;
   }
@@ -102,8 +125,12 @@
 {
   NSPrintInfo *info = NSPrintOperation.currentOperation.printInfo;
   CGFloat scale = info.scalingFactor;
-  NSSize page = NSMakeSize((info.paperSize.width - info.leftMargin - info.rightMargin) / scale, (info.paperSize.height - info.topMargin - info.bottomMargin) / scale);
-  *range = NSMakeRange(1, MAX([self layoutPagesOfSize:page], 1));
+  NSSize page = NSZeroSize;
+  if (isfinite(scale) && scale > 0) {
+    NSSize printable = SparkPrintableSize(info.paperSize, info);
+    page = NSMakeSize(printable.width / scale, printable.height / scale);
+  }
+  *range = NSMakeRange(1, [self layoutPagesOfSize:page]);
   return YES;
 }
 
@@ -111,6 +138,7 @@
 
 - (void)drawRect:(NSRect)dirty
 {
+  if (!self.hasPrintablePages) return;
   [NSColor.whiteColor setFill];
   NSRectFill(dirty);
   if (_image) {
@@ -191,15 +219,25 @@ NSDictionary *SparkPageSetup(NSPrintInfo *info, NSDictionary *requested)
   NSSize paper = info.paperSize;
   // The shape decides the orientation; AppKit's flag is used only for a square sheet.
   BOOL landscape = paper.width == paper.height ? info.orientation == NSPaperOrientationLandscape : paper.width > paper.height;
-  NSDictionary *sheet = @{ @"width": SparkPoints(MIN(paper.width, paper.height)), @"height": SparkPoints(MAX(paper.width, paper.height)) };
-  // A sheet AppKit snapped to its paper list within a point is the one that was asked for: keep the
-  // caller's values, so a setup round-trips the same on every Mac, with or without printers.
-  NSDictionary *asked = requested[@"paperSize"];
-  if (asked && fabs([asked[@"width"] doubleValue] - [sheet[@"width"] doubleValue]) <= 1 && fabs([asked[@"height"] doubleValue] - [sheet[@"height"] doubleValue]) <= 1) sheet = asked;
+  if (SparkPrintableSize(paper, info).width == 0) return nil;
+  NSNumber *width = SparkPoints(paper.width), *height = SparkPoints(paper.height);
+  NSNumber *askedWidth = requested[@"paperSize"][landscape ? @"height" : @"width"];
+  NSNumber *askedHeight = requested[@"paperSize"][landscape ? @"width" : @"height"];
+  // Preserve valid requested dimensions when AppKit snaps to a nearby paper size.
+  if (askedWidth && askedHeight && fabs(askedWidth.doubleValue - width.doubleValue) <= 1 &&
+      fabs(askedHeight.doubleValue - height.doubleValue) <= 1 &&
+      SparkPrintableSize(NSMakeSize(askedWidth.doubleValue, askedHeight.doubleValue), info).width > 0) {
+    width = askedWidth;
+    height = askedHeight;
+  } else if (SparkPrintableSize(NSMakeSize(width.doubleValue, height.doubleValue), info).width == 0) {
+    // Rounding a valid native sheet down can push it below the printable-width limit.
+    width = @(paper.width);
+    height = @(paper.height);
+  }
   return @{
-    @"paperSize": sheet,
+    @"paperSize": @{ @"width": landscape ? height : width, @"height": landscape ? width : height },
     @"orientation": landscape ? @"landscape" : @"portrait",
-    @"margins": @{ @"top": SparkPoints(info.topMargin), @"right": SparkPoints(info.rightMargin), @"bottom": SparkPoints(info.bottomMargin), @"left": SparkPoints(info.leftMargin) },
+    @"margins": @{ @"top": @(info.topMargin), @"right": @(info.rightMargin), @"bottom": @(info.bottomMargin), @"left": @(info.leftMargin) },
   };
 }
 

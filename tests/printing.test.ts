@@ -8,7 +8,7 @@ const platform = { OS: "macos" };
 const mounted = new Map<object, number>();
 const mockReactNative = (module: object | null) => vi.doMock("react-native", () => ({ Platform: platform, TurboModuleRegistry: { get: () => module }, findNodeHandle: (view: object) => mounted.get(view) ?? null }));
 mockReactNative({ call: (method: string, args: string) => call(method, args) });
-const printing = await import("../packages/printing/src/index.ts");
+const printing = await import("@legendapp/spark/printing");
 beforeEach(() => { platform.OS = "macos"; call = record; calls.length = 0; reply = () => null; });
 
 const a4 = { paperSize: printing.paperSizes.a4, orientation: "landscape", margins: { top: 36, right: 54, bottom: 72, left: 18 } } as const;
@@ -100,7 +100,7 @@ test("availability is per feature; Windows and other platforms reject typed afte
   expect(() => printing.getPrintingAvailability("preview" as never)).toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
   vi.resetModules();
   mockReactNative(null);
-  const missing = await import("../packages/printing/src/index.ts");
+  const missing = await import("@legendapp/spark/printing");
   expect(missing.getPrintingAvailability()).toEqual({ available: false, reason: "missing-module" });
   await expect(missing.exportPDF(text, "/tmp/out.pdf")).rejects.toMatchObject({ code: "E_MODULE_UNAVAILABLE" });
   for (const os of ["windows", "ios", "web"]) {

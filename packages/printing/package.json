@@ -26,13 +26,7 @@
   },
   "spark": {
     "sdk": true,
-    "nativeModules": [
-      "NativeDesktopPrinting"
-    ],
-    "pod": "RNDesktopPrinting",
-    "platforms": [
-      "macos"
-    ],
+    "nativeModules": true,
     "requires": [
       "@legendapp/spark-desktop-app"
     ]
