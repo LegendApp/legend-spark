@@ -1,115 +1,19 @@
-#import <AppKit/AppKit.h>
+// Drives the real, separately compiled AppKit controls against a stand-in Fabric base class
+// and codegen types in tests/ui-controls-headers. Compiled and run by tests/ui-controls-native.test.ts.
+#import "RNSparkButton.h"
+#import "RNSparkTextInput.h"
+#import "native-select/RNNativeSegmentedControl.h"
+#import "native-select/RNNativeSelect.h"
+#import "progress/RNSparkProgressIndicator.h"
+#import "radio-group/RNSparkRadioGroup.h"
+#import "sf-symbol/RNSFSymbol.h"
+#import "text-input-search/RNTextInputSearch.h"
+#import <react/renderer/components/RNSparkUISpec/RCTComponentViewHelpers.h>
+#include <cassert>
 #include <memory>
 #include <string>
 #include <vector>
-#include <cassert>
-namespace facebook::react {
-struct Props { using Shared = std::shared_ptr<const Props>; virtual ~Props() = default; };
-struct SparkTextInputProps : Props {
-  std::string defaultText, text, testId, accessibilityLabel, placeholder;
-  bool controlled = false, disabled = false, multiline = false, handlesSubmit = false;
-  bool showFocusRing = true;
-  int eventCount = 0;
-};
-struct TextInputSearchProps : SparkTextInputProps { std::string appearance; };
-// Mirrors react-native-macos: SharedColor wraps an NSColor, and the *FromColor helpers call -getRed:..., which throws for catalog and dynamic colors.
-struct SharedColor { NSColor *color; explicit operator bool() const { return color != nil; } };
-static int channel(SharedColor value, int index) { CGFloat c[4]; [value.color getRed:&c[0] green:&c[1] blue:&c[2] alpha:&c[3]]; return (int)(c[index] * 255); }
-int redFromColor(SharedColor value) { return channel(value, 0); } int greenFromColor(SharedColor value) { return channel(value, 1); }
-int blueFromColor(SharedColor value) { return channel(value, 2); } int alphaFromColor(SharedColor value) { return channel(value, 3); }
-struct SFSymbolProps : Props { std::string name, scale, accessibilityLabel; double size = 24, yOffset = 0; SharedColor color{}; };
-struct NativeSelectProps : Props { std::string itemsJson, value, accessibilityLabel, accessibilityHint, testId; bool enabled = true, borderless = false; };
-enum class NativeSegmentedControlControlSize { Regular, Small };
-enum class NativeSegmentedControlDistribution { Fit, Fill };
-struct NativeSegmentedControlProps : Props {
-  std::string segmentsJson, value, accessibilityLabel, accessibilityHint, testId; bool enabled = true;
-  NativeSegmentedControlControlSize controlSize = NativeSegmentedControlControlSize::Regular;
-  NativeSegmentedControlDistribution distribution = NativeSegmentedControlDistribution::Fit;
-};
-enum class SparkButtonVariant { Default, Bordered, Borderless, Checkbox, Disclosure };
-enum class SparkButtonControlSize { Regular, Small, Mini };
-struct SparkButtonProps : Props { std::string title, accessibilityLabel, testId, symbol; bool disabled = false, checked = false; int checkedRevision = 0; SparkButtonVariant variant = SparkButtonVariant::Default; SparkButtonControlSize controlSize = SparkButtonControlSize::Regular; };
-struct EventEmitter { using Shared = std::shared_ptr<const EventEmitter>; virtual ~EventEmitter() = default; };
-struct TextChange { std::string text; int eventCount; };
-static std::vector<TextChange> changes;
-static int inputFocuses = 0, inputBlurs = 0, inputSubmits = 0;
-struct SparkTextInputEventEmitter : EventEmitter {
-  struct Empty {};
-  void onTextChange(TextChange event) const { changes.push_back(event); }
-  void onInputFocus(Empty) const { ++inputFocuses; }
-  void onInputBlur(Empty) const { ++inputBlurs; }
-  void onSparkTextInputSubmit(Empty) const { ++inputSubmits; }
-};
-struct NativeSelectEventEmitter : EventEmitter {
-  struct OnValueChange { std::string value; };
-  void onValueChange(OnValueChange event) const {}
-};
-static std::vector<std::pair<double, double>> segmentedSizes;
-struct NativeSegmentedControlEventEmitter : EventEmitter {
-  struct OnValueChange { std::string value; };
-  void onValueChange(OnValueChange event) const {}
-  struct OnIntrinsicSize { double width, height; };
-  void onIntrinsicSize(OnIntrinsicSize event) const { segmentedSizes.push_back({event.width, event.height}); }
-};
-struct TextInputSearchEventEmitter : EventEmitter {
-  using OnChangeText = TextChange;
-  void onChangeText(OnChangeText event) const { changes.push_back(event); }
-};
-static int missingSymbols = 0;
-struct SFSymbolEventEmitter : EventEmitter {
-  struct OnSymbolError { std::string name, message; };
-  void onSymbolError(OnSymbolError event) const { ++missingSymbols; }
-};
-static int buttonPresses = 0; static std::vector<std::pair<double, double>> intrinsicSizes; static std::vector<std::string> missingButtonSymbols;
-struct SparkButtonEventEmitter : EventEmitter {
-  struct OnButtonPress {}; struct OnIntrinsicSize { double height, width; }; struct OnSymbolError { std::string name, message; };
-  void onSymbolError(OnSymbolError event) const { missingButtonSymbols.push_back(event.name); }
-  void onButtonPress(OnButtonPress) const { ++buttonPresses; }
-  void onIntrinsicSize(OnIntrinsicSize event) const { intrinsicSizes.push_back({event.width, event.height}); }
-};
-enum class SparkProgressIndicatorVariant { Bar, Spinner };
-enum class SparkProgressIndicatorControlSize { Regular, Small, Mini };
-struct SparkProgressIndicatorProps : Props { std::string accessibilityLabel; SparkProgressIndicatorVariant variant = SparkProgressIndicatorVariant::Bar; SparkProgressIndicatorControlSize controlSize = SparkProgressIndicatorControlSize::Regular; double value = 0; bool indeterminate = true; };
-static std::vector<std::pair<double, double>> progressSizes;
-struct SparkProgressIndicatorEventEmitter : EventEmitter {
-  struct OnIntrinsicSize { double height, width; };
-  void onIntrinsicSize(OnIntrinsicSize event) const { progressSizes.push_back({event.width, event.height}); }
-};
-enum class SparkRadioGroupOrientation { Vertical, Horizontal };
-enum class SparkRadioGroupControlSize { Regular, Small, Mini };
-struct SparkRadioGroupProps : Props { std::string itemsJson, value, accessibilityLabel, testId; int selectionRevision = 0; bool enabled = true; SparkRadioGroupOrientation orientation = SparkRadioGroupOrientation::Vertical; SparkRadioGroupControlSize controlSize = SparkRadioGroupControlSize::Regular; };
-static std::vector<std::string> radioChanges; static std::vector<std::pair<double, double>> radioSizes;
-struct SparkRadioGroupEventEmitter : EventEmitter {
-  struct OnValueChange { std::string value; }; struct OnIntrinsicSize { double height, width; };
-  void onValueChange(OnValueChange event) const { radioChanges.push_back(event.value); }
-  void onIntrinsicSize(OnIntrinsicSize event) const { radioSizes.push_back({event.width, event.height}); }
-};
-struct SparkRadioGroupComponentDescriptor {};
-struct SparkProgressIndicatorComponentDescriptor {};
-struct SparkButtonComponentDescriptor {};
-struct TextInputSearchComponentDescriptor {};
-struct SFSymbolComponentDescriptor {};
-struct NativeSelectComponentDescriptor {};
-struct NativeSegmentedControlComponentDescriptor {};
-enum class LayoutDirection { Undefined, LeftToRight, RightToLeft };
-struct LayoutMetrics { LayoutDirection layoutDirection = LayoutDirection::Undefined; };
-using ComponentDescriptorProvider = int;
-struct SparkTextInputComponentDescriptor {};
-template<class T> int concreteComponentDescriptorProvider() { return 0; }
-}
 using namespace facebook::react;
-static NSColor *RCTUIColorFromSharedColor(const SharedColor &value) { return value.color; }
-@interface RCTViewComponentView : NSView {
-@public
-  Props::Shared _props;
-  std::shared_ptr<const EventEmitter> _eventEmitter;
-}
-- (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps;
-- (void)updateLayoutMetrics:(const LayoutMetrics &)metrics oldLayoutMetrics:(const LayoutMetrics &)old;
-- (void)updateEventEmitter:(EventEmitter::Shared const &)emitter;
-- (void)layoutSubviews;
-- (void)prepareForRecycle;
-@end
 @implementation RCTViewComponentView
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps { _props = props; }
 - (void)updateLayoutMetrics:(const LayoutMetrics &)metrics oldLayoutMetrics:(const LayoutMetrics &)old {}
@@ -117,32 +21,15 @@ static NSColor *RCTUIColorFromSharedColor(const SharedColor &value) { return val
 - (void)layoutSubviews {}
 - (void)prepareForRecycle {}
 @end
-@interface RNSparkTextInput : RCTViewComponentView <NSTextFieldDelegate, NSTextViewDelegate> @end
-@protocol RCTNativeSelectViewProtocol @end
-@protocol RCTNativeSegmentedControlViewProtocol @end
-@interface RNNativeSelect : RCTViewComponentView @end
-@interface RNNativeSegmentedControl : RCTViewComponentView @end
-@protocol RCTTextInputSearchViewProtocol @end
-@protocol RCTSFSymbolViewProtocol @end
-@interface RNTextInputSearch : RCTViewComponentView @end
-@interface RNSFSymbol : RCTViewComponentView @end
-@interface RNSparkButton : RCTViewComponentView @end
-@interface RNSparkProgressIndicator : RCTViewComponentView @end
-@interface RNSparkRadioGroup : RCTViewComponentView @end
-static void RCTTextInputSearchHandleCommand(id view, const NSString *name, const NSArray *args) {}
-@protocol RCTSparkTextInputViewProtocol
-- (void)focus;
-- (void)blur;
+@interface RNSparkTextInput (Testing) <RCTSparkTextInputViewProtocol>
+- (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args;
 @end
-static void RCTSparkTextInputHandleCommand(id<RCTSparkTextInputViewProtocol> view, const NSString *name, const NSArray *args) {
-  if ([name isEqual:@"focus"]) [view focus];
-  if ([name isEqual:@"blur"]) [view blur];
-}
+@interface RNTextInputSearch (Testing) <NSSearchFieldDelegate>
+@end
 @interface SparkMarkedTextView : NSTextView @end
 @implementation SparkMarkedTextView
 - (BOOL)hasMarkedText { return YES; }
 @end
-// ACTUAL_IMPLEMENTATION
 static void Update(RNSparkTextInput *view, std::shared_ptr<SparkTextInputProps> props) { [view updateProps:props oldProps:view->_props]; }
 int main() { @autoreleasepool {
   [NSApplication sharedApplication];
@@ -259,6 +146,16 @@ int main() { @autoreleasepool {
   [view focus];
   assert(inputWindow.firstResponder == selectedEditor);
   assert(NSEqualRanges(selectedEditor.selectedRange, NSMakeRange(2, 4)));
+  [view blur];
+  // A multiline view focused and blurred without typing still reports both, and can focus again.
+  props = std::make_shared<SparkTextInputProps>(*props); props->multiline = true; Update(view, props);
+  const auto multilineFocuses = inputFocuses, multilineBlurs = inputBlurs;
+  [view focus];
+  assert(inputFocuses == multilineFocuses + 1 && "multiline focus");
+  [view blur];
+  assert(inputBlurs == multilineBlurs + 1 && "multiline blur without typing");
+  [view focus];
+  assert(inputFocuses == multilineFocuses + 2 && "multiline refocus");
   [view blur];
 
   RNNativeSelect *select = [RNNativeSelect new];
