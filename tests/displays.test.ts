@@ -92,6 +92,12 @@ test("events that arrive before the snapshot are applied after it; malformed eve
   expect(events).toEqual([{ displays: [builtIn, external], added: ["2"], removed: [], changed: [] }]);
   emit(5, [{ ...builtIn, scaleFactor: "2" }]);
   expect(errors.map(error => (error as { code: string }).code)).toEqual(["E_NATIVE", "E_INVALID_DATA"]);
+  // A malformed or missing sequence is reported; a valid stale one is still dropped silently.
+  for (const sequence of [undefined, "6", Number.NaN, Number.POSITIVE_INFINITY]) listeners.forEach(listener => listener({ type: "displayDetailsChanged", sequence, displays: [builtIn] }));
+  emit(4, [builtIn]);
+  expect(errors.map(error => (error as { code: string }).code)).toEqual(["E_NATIVE", "E_INVALID_DATA", "E_INVALID_DATA", "E_INVALID_DATA", "E_INVALID_DATA", "E_INVALID_DATA"]);
+  emit(6, [builtIn]);
+  expect(events).toHaveLength(2);
   await registration.remove();
 });
 

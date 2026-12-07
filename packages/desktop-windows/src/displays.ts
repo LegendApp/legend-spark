@@ -114,7 +114,8 @@ export async function addDisplayListener(listener: (event: DisplayChangeEvent) =
   const consume = (event: DesktopEvent) => {
     if (stopped) return;
     if (!last) { buffered.push(event); return; }
-    if (!finite(event.sequence) || event.sequence <= sequence) return;
+    if (!finite(event.sequence)) { report(options, new SparkError("E_INVALID_DATA", "Malformed display event")); return; }
+    if (event.sequence <= sequence) return;
     sequence = event.sequence;
     if (!isDetailsList(event.displays)) { report(options, new SparkError("E_INVALID_DATA", "Malformed display event")); return; }
     const change = compare(last, freeze(event.displays));
