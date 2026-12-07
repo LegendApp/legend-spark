@@ -1,6 +1,6 @@
 # Windows
 
-Exports: `@legendapp/spark/windows`, `/windows/macos`, `/diagnostics`. Main window is host-created with ID `'main'`; everything else is opened by your code.
+Exports: `@legendapp/spark/windows`, `/windows/macos`, `/diagnostics`, `/displays`. Main window is host-created with ID `'main'`; everything else is opened by your code.
 
 ## Rules
 
@@ -78,6 +78,20 @@ Per-window appearance is a window option (`appearance: 'system' | 'light' | 'dar
 `macos.titleBar.tintColor` (`'#RRGGBBAA'` or `{ light, dark }`) lays a color over the titlebar `material` and follows the window's effective appearance; alpha below `ff` keeps the blur showing through. Without `material` in the same call it uses `titlebar`; with `material: 'none'` it is rejected. `blendingMode` and `materialState` need a `material` other than `none` or `glass` (or a `tintColor`) in the same call, or validation throws.
 
 `/diagnostics` exposes `getStartupTiming()`; `finishWindowRestoration()` lives in `/app`.
+
+## Display details
+
+`getDisplays()` in `/windows` is the portable geometry list. `/displays` (macOS only; Windows reports `unsupported-platform`) adds arrangement `origin`, notch `safeArea`, `refreshRate` (`{ minimum, maximum, variable }`), `colorSpace` and `edrHeadroom`, and reports changes with a computed difference. Native observation runs only while a listener holds it. `onSystemEvent('displaysChanged')` in `/system` stays the payload-free signal; the two streams never reach each other.
+
+```ts
+import { addDisplayListener, getDisplayAvailability, getDisplayDetails } from '@legendapp/spark/displays';
+
+if (getDisplayAvailability().available) {
+  const displays = await getDisplayDetails();
+  const registration = await addDisplayListener(({ added, removed, changed }) => console.log(added, removed, changed));
+  await registration.remove();
+}
+```
 
 ## Platforms
 

@@ -1,12 +1,11 @@
-// Display details and change observation (packages/desktop-windows/macos/SparkDisplays.mm) against the
-// real screens of this Mac. Notifications are posted in this process only: no display setting changes.
+// Display details (SparkDisplayDetails in packages/desktop-windows/macos/SparkWindowGeometry.h) against the
+// real screens of this Mac. No display setting changes.
 #import <AppKit/AppKit.h>
-#import "SparkDisplays.h"
+#import "SparkWindowGeometry.h"
 #include <cstdio>
 #include <cstdlib>
 
 #define CHECK(...) do { if (!(__VA_ARGS__)) { fprintf(stderr, "FAILED %s:%d %s\n", __FILE__, __LINE__, #__VA_ARGS__); exit(1); } } while (0)
-static void Drain(void) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.05]]; }
 static double Number(NSDictionary *value, NSString *key) { return [value[key] doubleValue]; }
 
 int main() { @autoreleasepool {
@@ -29,20 +28,5 @@ int main() { @autoreleasepool {
   }
   CHECK(primaries == 1);
 
-  __block int calls = 0;
-  SparkDisplayObserver *observer = [[SparkDisplayObserver alloc] initWithHandler:^{ calls++; }];
-  [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp]; Drain();
-  CHECK(calls == 1);
-  [NSNotificationCenter.defaultCenter postNotificationName:NSScreenColorSpaceDidChangeNotification object:NSScreen.mainScreen]; Drain();
-  CHECK(calls == 2);
-  NSArray *simulated = @[@{ @"id": @"101", @"primary": @YES, @"refreshRate": @{ @"minimum": @60, @"maximum": @60, @"variable": @NO } }];
-  CHECK(!SparkDisplaysSimulated());
-  SparkSimulateDisplays(simulated); Drain();
-  CHECK(calls == 3 && SparkDisplaysSimulated() && [SparkDisplayDetails() isEqual:simulated]);
-  SparkSimulateDisplays(nil); Drain();
-  CHECK(calls == 4 && !SparkDisplaysSimulated() && [SparkDisplayDetails() isEqual:displays]);
-  [observer stop];
-  [NSNotificationCenter.defaultCenter postNotificationName:NSApplicationDidChangeScreenParametersNotification object:NSApp]; Drain();
-  CHECK(calls == 4);
   puts("Display native tests passed");
 } }

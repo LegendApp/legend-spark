@@ -1,7 +1,6 @@
 #import "RNDesktopWindows.h"
 #import "window-manager/LegendWindowRegistry.h"
 #import "SparkWindowGeometry.h"
-#import "SparkDisplays.h"
 #import <objc/runtime.h>
 #import <RNDesktopApp/SparkDesktop.h>
 #import <RNDesktopApp/SparkTestDriver.h>
@@ -216,28 +215,16 @@ static BOOL SetBounds(NSWindow *window, NSDictionary *bounds, double durationMs,
 // "displaysChanged" (onSystemEvent), which carries no payload: the two streams stay separate.
 static double DisplaySequence;
 static void EmitDisplays(void) { SparkEmit(@{ @"type": @"displayDetailsChanged", @"sequence": @(++DisplaySequence), @"displays": SparkDisplayDetails() }); }
-// The in-app test driver's display source (docs/displays.md#simulated-displays). Reachable only through an
-// authenticated driver session: {"command": "simulateDisplays", "displays": [DisplayDetails, ...] | null}.
-@interface SparkDisplaysDriver : NSObject
-@end
-@implementation SparkDisplaysDriver
-+ (void)load {
-  SparkTestDriverRegisterCommand(@"simulateDisplays", ^(NSDictionary *request, SparkTestDriverReply reply) {
-    id displays = request[@"displays"];
-    BOOL valid = displays == NSNull.null || ([displays isKindOfClass:NSArray.class] && [displays count] > 0 && [NSJSONSerialization isValidJSONObject:displays]);
-    for (id display in valid && displays != NSNull.null ? displays : @[]) valid = valid && [display isKindOfClass:NSDictionary.class];
-    if (!valid) { reply(@{ @"ok": @NO, @"error": @{ @"code": @"E_INVALID_ARGUMENT", @"message": @"simulateDisplays expects a non-empty list of displays, or null" } }); return; }
-    SparkSimulateDisplays(displays == NSNull.null ? nil : displays);
-    reply(@{ @"ok": @YES, @"displays": SparkDisplayDetails() });
-  });
-}
-@end
 @interface RNDesktopWindows ()
-@property SparkDisplayObserver *displayObserver;
+@property NSArray *displayTokens;
 @property NSUInteger displayObservers;
 @end
 @implementation RNDesktopWindows
 RCT_EXPORT_MODULE(NativeDesktopWindowManager)
+- (void)stopDisplayObservation {
+  for (id token in self.displayTokens) [NSNotificationCenter.defaultCenter removeObserver:token];
+  self.displayTokens = nil;
+}
 - (instancetype)init {
   if ((self = [super init])) {
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(applicationVisibilityChanged:) name:NSApplicationDidHideNotification object:nil];
@@ -259,11 +246,18 @@ RCT_EXPORT_MODULE(NativeDesktopWindowManager)
     if ([method isEqual:@"displayDetails"]) { resolve(SparkJSON(SparkDisplayDetails())); return; }
     // Observation runs only while a listener in this runtime holds it.
     if ([method isEqual:@"observeDisplays"]) {
-      if (self.displayObservers++ == 0) self.displayObserver = [[SparkDisplayObserver alloc] initWithHandler:^{ EmitDisplays(); }];
+      // AppKit posts screen parameter changes for connect, disconnect, arrangement, display mode, scale, work
+      // area and EDR headroom; not every notification is a change.
+      if (self.displayObservers++ == 0) {
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        void (^emit)(NSNotification *) = ^(NSNotification *) { EmitDisplays(); };
+        self.displayTokens = @[[center addObserverForName:NSApplicationDidChangeScreenParametersNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:emit],
+          [center addObserverForName:NSScreenColorSpaceDidChangeNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:emit]];
+      }
       resolve(SparkJSON(@{ @"sequence": @(DisplaySequence), @"displays": SparkDisplayDetails() })); return;
     }
     if ([method isEqual:@"unobserveDisplays"]) {
-      if (self.displayObservers && --self.displayObservers == 0) { [self.displayObserver stop]; self.displayObserver = nil; }
+      if (self.displayObservers && --self.displayObservers == 0) [self stopDisplayObservation];
       resolve(@"null"); return;
     }
     if ([method isEqual:@"cursorPoint"]) {
@@ -371,7 +365,7 @@ RCT_EXPORT_MODULE(NativeDesktopWindowManager)
     for (SparkWindowDelegate *delegate in delegates.allValues) {
       delegate.guarded = NO; delegate.pending = NO; delegate.request++; [delegate finishClose:NO]; [delegate finishFullscreen:NO];
     }
-    [self.displayObserver stop]; self.displayObserver = nil; self.displayObservers = 0;
+    [self stopDisplayObservation]; self.displayObservers = 0;
   });
 }
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const facebook::react::ObjCTurboModule::InitParams &)params {

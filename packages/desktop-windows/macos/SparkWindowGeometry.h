@@ -62,3 +62,42 @@ static inline NSArray<NSDictionary *> *SparkDisplayInfo(void) {
   for (NSScreen *screen in NSScreen.screens) [result addObject:SparkDisplayInfoForScreen(screen)];
   return result;
 }
+// Display details for @legendapp/spark/displays (docs/displays.md): the display info above plus arrangement
+// origin, safe area, refresh rate, color space and EDR headroom.
+static inline double SparkRounded(double value) { return round(value * 100) / 100; }
+static inline NSDictionary *SparkDisplayDetailsForScreen(NSScreen *screen, NSRect primary) {
+  NSMutableDictionary *details = [SparkDisplayInfoForScreen(screen) mutableCopy];
+  NSRect frame = screen.frame;
+  details[@"origin"] = @{ @"x": @(NSMinX(frame) - NSMinX(primary)), @"y": @(NSMaxY(primary) - NSMaxY(frame)) };
+  NSEdgeInsets safe = screen.safeAreaInsets;
+  details[@"safeArea"] = @{ @"top": @(safe.top), @"left": @(safe.left), @"bottom": @(safe.bottom), @"right": @(safe.right) };
+  // ProMotion and adaptive-sync displays vary between the two intervals; fixed-rate displays report one.
+  // A non-positive interval has no rate: null, which JavaScript rejects as E_INVALID_DATA (an infinite
+  // number would make NSJSONSerialization raise).
+  NSTimeInterval shortest = screen.minimumRefreshInterval, longest = screen.maximumRefreshInterval;
+  if (shortest > 0 && longest > 0) {
+    double maximum = SparkRounded(1 / shortest), minimum = SparkRounded(1 / longest);
+    // AppKit updates these intervals a few hundred milliseconds after a mode change's notification, with no
+    // further one; Core Graphics already has a fixed mode's rate then. It reports 0 when it has no rate.
+    if (minimum == maximum) {
+      CGDisplayModeRef mode = CGDisplayCopyDisplayMode([screen.deviceDescription[@"NSScreenNumber"] unsignedIntValue]);
+      double rate = mode ? CGDisplayModeGetRefreshRate(mode) : 0;
+      CGDisplayModeRelease(mode);
+      if (rate > 0) minimum = maximum = SparkRounded(rate);
+    }
+    details[@"refreshRate"] = @{ @"maximum": @(maximum), @"minimum": @(minimum), @"variable": @(minimum < maximum) };
+  } else details[@"refreshRate"] = NSNull.null;
+  NSColorSpace *space = screen.colorSpace;
+  NSString *name = space.localizedName ?: CFBridgingRelease(CGColorSpaceCopyName(space.CGColorSpace));
+  details[@"colorSpace"] = @{ @"name": name ?: (id)NSNull.null, @"gamut": [screen canRepresentDisplayGamut:NSDisplayGamutP3] ? @"p3" : @"srgb" };
+  CGFloat reference = screen.maximumReferenceExtendedDynamicRangeColorComponentValue;
+  details[@"edrHeadroom"] = @{ @"current": @(SparkRounded(screen.maximumExtendedDynamicRangeColorComponentValue)),
+    @"potential": @(SparkRounded(screen.maximumPotentialExtendedDynamicRangeColorComponentValue)), @"reference": reference > 0 ? @(SparkRounded(reference)) : NSNull.null };
+  return details;
+}
+static inline NSArray<NSDictionary *> *SparkDisplayDetails(void) {
+  NSRect primary = SparkPrimaryScreen().frame;
+  NSMutableArray *result = [NSMutableArray new];
+  for (NSScreen *screen in NSScreen.screens) [result addObject:SparkDisplayDetailsForScreen(screen, primary)];
+  return result;
+}

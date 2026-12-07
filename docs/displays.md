@@ -30,7 +30,7 @@ if (getDisplayAvailability().available) {
 | --- | --- | --- |
 | `origin` | Top-left of the display in the arrangement, in logical units from the primary display's top-left, Y downward. A display to the left has a negative `x`; one above has a negative `y`. | `NSScreen.frame` |
 | `safeArea` | `{ top, left, bottom, right }` insets clear of the camera housing (notch). `top` was 32 on a 16-inch MacBook Pro at its default 1728 × 1117; zero on displays without a notch. | `NSScreen.safeAreaInsets` |
-| `refreshRate` | `{ minimum, maximum, variable }` in Hz, rounded to 0.01. If AppKit reports a refresh interval that is not positive, there is no rate to report, and the call (or event) rejects with `E_INVALID_DATA` instead of inventing one. | `1 / maximumRefreshInterval`, `1 / minimumRefreshInterval` |
+| `refreshRate` | `{ minimum, maximum, variable }` in Hz, rounded to 0.01. If AppKit reports a refresh interval that is not positive, there is no rate to report, and the call (or event) rejects with `E_INVALID_DATA` instead of inventing one. | `1 / maximumRefreshInterval`, `1 / minimumRefreshInterval`; a fixed rate from `CGDisplayModeGetRefreshRate` |
 | `colorSpace` | `{ name, gamut }`. `name` is the display profile's name as AppKit localizes it ("Color LCD" in English, "LCD ملونة" in Arabic), so show it but don't match on it; `null` if the profile has none. `gamut` is `"p3"` when the display can show Display P3 and `"srgb"` otherwise: P3-capable or not, not a measured gamut. | `NSScreen.colorSpace.localizedName`, `canRepresentDisplayGamut:` |
 | `edrHeadroom` | `{ current, potential, reference }`, the largest color component value where 1 is SDR white, rounded to 0.01. | `maximum…ExtendedDynamicRangeColorComponentValue` |
 
@@ -40,9 +40,10 @@ A fixed-rate display reports one rate, for example `{ minimum: 60, maximum: 60, 
 for a 60 Hz panel such as the M1 MacBook Air's or a 60 Hz external display. A ProMotion panel (14- and
 16-inch MacBook Pro) varies its rate with content and reports the range it can run at. Measured on a
 16-inch MacBook Pro (M4 Max, macOS 27): `{ minimum: 24, maximum: 120, variable: true }`. The values
-come from AppKit's refresh intervals for the display's current mode, so a fixed rate picked in System
-Settings > Displays, or an adaptive-sync external display, reports whatever AppKit reports for that mode.
-Those cases, and the M1 MacBook Air itself, have not been measured.
+come from AppKit's refresh intervals for the display's current mode. When AppKit reports a fixed rate,
+the rate comes from Core Graphics' current display mode instead, which is current as soon as the mode
+changes; Core Graphics has no range for an adaptive mode. A fixed rate picked in System Settings >
+Displays, an adaptive-sync external display and the M1 MacBook Air have not been measured.
 
 `variable` is always `minimum < maximum`; a native report that disagrees is rejected as
 `E_INVALID_DATA` rather than passed on. The current instantaneous rate of a ProMotion panel is not
@@ -77,7 +78,7 @@ interface DisplayChangeEvent {
 | The primary (menu bar) display changes | `primary` and `origin` on the displays involved |
 | Resolution or "looks like" size changes | `size`, `workArea`, and `scaleFactor` when the backing scale changes |
 | Dock or menu bar changes | `workArea` |
-| Refresh rate changes (ProMotion on or off, a new mode) | `refreshRate` |
+| Refresh rate changes (ProMotion on or off, a new mode) | `refreshRate`. A new fixed rate arrives with the change. An adaptive range is best effort: AppKit can update it after its change notification, so it may arrive only with a later event |
 | Color profile changes | `colorSpace` |
 | EDR headroom changes | `edrHeadroom` |
 
@@ -91,19 +92,8 @@ or a malformed native event, is reported to `onError` (default `console.error`).
 `onSystemEvent` in `@legendapp/spark/system` also reports `{ type: "displaysChanged" }` (macOS: screen parameter changes; Windows: `WM_DISPLAYCHANGE`). That event has no payload and no difference: it says only that something about the displays may have changed, and it works on Windows. `addDisplayListener` uses its own native event (`displayDetailsChanged`), so neither stream reaches the other's listeners. Use `onSystemEvent` for a cheap "re-measure" signal; use `addDisplayListener` for what changed.
 
 On macOS the sources are `NSApplicationDidChangeScreenParametersNotification` (connect, disconnect,
-arrangement, resolution, scale, work area and EDR headroom), `NSScreenColorSpaceDidChangeNotification`
-and Core Graphics display reconfiguration callbacks (display modes, including refresh rate).
-
-## Simulated displays
-
-The in-app test driver ([test-driver.md](test-driver.md)) can replace what this API reports:
-`{"command": "simulateDisplays", "displays": [DisplayDetails, …]}` makes `getDisplayDetails` return
-exactly those displays and reports the change to listeners, and `"displays": null` restores the
-real ones. Flows use it as `simulateDisplays: { displays: [...] }` and
-`simulateDisplays: { restore: true }` ([e2e-flow-commands.md](e2e-flow-commands.md)). It exists only in
-driver mode and changes nothing in the OS: no resolution, arrangement or refresh rate changes, and no
-display sleep. Window geometry (`@legendapp/spark/windows`, including its `getDisplays`) keeps using the
-real displays.
+arrangement, display mode including refresh rate, scale, work area and EDR headroom) and
+`NSScreenColorSpaceDidChangeNotification`.
 
 ## Platforms
 
@@ -111,6 +101,3 @@ real displays.
 | --- | --- |
 | macOS | Available. |
 | Windows | `getDisplayAvailability()` reports `unsupported-platform`; `getDisplayDetails` and `addDisplayListener` reject `E_UNSUPPORTED_PLATFORM`. Tracked in #318. `getDisplays()` in `@legendapp/spark/windows` works. |
-
-The Kitchen Sink's Displays screen (`spark-ks://displays-graphics/displays`) shows every field and
-logs change events; its flows are in `e2e/flows/displays-graphics/`.
