@@ -120,6 +120,8 @@ panel previews pages laid out by the same code.
 | `E_INVALID_DATA` | Unreadable HTML or PDF, a PDF without pages, or a view with no size |
 | `E_PERMISSION_DENIED` | A password-locked PDF, or the export path is not writable |
 | `E_ALREADY_EXISTS` | A folder is at the export path |
+| `E_READ_ONLY` | The export path is on a read-only volume |
+| `E_NO_SPACE` | The volume is full or the quota is exhausted |
 | `E_BUSY` | A print or page setup panel is open, or the owner window has a sheet |
 | `E_NATIVE` | The print job did not complete, or another write failure |
 | `E_UNSUPPORTED_PLATFORM` / `E_MODULE_UNAVAILABLE` | Not macOS, or the native module is missing |

@@ -60,10 +60,10 @@ test("print and showPageSetup return printed, canceled or a typed rejection", as
   }
 });
 
-test("exportPDF write failures reject E_NATIVE and keep the native code in cause", async () => {
+test("exportPDF write failures keep the native volume code", async () => {
   for (const code of ["E_NO_SPACE", "E_READ_ONLY"]) {
     call = () => Promise.reject(Object.assign(new Error("The PDF could not be written"), { code }));
-    await expect(printing.exportPDF(text, "/tmp/out.pdf")).rejects.toMatchObject({ name: "SparkError", code: "E_NATIVE", message: "The PDF could not be written", cause: { code } });
+    await expect(printing.exportPDF(text, "/tmp/out.pdf")).rejects.toMatchObject({ name: "SparkError", code, message: "The PDF could not be written", cause: { code } });
   }
 });
 
