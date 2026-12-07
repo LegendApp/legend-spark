@@ -1,36 +1,32 @@
+#import "RNDesktopShortcuts.h"
+#import "keyboard-manager/RNKeyboardManager.h"
+#import <RNDesktopApp/SparkDesktop.h>
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
 #import <IOKit/hidsystem/IOLLEvent.h>
 #import <IOKit/hidsystem/ev_keymap.h>
 #include <cassert>
-#include <memory>
 #include <chrono>
-typedef void (^RCTPromiseResolveBlock)(id);
-typedef void (^RCTPromiseRejectBlock)(NSString *, NSString *, NSError *);
-#define RCT_EXPORT_MODULE(...)
-#define TARGET_OS_OSX 1
-namespace facebook::react {
-struct TurboModule { virtual ~TurboModule() = default; };
-struct ObjCTurboModule { struct InitParams {}; };
-struct NativeKeyboardManagerSpecJSI : TurboModule { NativeKeyboardManagerSpecJSI(ObjCTurboModule::InitParams const &) {} };
-struct NativeDesktopShortcutsSpecJSI : TurboModule { NativeDesktopShortcutsSpecJSI(ObjCTurboModule::InitParams const &) {} };
-}
 static NSMutableArray *events;
 static NSUInteger emitted;
-@interface FixtureEmitter : NSObject
-- (void)sendEventWithName:(NSString *)name body:(NSDictionary *)body;
-- (void)invalidate;
-@end
-@implementation FixtureEmitter
+@implementation RCTEventEmitter
 - (void)invalidate {}
-- (void)sendEventWithName:(NSString *)name body:(NSDictionary *)body { emitted++; if (events) [events addObject:@{ @"name":name, @"body":body }]; }
+- (void)sendEventWithName:(NSString *)name body:(id)body { emitted++; if (events) [events addObject:@{ @"name":name, @"body":body }]; }
 @end
-@interface RNKeyboardManager : FixtureEmitter @end
-// ACTUAL_IMPLEMENTATION
-static NSDictionary *SparkArgs(NSString *json) { return [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]; }
-static void SparkInvalid(RCTPromiseRejectBlock reject, NSString *message) { reject(@"E_INVALID_ARGUMENT", message, nil); }
-@interface RNDesktopShortcuts : FixtureEmitter @end
-// SHORTCUT_IMPLEMENTATION
+NSDictionary *SparkArgs(NSString *json) { return [NSJSONSerialization JSONObjectWithData:[json dataUsingEncoding:NSUTF8StringEncoding] options:0 error:nil]; }
+void SparkInvalid(RCTPromiseRejectBlock reject, NSString *message) { reject(@"E_INVALID_ARGUMENT", message, nil); }
+@interface RNKeyboardManager (Testing)
+- (void)startObserving;
+- (void)stopObserving;
+- (void)stopMonitoringInternal;
+- (void)setConsumption:(NSString *)ownerId rulesJson:(NSString *)rulesJson capture:(BOOL)capture resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject;
+- (NSEvent *)handleKeyboardEvent:(NSEvent *)event;
+- (BOOL)emitKeyboardEvent:(NSString *)eventName keyCode:(NSInteger)keyCode key:(NSString *)key modifiers:(NSUInteger)modifiers window:(NSWindow *)window repeated:(BOOL)repeated;
+@end
+@interface RNDesktopShortcuts (Testing)
+- (void)call:(NSString *)method args:(NSString *)json resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject;
+- (void)setMonitor:(id)monitor;
+@end
 @interface FixtureWindow : NSObject
 @property NSString *identifier;
 @end
