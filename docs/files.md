@@ -103,7 +103,7 @@ Sandboxed apps must declare the bookmark entitlement:
 } } } }
 ```
 
-Without it, a sandboxed app's `createBookmark` and `accessBookmark` reject with `E_UNAVAILABLE`. (macOS itself fails with an opaque `NSFileReadUnknownError` from ScopedBookmarksAgent.) Unsandboxed apps need no entitlement. A test signs the native implementation ad hoc with each entitlement set and runs it in the sandbox. That covers bookmarks to items in the app's container. A Kitchen Sink check in the sandbox also bookmarked a file granted through an open panel, outside the container and without access to its folder, then resolved and read it after a relaunch and a rename made outside the app.
+Without it, a sandboxed app's `createBookmark` and `accessBookmark` reject with `E_UNAVAILABLE`. (macOS itself fails with an opaque `NSFileReadUnknownError` from ScopedBookmarksAgent.) Unsandboxed apps need no entitlement. A test signs the native implementation ad hoc with each entitlement set and runs it in the sandbox. That covers bookmarks to items in the app's container. A manual check in the sandboxed Kitchen Sink also bookmarked a file granted through an open panel, outside the container and without access to its folder, then resolved and read it after a relaunch and a rename made outside the app.
 
 ### Full Disk Access
 

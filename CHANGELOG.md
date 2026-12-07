@@ -13,6 +13,8 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 - ui: Keep the macOS sidebar's AppKit-adjusted inset when unrelated props update.
 - cli: Rebuild native hosts when an app patch for a native package changes, including pnpm-workspace.yaml patches and patches at an owning workspace root.
 - audio: Recover from a corrupt cached Expo Audio archive when packing.
+- files: Stop Windows apps from terminating when they receive binary results: file reads and chunks, clipboard images and process output.
+- files: Accept `/` in Windows paths given to Trash, file icons, thumbnails, open with and show in folder.
 
 ## 0.0.7
 

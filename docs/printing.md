@@ -123,7 +123,7 @@ panel previews pages laid out by the same code.
 | `E_READ_ONLY` | The export path is on a read-only volume |
 | `E_NO_SPACE` | The volume is full or the quota is exhausted |
 | `E_BUSY` | A print or page setup panel is open, or the owner window has a sheet |
-| `E_NATIVE` | The print job did not complete, or another write failure |
+| `E_NATIVE` | The print job did not complete, a view could not be rendered, or another write failure |
 | `E_UNSUPPORTED_PLATFORM` / `E_MODULE_UNAVAILABLE` | Not macOS, or the native module is missing |
 
 `getPrintingAvailability(feature?)` takes `"printPanel"`, `"pageSetup"` or `"pdfExport"`. All
