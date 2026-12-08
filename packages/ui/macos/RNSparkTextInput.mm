@@ -286,11 +286,16 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 - (void)controlTextDidChange:(NSNotification *)notification { [self textChanged]; }
 - (void)textDidChange:(NSNotification *)notification { [self textChanged]; }
 - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager; }
+// Aborting mid-composition would commit the marked text after the editor is detached, onto the window's undo manager.
+- (void)abortFieldEditing {
+  [(NSTextView *)_field.currentEditor unmarkText];
+  [_field abortEditing];
+}
 // Switching between one line and several keeps the text and swaps the AppKit view.
 - (void)setMultiline:(BOOL)multiline {
   if (multiline == _multiline) return;
   NSString *text = self.currentText;
-  [_field abortEditing];
+  [self abortFieldEditing];
   if (_textView.window.firstResponder == _textView) [_textView.window makeFirstResponder:nil];
   [self updateFocus:NO];
   _multiline = multiline;
@@ -366,7 +371,9 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   _handlesSubmit = NO;
   _autoFocus = NO;
   _selectionOnBlur = NSMakeRange(NSNotFound, 0);
-  [_field abortEditing];
+  _settingText = YES;
+  [self abortFieldEditing];
+  _settingText = NO;
   _field.focusRingType = NSFocusRingTypeDefault;
   [self setMultiline:NO];
   [super prepareForRecycle];

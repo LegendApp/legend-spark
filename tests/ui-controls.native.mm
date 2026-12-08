@@ -181,6 +181,14 @@ static void TestMaxLength(NSWindow *window) {
       [editor setMarkedText:@"n" selectedRange:NSMakeRange(1, 0) replacementRange:NSMakeRange(NSNotFound, 0)]; turn();
     };
     markThenLeave(); undoElsewhere(plain, @"abn", "undo in a plain field after a commit on focus loss");
+    // Recycling mid-composition commits the marked text: nothing may reach the window's undo manager or the next owner.
+    markThenLeave();
+    {
+      const auto emitted = changes.size();
+      [input prepareForRecycle]; turn();
+      check(!window.undoManager.canUndo, @"", "undo left on the window after recycling mid-composition");
+      check(changes.size() == emitted, @"", "recycling mid-composition emitted a change");
+    }
     // The app then changes the value while the input is unfocused; focus returns and Undo neither throws nor edits the new text.
     for (NSString *value in @[@"", @"xyzxyzxyz"]) {
       markThenLeave(); [window makeFirstResponder:plain]; turn();
