@@ -18,6 +18,7 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 - audio: Recover from a corrupt cached Expo Audio archive when packing.
 - files: Stop Windows apps from terminating when they receive binary results: file reads and chunks, clipboard images and process output.
 - files: Accept `/` in Windows paths given to Trash, file icons, thumbnails, open with and show in folder.
+- cli: Build iOS Release apps with `spark build --platform ios`, with no `SPARK_PLATFORM` needed.
 
 ## 0.0.7
 

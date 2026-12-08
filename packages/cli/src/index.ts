@@ -58,9 +58,10 @@ async function main() {
       if (values.force) throw new Error("--force is a desktop build option.");
       if (command === "build" && selected === "web") throw new Error("Use expo export --platform web for web production output.");
       if (command === "prebuild" && selected === "web") throw new Error("Web has no native project to prebuild.");
-      if (values.runner || values.release || values.preview || (command === "build" && !values.dev)) throw new Error("Mobile builds use --dev in this slice; Expo owns mobile distribution workflows.");
+      if (values.runner || values.preview || (selected !== "ios" && command === "build" && !values.dev)) throw new Error("iOS builds are Release or --dev; Android builds use --dev. Expo owns mobile distribution workflows.");
+      if (selected === "ios" && !values.dev && port) throw new Error("--port is for --dev builds; Release builds run without Metro.");
       prepareConfig(root);
-      const args = command === "prebuild" ? ["prebuild", "--platform", selected, "--no-install"] : [`run:${selected}`, ...(values.device ? ["--device", values.device] : []), ...(port ? ["--port", String(port)] : [])];
+      const args = command === "prebuild" ? ["prebuild", "--platform", selected, "--no-install"] : [`run:${selected}`, ...(selected === "ios" && !values.dev ? ["--configuration", "Release", "--no-bundler"] : []), ...(values.device ? ["--device", values.device] : []), ...(port ? ["--port", String(port)] : [])];
       const manifest = readFileSync(path.join(root, "package.json"), "utf8");
       try {
         const child = spawnProcess(nodeCommand(root, "expo", "expo", args), { cwd: root, env: process.env, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
@@ -81,7 +82,7 @@ async function main() {
   spark create MyDiff --example diff-lite          Text comparison
   spark add desktop  Add desktop to an existing Expo app without replacing its entry point
   spark dev           Develop with Fast Refresh
-  spark build         Build a standalone desktop app
+  spark build         Build a standalone desktop or iOS app
   spark prebuild      Generate a native project (macOS also installs Pods; no app build)
   spark package       Sign and notarize a distribution archive
   spark doctor        Check dependency pins, app patches, and native tooling (exits 1 on issues)

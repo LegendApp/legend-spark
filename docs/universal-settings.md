@@ -27,6 +27,9 @@ npm run macos
 npx --no-install spark build --dev --platform ios --device "<simulator UDID>"
 npm run ios
 
+# iOS Release: bundled JavaScript, installed on a device
+npx --no-install spark build --platform ios --device "<device name or ID>"
+
 # Android: build/install on the selected emulator/device, then develop
 npx --no-install spark build --dev --platform android --device "<device name or ID>"
 npm run android
@@ -34,7 +37,7 @@ npm run android
 
 Mobile commands delegate to the installed Expo CLI. The starter includes `expo-dev-client`; mobile `dev` opens a development client containing Expo UI. Install the native toolchain for the target, and boot/select its simulator or device first. The current pins remain Expo 54, React Native 0.81, and Expo UI 0.2.0-beta.9. Android's Compose controls require a development build. `spark prebuild --platform ios|android|windows` generates a native project without building it or installing native dependencies.
 
-Use `npm run dev --no-open` for one Metro session, then `i`, `a`, `w`, and `d` to open mobile, web, and the host desktop. All five declared platforms remain available even when a script selects an initial target. Expo chooses the host/port (LAN and port 8081 by default); use `--localhost`, `--offline`, `--clear`, or `--port` as with `expo start`. Separate sessions are only necessary for separate projects or deliberately different server settings. Mobile production/distribution remains an Expo workflow; this slice adds development commands only.
+Use `npm run dev --no-open` for one Metro session, then `i`, `a`, `w`, and `d` to open mobile, web, and the host desktop. All five declared platforms remain available even when a script selects an initial target. Expo chooses the host/port (LAN and port 8081 by default); use `--localhost`, `--offline`, `--clear`, or `--port` as with `expo start`. Separate sessions are only necessary for separate projects or deliberately different server settings. `spark build --platform ios` without `--dev` builds the Release configuration, which runs without Metro; it needs no `SPARK_PLATFORM`. It builds an existing `ios/` as generated, so run `spark prebuild --platform ios` first after changing native configuration. Android builds are development only, and mobile distribution remains an Expo workflow.
 
 Windows uses the existing [integrated Windows host and CLI](windows-slice.md). The same Settings screen renders there without excluding Windows. The three controls now have WinUI implementations and the shared APIs have native backends. Missing or failed UI initialization displays a noninteractive placeholder; native Windows compilation and execution remain pending. These are tracked in [known Windows issues](windows-issues.md). Build/run on Windows with `spark build --dev --platform windows` and `npm run windows` once that machine's prerequisites are installed.
 

@@ -55,7 +55,7 @@ Metro, installs no JS dependencies, and changes no pins. Pod prepare commands ca
 compile dependency artifacts. Build flags such as `--dev` and `--force` are rejected.
 Follow pending-migration guidance; never stamp `.spark/version` to bypass it.
 
-`spark build` creates a standalone macOS `.app` with bundled JavaScript; `spark open` opens the last standalone build. `spark build --dev` creates the custom Debug runtime. `spark build --preview` uses production module selection in Debug.
+`spark build` creates a standalone macOS `.app` with bundled JavaScript; `spark open` opens the last standalone build. `spark build --dev` creates the custom Debug runtime. `spark build --preview` uses production module selection in Debug. `spark build --platform ios --device <name or ID>` builds and installs an iOS Release app.
 
 Native macOS builds need full Xcode (license/first-launch setup and selected developer directory) and CocoaPods on PATH. Command Line Tools alone are insufficient. `spark package` prepares signing/notarization credentials on first use, then signs, notarizes, and creates the distribution archive. Follow the packaging guide for credentials, CI, and pending submissions. Windows uses `spark dev` and `spark build --dev`; do not promise Windows production output.
 
