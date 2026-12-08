@@ -752,9 +752,7 @@ catch (error) {
 - `TextInput` centers single-line text vertically at any height; Android
   single-line inputs used `textAlignVertical: "top"` and now use `"center"`.
   `style` padding insets the text inside the field: macOS ignored it, and web
-  applied it around the input box, which now fills the frame. `ref` is typed
-  `Ref<TextInputRef>`: declare refs as `useRef<TextInputRef>(null)` instead of
-  `ControlRef`.
+  applied it around the input box, which now fills the frame.
 - macOS Close and Settings shortcuts follow a keyboard layout that remaps keys
   while Command is held, such as Dvorak–QWERTY ⌘.
 - The macOS sidebar keeps the inset AppKit sets for the titlebar and toolbar

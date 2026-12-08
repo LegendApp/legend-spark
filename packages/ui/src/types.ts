@@ -1,4 +1,4 @@
-import type { Ref } from "react";
+import type { Ref, RefObject } from "react";
 import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 import type { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 /** A layout-only ref; backend objects and native control methods stay internal. */
@@ -41,7 +41,8 @@ export interface CheckboxProps extends ControlProps {
 /** A TextInput's layout ref, plus focus and blur of the mounted input. */
 export interface TextInputRef extends ControlRef { focus(): void; blur(): void }
 interface TextInputCommonProps extends Omit<ControlProps, "ref" | "style"> {
-  ref?: Ref<TextInputRef>;
+  // A ref object typed `ControlRef`, as before 0.0.8, still receives the handle.
+  ref?: Ref<TextInputRef> | RefObject<ControlRef | null>;
   /** View styles plus text `color` and `fontSize`. Padding insets the text. */
   style?: StyleProp<ViewStyle & Pick<TextStyle, "color" | "fontSize">>;
   /** `borderless` drops the native bezel and background, so a `style` border is the only border. Defaults to `default`. */

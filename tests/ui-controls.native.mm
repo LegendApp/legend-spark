@@ -31,6 +31,112 @@ using namespace facebook::react;
 - (BOOL)hasMarkedText { return YES; }
 @end
 static void Update(RNSparkTextInput *view, std::shared_ptr<SparkTextInputProps> props) { [view updateProps:props oldProps:view->_props]; }
+// maxLength, as in React Native: an edit cannot leave the text longer than maxLength, or than it was before the edit,
+// and keeps the whole characters of its insertion that fit. Deleting always works, marked text is limited only once
+// committed, and undo and redo restore each step. Every case runs single-line and multiline and checks the emitted text.
+static void TestMaxLength(NSWindow *window) {
+  for (bool multiline : {false, true}) {
+    RNSparkTextInput *input; NSTextView *editor; std::shared_ptr<SparkTextInputProps> props;
+    const auto text = [&] { return multiline ? editor.string : ((NSTextField *)[input valueForKey:@"field"]).stringValue; };
+    const auto check = [&](bool ok, NSString *want, const char *what) {
+      if (ok) return;
+      fprintf(stderr, "maxLength %s: %s: text [%s], want [%s], emitted [%s]\n", multiline ? "multiline" : "single-line", what,
+        text().UTF8String, want.UTF8String, changes.empty() ? "" : changes.back().text.c_str());
+      abort();
+    };
+    // Expects the text, and that the step emitted it (or emitted nothing when `emits` is false).
+    const auto expect = [&](NSString *want, bool emits, const char *what) {
+      check([text() isEqualToString:want] && !editor.hasMarkedText, want, what);
+      check(emits ? !changes.empty() && changes.back().text == want.UTF8String : changes.empty(), want, what);
+      changes.clear();
+    };
+    const auto make = [&](NSString *initial, int maxLength, NSUInteger caret) {
+      input = [RNSparkTextInput new]; input->_eventEmitter = std::make_shared<SparkTextInputEventEmitter>();
+      props = std::make_shared<SparkTextInputProps>(); props->defaultText = initial.UTF8String; props->multiline = multiline; props->maxLength = maxLength;
+      [input updateProps:props oldProps:nullptr];
+      window.contentView = input; input.frame = NSMakeRect(0, 0, 240, 80); [input layoutSubviews]; [input focus];
+      editor = multiline ? [input valueForKey:@"textView"] : (NSTextView *)((NSTextField *)[input valueForKey:@"field"]).currentEditor;
+      [editor.undoManager removeAllActions];
+      editor.selectedRange = NSMakeRange(caret, 0); changes.clear();
+    };
+    // One user action, which like an event gets its own undo group (closed by a run loop turn) and is not coalesced with the next.
+    const auto step = [&](void (^action)(void)) {
+      action(); [editor breakUndoCoalescing]; [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+    };
+    const auto type = [&](NSString *string) { step(^{ [editor insertText:string replacementRange:editor.selectedRange]; }); };
+    const auto paste = [&](NSString *string) {
+      NSPasteboard *pasteboard = [NSPasteboard pasteboardWithUniqueName]; [pasteboard clearContents]; [pasteboard setString:string forType:NSPasteboardTypeString];
+      step(^{ [editor readSelectionFromPasteboard:pasteboard type:NSPasteboardTypeString]; });
+      [pasteboard releaseGlobally];
+    };
+    const auto mark = [&] {
+      for (NSString *marked in @[@"n", @"ni", @"nih", @"niha"]) [editor setMarkedText:marked selectedRange:NSMakeRange(marked.length, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
+      check(editor.hasMarkedText && [text() containsString:@"niha"], @"niha", "marked text is not limited");
+    };
+    const auto commit = [&](NSString *string) { step(^{ [editor insertText:string replacementRange:NSMakeRange(NSNotFound, 0)]; }); };
+    // AppKit's typing undo posts no change notification in this window, which never becomes key, so undo and redo check the text only.
+    const auto undo = [&](NSString *want, const char *what) { [editor.undoManager undo]; check([text() isEqualToString:want], want, what); changes.clear(); };
+    const auto redo = [&](NSString *want, const char *what) { [editor.undoManager redo]; check([text() isEqualToString:want], want, what); changes.clear(); };
+
+    // Typing stops at the limit; an emoji that does not fit is dropped whole.
+    make(@"abcd", 5, 4);
+    type(@"e"); expect(@"abcde", true, "typing up to the limit");
+    type(@"f"); expect(@"abcde", false, "typing at the limit");
+    make(@"abcd", 5, 4);
+    type(@"\U0001F600x"); expect(@"abcd", false, "an emoji that does not fit");
+    // Other AppKit edits (drag, spelling, transpose) are rejected whole when they do not fit, and typing continues.
+    check(![editor shouldChangeTextInRange:NSMakeRange(4, 0) replacementString:@"xy"], @"abcd", "another edit past the limit");
+    type(@"e"); expect(@"abcde", true, "typing after a rejected edit");
+    // Pasting keeps the part that fits, as one undoable edit.
+    make(@"abc", 5, 3);
+    paste(@"12345"); expect(@"abc12", true, "paste past the limit");
+    undo(@"abc", "undo the cut paste");
+    redo(@"abc12", "redo the cut paste");
+    // Replacing a selection and inserting mid-text count the text the edit keeps.
+    make(@"abcde", 5, 0); editor.selectedRange = NSMakeRange(1, 2);
+    type(@"XYZ"); expect(@"aXYde", true, "selection replaced past the limit");
+    undo(@"abcde", "undo the cut replacement");
+    make(@"abcd", 5, 2);
+    type(@"XY"); expect(@"abXcd", true, "mid-text insertion");
+    // Text already over a lowered maxLength keeps its length: no growth, deletions and shorter replacements pass.
+    make(@"Hello world", 5, 11);
+    type(@"!"); expect(@"Hello world", false, "typing over the limit");
+    step(^{ [editor deleteBackward:nil]; }); expect(@"Hello worl", true, "deleting over the limit");
+    editor.selectedRange = NSMakeRange(6, 4);
+    type(@"abcdefg"); expect(@"Hello abcd", true, "replacing over the limit keeps the length");
+    editor.selectedRange = NSMakeRange(0, 0);
+    type(@"x"); expect(@"Hello abcd", false, "inserting at the start over the limit");
+    undo(@"Hello worl", "undo the replacement over the limit");
+    // An IME commit is limited like typing; the marked text before it is not.
+    make(@"abc", 5, 3);
+    mark(); commit(@"你"); expect(@"abc你", true, "a commit that fits");
+    undo(@"abc", "undo the commit");
+    make(@"abc", 5, 3);
+    mark(); commit(@"你好吗"); expect(@"abc你好", true, "a commit past the limit");
+    undo(@"abc", "undo the cut commit");
+    redo(@"abc你好", "redo the cut commit");
+    make(@"abc", 4, 3);
+    mark(); commit(@"\U0001F600"); expect(@"abc", false, "a commit whose emoji does not fit");
+    make(@"abcde", 5, 5);
+    mark(); commit(@"你"); expect(@"abcde", false, "a commit at the limit");
+    make(@"Hello world", 5, 11);
+    mark(); commit(@"你"); expect(@"Hello world", false, "a commit at the end over the limit");
+    make(@"Hello world", 5, 0);
+    mark(); commit(@"你"); expect(@"Hello world", false, "a commit at the start over the limit");
+    // Cancelling a composition past the limit leaves the text as it was.
+    make(@"abcd", 5, 4);
+    mark(); step(^{ [editor setMarkedText:@"" selectedRange:NSMakeRange(0, 0) replacementRange:NSMakeRange(NSNotFound, 0)]; [editor unmarkText]; });
+    expect(@"abcd", false, "a cancelled composition");
+    type(@"e"); expect(@"abcde", true, "typing after a cancelled composition");
+    // A controlled value that arrives mid-composition replaces the text without echoing it back.
+    make(@"abcd", 6, 4);
+    props = std::make_shared<SparkTextInputProps>(*props); props->controlled = true; props->text = "abcd"; Update(input, props);
+    mark(); props = std::make_shared<SparkTextInputProps>(*props); props->text = "xy"; Update(input, props);
+    expect(@"xy", false, "a controlled value mid-composition");
+    editor.selectedRange = NSMakeRange(2, 0); type(@"12345"); expect(@"xy1234", true, "typing after a controlled value");
+    [input blur];
+  }
+}
 int main() { @autoreleasepool {
   [NSApplication sharedApplication];
   RNSparkTextInput *view = [RNSparkTextInput new];
@@ -194,42 +300,7 @@ int main() { @autoreleasepool {
   assert([((NSTextView *)tallField.currentEditor).textColor isEqual:NSColor.systemRedColor] && ((NSTextView *)tallField.currentEditor).font.pointSize == 20 && "the field editor edits in the style's color and size");
   tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->fontSize = 0; tallProps->color = SharedColor{}; Update(tall, tallProps);
   assert(tallField.font.pointSize == NSFont.systemFontSize && [tallField.textColor isEqual:NSColor.controlTextColor]);
-  // maxLength cuts typing and pastes to the part that fits, on whole characters, single-line and multiline.
-  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 14; Update(tall, tallProps);
-  NSTextView *fieldText = (NSTextView *)tallField.currentEditor;
-  fieldText.selectedRange = NSMakeRange(fieldText.string.length, 0);
-  [fieldText insertText:@"!\U0001F600x" replacementRange:fieldText.selectedRange];
-  assert([tallField.stringValue isEqual:@"Ask anything!"] && changes.back().text == "Ask anything!" && "an emoji that does not fit is dropped whole");
-  [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
-  [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
-  assert([tallField.stringValue isEqual:@"Ask anything!?"]);
-  // Deleting always works, even when the text is longer than maxLength.
-  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 5; Update(tall, tallProps);
-  [fieldText deleteBackward:nil];
-  assert([tallField.stringValue isEqual:@"Ask anything!"] && changes.back().text == "Ask anything!" && "deleting past maxLength");
-  // Marked text can run past maxLength while composing; the commit keeps what fits, on whole characters.
-  const auto compose = [](NSTextView *editor, NSString *commit) {
-    for (NSString *marked in @[@"n", @"ni", @"nih", @"niha"]) [editor setMarkedText:marked selectedRange:NSMakeRange(marked.length, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
-    assert(editor.hasMarkedText && "composition continues past maxLength");
-    [editor insertText:commit replacementRange:NSMakeRange(NSNotFound, 0)];
-  };
-  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 15; Update(tall, tallProps);
-  compose(fieldText, @"你");
-  assert([tallField.stringValue isEqual:@"Ask anything!你"] && changes.back().text == "Ask anything!你" && "a commit that fits is kept");
-  [fieldText deleteBackward:nil];
-  compose(fieldText, @"你\U0001F600");
-  assert([tallField.stringValue isEqual:@"Ask anything!你"] && changes.back().text == "Ask anything!你" && "a commit past maxLength keeps the whole characters that fit");
-  [fieldText deleteBackward:nil]; [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
-  assert([tallField.stringValue isEqual:@"Ask anything!?"]);
-  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->multiline = true; tallProps->maxLength = 16; Update(tall, tallProps);
-  [tallTextView insertText:@"\nabc" replacementRange:NSMakeRange(tallTextView.string.length, 0)];
-  assert([tallTextView.string isEqual:@"Ask anything!?\na"]);
-  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 5; Update(tall, tallProps);
-  [tallTextView deleteBackward:nil];
-  assert([tallTextView.string isEqual:@"Ask anything!?\n"] && "multiline deleting past maxLength");
-  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 17; Update(tall, tallProps);
-  compose(tallTextView, @"你好吗");
-  assert([tallTextView.string isEqual:@"Ask anything!?\n你好"] && changes.back().text == "Ask anything!?\n你好" && "multiline commit past maxLength");
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->multiline = true; Update(tall, tallProps);
   // Multiline padding moves the text container's origin and narrows it.
   assert(tallTextView.textContainerOrigin.x == 22 && tallTextView.textContainerInset.width == 17);
   [tall blur];
@@ -244,6 +315,7 @@ int main() { @autoreleasepool {
   assert(autoField.currentEditor && inputWindow.firstResponder == autoField.currentEditor && inputFocuses == focusesBeforeAuto + 1 && "autoFocus");
   [autoInput blur]; Update(autoInput, autoProps);
   assert(!autoField.currentEditor && "autoFocus applies on mount only");
+  TestMaxLength(inputWindow);
 
   RNNativeSelect *select = [RNNativeSelect new];
   auto choices = std::make_shared<NativeSelectProps>();

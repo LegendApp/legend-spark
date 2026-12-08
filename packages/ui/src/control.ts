@@ -74,8 +74,8 @@ export function useTextValue(props: TextInputProps) {
   return { controlled, text: props.value ?? "", defaultText: initialText.current, eventCount, acknowledge(count: number) { if (count <= latestCount.current) return false; latestCount.current = count; if (controlled) setEventCount(count); return true; } };
 }
 /** A text input ref: the control's layout plus focus and blur of the mounted input. */
-export function useTextInputRef<T>(ref: Ref<TextInputRef> | undefined, layout: RefObject<ControlRef | null>, input: RefObject<T | null>, run: (input: T, command: "focus" | "blur") => void) {
-  useImperativeHandle(ref, () => {
+export function useTextInputRef<T>(ref: Ref<TextInputRef> | RefObject<ControlRef | null> | undefined, layout: RefObject<ControlRef | null>, input: RefObject<T | null>, run: (input: T, command: "focus" | "blur") => void) {
+  useImperativeHandle(ref as Ref<TextInputRef> | undefined, () => {
     function command(name: "focus" | "blur") { if (!input.current) throw new SparkError("E_CLOSED", "Text input is not mounted or available"); run(input.current, name); }
     return {
       measureInWindow(callback) { if (!layout.current) throw new SparkError("E_CLOSED", "Text input is not mounted"); layout.current.measureInWindow(callback); },

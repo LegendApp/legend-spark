@@ -7,27 +7,66 @@
 #import <react/renderer/components/RNSparkUISpec/RCTComponentViewHelpers.h>
 using namespace facebook::react;
 
-// React Native maxLength: an edit past the limit keeps the prefix that fits, ending on a whole character.
-// Deletions always pass, and marked text passes while composing; RNSparkTrimCommit limits the committed text.
-static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string, NSInteger maxLength) {
-  if (maxLength < 0 || !string || view.hasMarkedText) return YES;
-  NSInteger room = MAX(maxLength - ((NSInteger)view.string.length - (NSInteger)range.length), 0);
-  if ((NSInteger)string.length <= room) return YES;
-  NSUInteger fit = [string rangeOfComposedCharacterSequenceAtIndex:room].location;
-  if (fit > 0) [view insertText:[string substringToIndex:fit] replacementRange:range];
-  return NO;
+// React Native maxLength, for typing, pasting and IME commits alike: an edit cannot leave the text longer than
+// maxLength, or than it was before the edit, and keeps the whole characters of its insertion that fit. Deletions and
+// marked text pass. The check runs before NSTextView registers undo, and the part that fits is inserted after AppKit's
+// own edit returns, so undo sees one ordinary edit. Both the field editor and the multiline view use this class.
+@interface RNSparkLimitedTextView : NSTextView
+@property (nonatomic) NSInteger maxLength;
+@end
+@implementation RNSparkLimitedTextView {
+  BOOL _marking;
+  BOOL _editing;
+  NSString *_fit;
+  NSRange _fitRange;
 }
-
-// Cuts the text a composition committed past maxLength, before the caret and on whole characters.
-static BOOL RNSparkTrimCommit(NSTextView *view, NSInteger maxLength) {
-  NSInteger excess = (NSInteger)view.string.length - maxLength, end = (NSInteger)view.selectedRange.location;
-  if (maxLength < 0 || excess <= 0 || end < excess) return NO;
-  NSUInteger start = [view.string rangeOfComposedCharacterSequenceAtIndex:end - excess].location;
-  [view insertText:@"" replacementRange:NSMakeRange(start, end - start)];
-  return YES;
+- (void)setMarkedText:(id)string selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange {
+  _marking = YES;
+  [super setMarkedText:string selectedRange:selectedRange replacementRange:replacementRange];
+  _marking = NO;
 }
+- (BOOL)shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string {
+  if (_maxLength >= 0 && !_marking && string.length > 0) {
+    // A commit replaces the marked text, which does not count toward the text before the edit.
+    NSInteger marked = self.hasMarkedText ? NSIntersectionRange(range, self.markedRange).length : 0, length = self.string.length;
+    NSInteger room = MAX(MAX(_maxLength, length - marked) - (length - (NSInteger)range.length), 0);
+    // After a rejected commit AppKit removes the marked text and inserts its raw letters; those are rejected too.
+    if (_fit || (NSInteger)string.length > room) {
+      if (_editing && !_fit) {
+        _fit = [string substringToIndex:[string rangeOfComposedCharacterSequenceAtIndex:room].location];
+        _fitRange = NSMakeRange(range.location, range.length - marked);
+      }
+      return NO;
+    }
+  }
+  return [super shouldChangeTextInRange:range replacementString:string];
+}
+// Typing, IME commits and pastes keep the part that fits; other edits that do not fit are rejected whole.
+- (void)limitEdit:(void (^)(void))edit {
+  if (_editing) return edit();
+  _editing = YES;
+  edit();
+  _editing = NO;
+  NSString *fit = _fit;
+  _fit = nil;
+  if (fit.length) [self insertText:fit replacementRange:_fitRange];
+}
+- (void)insertText:(id)string replacementRange:(NSRange)range {
+  [self limitEdit:^{ [super insertText:string replacementRange:range]; }];
+}
+- (BOOL)readSelectionFromPasteboard:(NSPasteboard *)pasteboard type:(NSPasteboardType)type {
+  __block BOOL read;
+  [self limitEdit:^{ read = [super readSelectionFromPasteboard:pasteboard type:type]; }];
+  return read;
+}
+@end
 
 static const NSSize RNSparkTextViewInset = {2, 4};
+
+@interface RNSparkTextField : NSTextField
+@property (nonatomic, copy) void (^didFocus)(void);
+@property (nonatomic, readonly) RNSparkLimitedTextView *editor;
+@end
 
 // AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
 @interface RNSparkTextFieldCell : NSTextFieldCell
@@ -50,20 +89,21 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 - (void)editWithFrame:(NSRect)frame inView:(NSView *)view editor:(NSText *)editor delegate:(id)delegate event:(NSEvent *)event {
   [super editWithFrame:[self editingRect:frame] inView:view editor:editor delegate:delegate event:event];
 }
+- (NSTextView *)fieldEditorForView:(NSView *)view { return ((RNSparkTextField *)view).editor; }
 @end
 
-// NSTextField implements this field editor delegate method without declaring it.
-@interface NSTextField (RNSparkFieldEditor)
-- (BOOL)textView:(NSTextView *)view shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string;
-@end
-@interface RNSparkTextField : NSTextField
-@property (nonatomic, copy) void (^didFocus)(void);
-@property (nonatomic) NSInteger maxLength;
-@end
-@implementation RNSparkTextField
+@implementation RNSparkTextField {
+  RNSparkLimitedTextView *_editor;
+}
 + (Class)cellClass { return RNSparkTextFieldCell.class; }
-- (BOOL)textView:(NSTextView *)view shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string {
-  return [super textView:view shouldChangeTextInRange:range replacementString:string] && RNSparkAllowsEdit(view, range, string, _maxLength);
+- (RNSparkLimitedTextView *)editor {
+  if (!_editor) {
+    _editor = [[RNSparkLimitedTextView alloc] initWithFrame:NSZeroRect];
+    _editor.fieldEditor = YES;
+    _editor.allowsUndo = YES;
+    _editor.maxLength = -1;
+  }
+  return _editor;
 }
 - (void)selectText:(id)sender {
   [super selectText:sender];
@@ -78,10 +118,9 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 @end
 
 // NSTextView has no public placeholder, so an empty view draws its own in the placeholder text color.
-@interface RNSparkPlaceholderTextView : NSTextView
+@interface RNSparkPlaceholderTextView : RNSparkLimitedTextView
 @property (nonatomic, copy) NSString *placeholder;
 @property (nonatomic, copy) void (^didFocus)(void);
-@property (nonatomic) NSInteger maxLength;
 @property (nonatomic) NSEdgeInsets padding;
 @end
 @implementation RNSparkPlaceholderTextView
@@ -93,9 +132,6 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   self.needsDisplay = YES;
 }
 - (NSPoint)textContainerOrigin { return NSMakePoint(RNSparkTextViewInset.width + _padding.left, RNSparkTextViewInset.height + _padding.top); }
-- (BOOL)shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string {
-  return [super shouldChangeTextInRange:range replacementString:string] && RNSparkAllowsEdit(self, range, string, _maxLength);
-}
 - (void)drawRect:(NSRect)dirtyRect {
   [super drawRect:dirtyRect];
   if (self.string.length > 0 || _placeholder.length == 0) return;
@@ -128,7 +164,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   BOOL _focused;
   BOOL _handlesSubmit;
   BOOL _autoFocus;
-  NSUInteger _committedLength;
+  BOOL _settingText;
   NSRange _selectionOnBlur;
   int _eventCount;
 }
@@ -164,7 +200,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
     _textView.automaticQuoteSubstitutionEnabled = NO;
     _textView.automaticDashSubstitutionEnabled = NO;
     _scrollView.documentView = _textView;
-    _field.maxLength = _textView.maxLength = -1;
+    _textView.maxLength = -1;
     _undoManager = [NSUndoManager new];
     [self addSubview:_field];
   }
@@ -173,13 +209,15 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 - (BOOL)isFlipped { return YES; }
 - (NSString *)currentText { return _multiline ? _textView.string : _field.stringValue; }
 - (void)setCurrentText:(NSString *)text {
-  _committedLength = text.length;
+  // Replacing the text mid-composition commits the marked text first; that edit is not the user's, so it is not emitted.
+  _settingText = YES;
   // The view keeps its own undo stack, cleared here: typing records hold ranges in the replaced text.
   if (_multiline) { _textView.string = text; [_undoManager removeAllActions]; _textView.needsDisplay = YES; }
   else {
     _selectionOnBlur = NSMakeRange(NSNotFound, 0);
     _field.stringValue = text;
   }
+  _settingText = NO;
 }
 - (void)updateFocus:(BOOL)focused {
   if (_focused == focused) return;
@@ -229,14 +267,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   [self autoFocusIfReady];
 }
 - (void)textChanged {
-  if (_multiline ? !_textView.editable : !_field.enabled) return;
-  // Text that grew with no marked text left was typed or committed; only a commit can pass maxLength.
-  NSTextView *editor = _multiline ? _textView : (NSTextView *)_field.currentEditor;
-  if (!editor.hasMarkedText) {
-    BOOL grew = editor.string.length > _committedLength;
-    _committedLength = editor.string.length;
-    if (grew && RNSparkTrimCommit(editor, _field.maxLength)) return;
-  }
+  if (_settingText || (_multiline ? !_textView.editable : !_field.enabled)) return;
   ++_eventCount;
   const auto emitter = std::static_pointer_cast<const SparkTextInputEventEmitter>(_eventEmitter);
   if (emitter) emitter->onTextChange({ .text = self.currentText.UTF8String ?: "", .eventCount = _eventCount });
@@ -271,7 +302,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
     _scrollView.borderType = bezeled ? NSBezelBorder : NSNoBorder;
     _scrollView.drawsBackground = _textView.drawsBackground = bezeled;
   }
-  _field.maxLength = _textView.maxLength = value.maxLength;
+  _field.editor.maxLength = _textView.maxLength = value.maxLength;
   NSFont *font = [NSFont systemFontOfSize:value.fontSize > 0 ? value.fontSize : NSFont.systemFontSize];
   if (![_field.font isEqual:font]) _field.font = _textView.font = font;
   if (value.controlled && value.eventCount >= _eventCount) {
