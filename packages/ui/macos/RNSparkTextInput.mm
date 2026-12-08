@@ -70,6 +70,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 @interface RNSparkTextField : NSTextField
 @property (nonatomic, copy) void (^didFocus)(void);
 @property (nonatomic, readonly) RNSparkLimitedTextView *editor;
+- (NSUndoManager *)undoManagerForTextView:(NSTextView *)view;
 @end
 
 // AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
@@ -88,24 +89,24 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 // A bezeled field edits in its drawing rect; one without a bezel edits in the frame it is given.
 - (NSRect)editingRect:(NSRect)frame { return self.bezeled ? frame : [self drawingRectForBounds:frame]; }
 - (void)selectWithFrame:(NSRect)frame inView:(NSView *)view editor:(NSText *)editor delegate:(id)delegate start:(NSInteger)start length:(NSInteger)length {
+  [[(RNSparkTextField *)view undoManagerForTextView:(NSTextView *)editor] removeAllActions];
   [super selectWithFrame:[self editingRect:frame] inView:view editor:editor delegate:delegate start:start length:length];
 }
 - (void)editWithFrame:(NSRect)frame inView:(NSView *)view editor:(NSText *)editor delegate:(id)delegate event:(NSEvent *)event {
+  [[(RNSparkTextField *)view undoManagerForTextView:(NSTextView *)editor] removeAllActions];
   [super editWithFrame:[self editingRect:frame] inView:view editor:editor delegate:delegate event:event];
 }
 - (NSTextView *)fieldEditorForView:(NSView *)view { return ((RNSparkTextField *)view).editor; }
-// AppKit drops the window field editor's typing undo when editing ends, but not a field's own editor's; its records
-// would then replay ranges of the next field's text. Every end of editing, including abortEditing, comes through here.
-- (void)endEditing:(NSText *)editor {
-  [editor.undoManager removeAllActionsWithTarget:((NSTextView *)editor).textStorage];
-  [super endEditing:editor];
-}
 @end
 
 @implementation RNSparkTextField {
   RNSparkLimitedTextView *_editor;
+  NSUndoManager *_undoManager;
 }
 + (Class)cellClass { return RNSparkTextFieldCell.class; }
+// Like AppKit's shared field editor, typing undoes on an undo manager apart from the window's, holding one editing
+// session: the cell clears it as editing begins, so no record outlives the text it was made in.
+- (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
 - (RNSparkLimitedTextView *)editor {
   if (!_editor) {
     _editor = [[RNSparkLimitedTextView alloc] initWithFrame:NSZeroRect];

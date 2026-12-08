@@ -89,14 +89,14 @@ static void TestMaxLength(NSWindow *window) {
     const auto undo = [&](NSString *want, const char *what) { perform(editor.undoManager, @selector(undo), what); check([text() isEqualToString:want], want, what); changes.clear(); };
     const auto redo = [&](NSString *want, const char *what) { perform(editor.undoManager, @selector(redo), what); check([text() isEqualToString:want], want, what); changes.clear(); };
     // Once editing ends, Undo in the field that has focus neither throws nor reaches the old text, and keeps working there.
+    const auto turn = [] { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]]; };
     const auto undoElsewhere = [&](NSView *target, NSString *want, const char *what) {
-      [window makeFirstResponder:target];
+      [window makeFirstResponder:target]; turn();
       NSTextView *targetEditor = (NSTextView *)window.firstResponder;
       NSUndoManager *undoManager = targetEditor.undoManager;
       for (int i = 0; i < 4 && undoManager.canUndo; i++) perform(undoManager, @selector(undo), what);
       check([text() isEqualToString:want], want, what);
-      [targetEditor insertText:@"Z" replacementRange:targetEditor.selectedRange];
-      [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+      [targetEditor insertText:@"Z" replacementRange:targetEditor.selectedRange]; turn();
       perform(undoManager, @selector(undo), what);
       check(targetEditor.string.length == 0, @"", what);
       [window makeFirstResponder:nil];
@@ -175,6 +175,24 @@ static void TestMaxLength(NSWindow *window) {
     make(@"", -1, 0); type(@"ab"); undoElsewhere(plain, @"ab", "undo in a plain field");
     make(@"", -1, 0); type(@"ab"); [input prepareForRecycle]; undoElsewhere(plain, @"", "undo after recycling a focused input");
     make(@"", -1, 0); type(@"ab"); [input removeFromSuperview]; undoElsewhere(plain, @"ab", "undo after unmounting a focused input");
+    // A composition that focus loss commits registers its undo in the same event that ends editing. (A text view leaves it marked.)
+    const auto markThenLeave = [&] {
+      make(@"", -1, 0); type(@"ab");
+      [editor setMarkedText:@"n" selectedRange:NSMakeRange(1, 0) replacementRange:NSMakeRange(NSNotFound, 0)]; turn();
+    };
+    markThenLeave(); undoElsewhere(plain, @"abn", "undo in a plain field after a commit on focus loss");
+    // The app then changes the value while the input is unfocused; focus returns and Undo neither throws nor edits the new text.
+    for (NSString *value in @[@"", @"xyzxyzxyz"]) {
+      markThenLeave(); [window makeFirstResponder:plain]; turn();
+      props = std::make_shared<SparkTextInputProps>(*props); props->controlled = true; props->text = value.UTF8String; props->eventCount = 1000; Update(input, props);
+      [input focus]; turn();
+      editor = multiline ? editor : (NSTextView *)((NSTextField *)[input valueForKey:@"field"]).currentEditor;
+      NSUndoManager *undoManager = editor.undoManager;
+      for (int i = 0; i < 4 && undoManager.canUndo; i++) perform(undoManager, @selector(undo), "undo after the value changed while unfocused");
+      check([text() isEqualToString:value], value, "undo after the value changed while unfocused");
+      type(@"Q"); perform(undoManager, @selector(undo), "undo typing after the value changed while unfocused");
+      check([text() isEqualToString:value], value, "undo typing after the value changed while unfocused");
+    }
     [input blur];
   }
 }
