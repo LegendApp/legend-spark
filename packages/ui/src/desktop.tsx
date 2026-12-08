@@ -1,5 +1,5 @@
-import { useCallback, useImperativeHandle, useRef, useState, type ElementRef } from "react";
-import { Platform, Text, View, type NativeSyntheticEvent } from "react-native";
+import { useCallback, useRef, useState, type ElementRef } from "react";
+import { Platform, StyleSheet, Text, View, type NativeSyntheticEvent, type ViewStyle } from "react-native";
 import NativeTextInput, { Commands as TextInputCommands } from "./SparkTextInputNativeComponent";
 import NativeButton from "./SparkButtonNativeComponent";
 import NativeSelect from "./native-select/NativeSelectNativeComponent";
@@ -8,12 +8,12 @@ import NativeSegmentedControl from "./native-select/NativeSegmentedControlNative
 import NativeRadioGroup from "./radio-group/RadioGroupNativeComponent";
 import { RadioGroupFallback } from "./checkbox-unavailable";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
-import { macosButton, unsupportedPlatform, useControl, useTextValue, validateButton, validateCheckbox, validateRadioGroup, validateSegmented } from "./control";
+import { macosButton, unsupportedPlatform, useControl, useTextInputRef, useTextValue, validateButton, validateCheckbox, validateRadioGroup, validateSegmented } from "./control";
 import { getControlAvailability } from "./availability";
 import { selectionIndex, validateSelectVariant } from "./select";
-import type { ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, SelectProps, SegmentedControlProps } from "./types";
+import type { ButtonProps, CheckboxProps, ControlRef, RadioGroupProps, TextInputProps, SelectProps, SegmentedControlProps } from "./types";
 export { Switch } from "./switch";
-export type { SwitchProps, ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, ControlledTextInputProps, UncontrolledTextInputProps, TextInputFocusRef, SelectProps, SelectOption, SegmentedControlProps, ControlProps, ControlRef, ControlKind } from "./types";
+export type { SwitchProps, ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, ControlledTextInputProps, UncontrolledTextInputProps, TextInputRef, SelectProps, SelectOption, SegmentedControlProps, ControlProps, ControlRef, ControlKind } from "./types";
 export { getControlAvailability } from "./availability";
 
 // AppKit controls can report their intrinsic size. Explicit styles take precedence.
@@ -53,36 +53,41 @@ export function Checkbox(props: CheckboxProps) {
   return <NativeButton ref={control.ref} title={children} disabled={control.disabled} variant="checkbox" checked={value} checkedRevision={revision} accessibilityLabel={accessibilityLabel}
     onButtonPress={() => { if (!control.active()) return; revise(count => count + 1); onValueChange(!value); }} onIntrinsicSize={intrinsic.measured} onUnavailable={control.unavailable} testID={testID} style={[intrinsic.frame, style]} />;
 }
+// React Native Windows gives the WinUI TextBox no padding, its text color is not wired up, and its MaxLength 0 means unlimited.
+function windowsUnsupported(props: TextInputProps) {
+  const style = StyleSheet.flatten(props.style) ?? {};
+  return props.maxLength === 0 || style.color !== undefined || Object.keys(style).some(key => key.startsWith("padding"));
+}
 export function TextInput(props: TextInputProps) {
-  const control = useControl(props, getControlAvailability("text-input"));
+  const layout = useRef<ControlRef>(null), native = useRef<ElementRef<typeof NativeTextInput>>(null);
+  const control = useControl({ ...props, ref: layout }, Platform.OS === "windows" && windowsUnsupported(props) ? unsupportedPlatform : getControlAvailability("text-input"));
   const value = useTextValue(props);
-  const { macos } = props;
-  const native = useRef<ElementRef<typeof NativeTextInput>>(null);
   const nativeRef = useCallback((view: ElementRef<typeof NativeTextInput> | null) => {
     native.current = view;
     control.ref(view);
   }, [control.ref]);
-  useImperativeHandle(macos?.focusRef, () => ({
-    focus() { if (native.current) TextInputCommands.focus(native.current); },
-    blur() { if (native.current) TextInputCommands.blur(native.current); },
-  }), []);
+  useTextInputRef(props.ref, layout, native, (view, command) => {
+    if (Platform.OS === "windows" && command === "blur") throw new SparkError("E_UNSUPPORTED_PLATFORM", "WinUI cannot blur a text input");
+    TextInputCommands[command](view);
+  });
   function changed(event: NativeSyntheticEvent<{ text: string; eventCount: number }>) {
     if (!control.active()) return;
     const data = event?.nativeEvent;
     if (typeof data?.text !== "string" || !Number.isSafeInteger(data.eventCount) || data.eventCount < 1 || data.eventCount > 2147483647) { control.error(new SparkError("E_INVALID_DATA", "Invalid native text change")); return; }
     if (value.acknowledge(data.eventCount)) props.onChangeText?.(data.text);
   }
-  const { accessibilityLabel, style, testID, placeholder, multiline = false } = props;
-  const size = { width: 240, height: multiline ? 80 : 36 };
-  if (control.failed) return <View ref={control.ref} style={[size, style]} testID={testID} accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: true }}><Text>{value.controlled ? value.text : value.defaultText}</Text></View>;
-  const onSubmit = multiline ? undefined : macos?.onSubmitEditing;
+  const { accessibilityLabel, testID, placeholder, multiline = false, variant, maxLength, autoFocus, onFocus, onBlur, macos } = props;
+  // Text color and font size reach the native view from the flattened style.
+  const style = [{ width: 240, height: multiline ? 80 : 36 }, props.style] as ViewStyle[];
+  if (control.failed) return <View ref={control.ref} style={style} testID={testID} accessible accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: true }}><Text>{value.controlled ? value.text : value.defaultText}</Text></View>;
+  const onSubmit = multiline ? undefined : props.onSubmitEditing;
   return <NativeTextInput ref={nativeRef} text={value.text} defaultText={value.defaultText} controlled={value.controlled} eventCount={value.eventCount}
-    disabled={control.disabled} placeholder={placeholder} multiline={multiline} onTextChange={changed} onUnavailable={control.unavailable}
+    disabled={control.disabled} placeholder={placeholder} multiline={multiline} variant={variant} maxLength={maxLength} autoFocus={autoFocus} onTextChange={changed} onUnavailable={control.unavailable}
     handlesSubmit={onSubmit ? true : undefined} showFocusRing={macos?.showFocusRing}
-    onInputFocus={macos?.onFocus && (() => { if (control.active()) macos.onFocus?.(); })}
-    onInputBlur={macos?.onBlur && (() => { if (control.mounted()) macos.onBlur?.(); })}
+    onInputFocus={onFocus && (() => { if (control.active()) onFocus(); })}
+    onInputBlur={onBlur && (() => { if (control.mounted()) onBlur(); })}
     onSparkTextInputSubmit={onSubmit && (() => { if (control.active()) onSubmit(); })}
-    accessibilityLabel={accessibilityLabel} testID={testID} style={[size, style]} />;
+    accessibilityLabel={accessibilityLabel} testID={testID} style={style} />;
 }
 function Selection({ segmented, size = "regular", distribution = "fit", ...props }: SelectProps & Pick<SegmentedControlProps, "size" | "distribution"> & { segmented: boolean }) {
   selectionIndex(props.options, props.value);

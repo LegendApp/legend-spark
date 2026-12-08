@@ -9,6 +9,10 @@
 #include <winrt/Microsoft.UI.Xaml.Controls.Primitives.h>
 #include <winrt/Microsoft.UI.Xaml.Hosting.h>
 #include <winrt/Microsoft.UI.Xaml.Automation.h>
+#include <winrt/Microsoft.UI.Xaml.Input.h>
+#include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Windows.System.h>
+#include <winrt/Windows.UI.h>
 #include <winrt/Windows.Data.Json.h>
 
 namespace winrt::SparkUI {
@@ -29,8 +33,9 @@ inline std::string NewlineText(std::string const &text) {
 struct Props : implements<Props, React::IComponentProps> {
   React::ViewProps view{nullptr};
   std::string title, defaultText, text, placeholder, itemsJson = "[]", value, variant = "default";
-  bool disabled = false, controlled = false, multiline = false, checked = false;
-  int32_t eventCount = 0;
+  bool disabled = false, controlled = false, multiline = false, checked = false, handlesSubmit = false, autoFocus = false;
+  int32_t eventCount = 0, maxLength = -1;
+  double fontSize = 0;
   void SetProp(uint32_t, hstring const &name, React::IJSValueReader const &reader) noexcept {
     if (name == L"title") React::ReadValue(reader, title);
     else if (name == L"defaultText") React::ReadValue(reader, defaultText);
@@ -44,6 +49,10 @@ struct Props : implements<Props, React::IComponentProps> {
     else if (name == L"variant") React::ReadValue(reader, variant);
     else if (name == L"disabled") React::ReadValue(reader, disabled);
     else if (name == L"checked") React::ReadValue(reader, checked);
+    else if (name == L"handlesSubmit") React::ReadValue(reader, handlesSubmit);
+    else if (name == L"autoFocus") React::ReadValue(reader, autoFocus);
+    else if (name == L"maxLength") React::ReadValue(reader, maxLength);
+    else if (name == L"fontSize") React::ReadValue(reader, fontSize);
   }
 };
 struct Control : implements<Control, Windows::Foundation::IInspectable> {
@@ -67,7 +76,7 @@ struct Control : implements<Control, Windows::Foundation::IInspectable> {
   }
   std::string kind, failure, items;
   std::vector<std::string> values;
-  bool initialized = false, updating = false;
+  bool initialized = false, updating = false, handlesSubmit = false, multiline = false;
   int32_t eventCount = 0;
   float width = 0, height = 0;
   void Emit(hstring const &name, std::string const &key = "", std::string const &value = "") {
@@ -105,6 +114,12 @@ struct Control : implements<Control, Windows::Foundation::IInspectable> {
         Xaml::Controls::TextBox input;
         input.TextChanged([weak](auto const &sender, auto const &) {
           if (auto self = weak.get(); self && !self->updating && self->control.IsEnabled()) { ++self->eventCount; self->Emit(L"textChange", "text", NewlineText(to_string(sender.template as<Xaml::Controls::TextBox>().Text()))); }
+        });
+        input.GotFocus([weak](auto const &, auto const &) { if (auto self = weak.get()) self->Emit(L"inputFocus"); });
+        input.LostFocus([weak](auto const &, auto const &) { if (auto self = weak.get()) self->Emit(L"inputBlur"); });
+        // An installed onSubmitEditing handles single-line Return and keeps focus.
+        input.KeyDown([weak](auto const &, Xaml::Input::KeyRoutedEventArgs const &args) {
+          if (auto self = weak.get(); self && self->handlesSubmit && !self->multiline && args.Key() == Windows::System::VirtualKey::Enter) { args.Handled(true); self->Emit(L"sparkTextInputSubmit"); }
         });
         control = input;
       } else {
@@ -154,6 +169,16 @@ struct Control : implements<Control, Windows::Foundation::IInspectable> {
         if (props.controlled && props.eventCount >= eventCount && NewlineText(to_string(input.Text())) != props.text) input.Text(to_hstring(props.text));
         input.PlaceholderText(to_hstring(props.placeholder));
         input.AcceptsReturn(props.multiline);
+        handlesSubmit = props.handlesSubmit; multiline = props.multiline;
+        input.MaxLength(props.maxLength > 0 ? props.maxLength : 0);
+        if (props.fontSize > 0) input.FontSize(props.fontSize); else input.ClearValue(Xaml::Controls::Control::FontSizeProperty());
+        if (props.variant == "borderless") { input.BorderThickness({0, 0, 0, 0}); input.Background(Xaml::Media::SolidColorBrush(Windows::UI::Colors::Transparent())); }
+        else { input.ClearValue(Xaml::Controls::Control::BorderThicknessProperty()); input.ClearValue(Xaml::Controls::Control::BackgroundProperty()); }
+        input.VerticalContentAlignment(props.multiline ? Xaml::VerticalAlignment::Stretch : Xaml::VerticalAlignment::Center);
+        if (!initialized && props.autoFocus) {
+          if (input.IsLoaded()) input.Focus(Xaml::FocusState::Programmatic);
+          else input.Loaded([weak = get_weak()](auto const &, auto const &) { if (auto self = weak.get(); self && self->control) self->control.Focus(Xaml::FocusState::Programmatic); });
+        }
         input.TextWrapping(props.multiline ? Xaml::TextWrapping::Wrap : Xaml::TextWrapping::NoWrap);
       } else {
         auto select = control.as<Xaml::Controls::ComboBox>();
@@ -189,6 +214,7 @@ inline void RegisterControls(React::IReactPackageBuilder const &package) {
           props->title = old->title; props->defaultText = old->defaultText; props->itemsJson = old->itemsJson;
           props->text = old->text; props->placeholder = old->placeholder; props->multiline = old->multiline; props->controlled = old->controlled; props->eventCount = old->eventCount;
           props->value = old->value; props->variant = old->variant; props->disabled = old->disabled; props->checked = old->checked;
+          props->handlesSubmit = old->handlesSubmit; props->autoFocus = old->autoFocus; props->maxLength = old->maxLength; props->fontSize = old->fontSize;
         }
         props->view = view; return props.as<React::IComponentProps>();
       });
@@ -203,6 +229,10 @@ inline void RegisterControls(React::IReactPackageBuilder const &package) {
             self->control.Width(frame.Width); self->control.Height(frame.Height);
           }
         });
+      });
+      if (type == "TextInput") builder.SetCustomCommandHandler([](React::ComponentView const &view, React::HandleCommandArgs const &args) noexcept {
+        auto self = get_self<Control>(view.UserData());
+        if (args.CommandName() == L"focus" && self->control) self->control.Focus(Xaml::FocusState::Programmatic);
       });
       builder.SetUpdatePropsHandler([](React::ComponentView const &view, React::IComponentProps const &props, React::IComponentProps const &) {
         get_self<Control>(view.UserData())->Update(*get_self<Props>(props));

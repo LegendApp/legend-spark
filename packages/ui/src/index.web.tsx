@@ -1,11 +1,11 @@
 import { selectionIndex, validateSelectVariant } from "./select";
-import type { CSSProperties } from "react";
-import { View } from "react-native";
+import { useRef, type CSSProperties } from "react";
+import { StyleSheet, View } from "react-native";
 import { SparkError, type Availability } from "@legendapp/spark-desktop-app/src/contracts";
-import { controlKinds, unsupportedPlatform, useControl, useTextValue, validateButton, validateCheckbox, validateRadioGroup, validateSegmented } from "./control";
-import type { ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, SelectProps, SegmentedControlProps, ControlKind } from "./types";
+import { controlKinds, unsupportedPlatform, useControl, useTextInputRef, useTextValue, validateButton, validateCheckbox, validateRadioGroup, validateSegmented } from "./control";
+import type { ButtonProps, CheckboxProps, ControlRef, RadioGroupProps, TextInputProps, SelectProps, SegmentedControlProps, ControlKind } from "./types";
 export { Switch } from "./switch";
-export type { SwitchProps, ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, ControlledTextInputProps, UncontrolledTextInputProps, TextInputFocusRef, SelectProps, SelectOption, SegmentedControlProps, ControlProps, ControlRef, ControlKind } from "./types";
+export type { SwitchProps, ButtonProps, CheckboxProps, RadioGroupProps, TextInputProps, ControlledTextInputProps, UncontrolledTextInputProps, TextInputRef, SelectProps, SelectOption, SegmentedControlProps, ControlProps, ControlRef, ControlKind } from "./types";
 export function getControlAvailability(control: ControlKind): Availability {
   if (!controlKinds.includes(control)) throw new SparkError("E_INVALID_ARGUMENT", "Unknown control kind");
   return { available: true };
@@ -30,11 +30,21 @@ export function Checkbox(props: CheckboxProps) {
   </View>;
 }
 export function TextInput(props: TextInputProps) {
-  const control = useControl(props), state = useTextValue(props);
+  const layout = useRef<ControlRef>(null), input = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const control = useControl({ ...props, ref: layout }), state = useTextValue(props);
+  useTextInputRef(props.ref, layout, input, (element, command) => element[command]());
+  const { multiline, variant, onFocus, onBlur } = props, onSubmit = multiline ? undefined : props.onSubmitEditing;
+  // Text styles and padding belong to the field; the rest sizes its frame.
+  const { color, fontSize, padding, paddingHorizontal = padding, paddingVertical = padding, paddingTop = paddingVertical, paddingBottom = paddingVertical,
+    paddingStart, paddingEnd, paddingLeft = paddingStart ?? paddingHorizontal, paddingRight = paddingEnd ?? paddingHorizontal, ...frame } = StyleSheet.flatten(props.style) ?? {};
   const field = { value: state.controlled ? state.text : undefined, defaultValue: state.controlled ? undefined : state.defaultText, disabled: control.disabled, placeholder: props.placeholder,
-    onChange: (event: { currentTarget: { value: string } }) => { if (control.active()) props.onChangeText?.(event.currentTarget.value); }, "aria-label": props.accessibilityLabel };
-  return <View ref={control.ref} style={[{ width: 240, height: props.multiline ? 80 : 36 }, props.style]} testID={props.testID}>
-    {props.multiline ? <textarea {...field} style={{ ...nativeStyle, resize: "none" }} /> : <input type="text" {...field} style={nativeStyle} />}
+    maxLength: props.maxLength, autoFocus: props.autoFocus, "aria-label": props.accessibilityLabel,
+    style: { ...(variant === "borderless" ? borderlessStyle : nativeStyle), color, fontSize, paddingTop, paddingBottom, paddingLeft, paddingRight, resize: "none" } as CSSProperties,
+    onChange: (event: { currentTarget: { value: string } }) => { if (control.active()) props.onChangeText?.(event.currentTarget.value); },
+    onFocus: onFocus && (() => { if (control.active()) onFocus(); }), onBlur: onBlur && (() => { if (control.mounted()) onBlur(); }),
+    onKeyDown: onSubmit && ((event: { key: string; nativeEvent: { isComposing?: boolean } }) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && control.active()) onSubmit(); }) };
+  return <View ref={control.ref} style={[{ width: 240, height: multiline ? 80 : 36 }, frame]} testID={props.testID}>
+    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type="text" {...field} />}
   </View>;
 }
 function useSelection(props: SelectProps) {

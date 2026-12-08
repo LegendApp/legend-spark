@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref, type RefObject } from "react";
 import { Platform } from "react-native";
 import { SparkError, type Availability } from "@legendapp/spark-desktop-app/src/contracts";
 import { selectionIndex } from "./select";
-import type { ButtonProps, CheckboxProps, ControlProps, ControlRef, RadioGroupProps, SegmentedControlProps, TextInputProps } from "./types";
+import type { ButtonProps, CheckboxProps, ControlProps, ControlRef, RadioGroupProps, SegmentedControlProps, TextInputProps, TextInputRef } from "./types";
 export type MeasureTarget = ControlRef | null;
 export function useControl(props: ControlProps, availability: Availability = { available: true }) {
   const { disabled = false, onError = console.error } = props;
@@ -55,21 +55,16 @@ export function validateRadioGroup(props: RadioGroupProps) {
   if (typeof props.onValueChange !== "function" || (props.orientation !== undefined && !["vertical", "horizontal"].includes(props.orientation)) || (props.size !== undefined && !["regular", "small", "mini"].includes(props.size))) throw new SparkError("E_INVALID_ARGUMENT", "Invalid radio group options");
 }
 export function useTextValue(props: TextInputProps) {
-  if (props.macos !== undefined) {
+  const { macos, variant, maxLength, autoFocus } = props;
+  if (macos !== undefined) {
     if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "TextInput macos options require macOS");
-    const options = props.macos;
-    if (!options || typeof options !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
-    for (const key of Object.keys(options)) {
-      if (!["focusRef", "onFocus", "onBlur", "onSubmitEditing", "showFocusRing"].includes(key)) {
-        throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
-      }
-    }
-    if (
-      [options.onFocus, options.onBlur, options.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function") ||
-      (options.showFocusRing !== undefined && typeof options.showFocusRing !== "boolean")
-    ) {
-      throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
-    }
+    if (!macos || typeof macos !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
+    for (const key of Object.keys(macos)) if (key !== "showFocusRing") throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
+    if (macos.showFocusRing !== undefined && typeof macos.showFocusRing !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
+  }
+  if ((variant !== undefined && variant !== "default" && variant !== "borderless") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
+    (autoFocus !== undefined && typeof autoFocus !== "boolean") || [props.onFocus, props.onBlur, props.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
+    throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput options");
   }
   const controlled = props.value !== undefined;
   const initialMode = useRef(controlled), initialText = useRef(props.defaultValue ?? ""), latestCount = useRef(0);
@@ -77,4 +72,15 @@ export function useTextValue(props: TextInputProps) {
   if ((controlled && (typeof props.value !== "string" || props.defaultValue !== undefined)) || (props.defaultValue !== undefined && typeof props.defaultValue !== "string") || (props.onChangeText !== undefined && typeof props.onChangeText !== "function")) throw new SparkError("E_INVALID_ARGUMENT", "TextInput requires a string value or defaultValue, not both");
   const [eventCount, setEventCount] = useState(0);
   return { controlled, text: props.value ?? "", defaultText: initialText.current, eventCount, acknowledge(count: number) { if (count <= latestCount.current) return false; latestCount.current = count; if (controlled) setEventCount(count); return true; } };
+}
+/** A text input ref: the control's layout plus focus and blur of the mounted input. */
+export function useTextInputRef<T>(ref: Ref<TextInputRef> | undefined, layout: RefObject<ControlRef | null>, input: RefObject<T | null>, run: (input: T, command: "focus" | "blur") => void) {
+  useImperativeHandle(ref, () => {
+    function command(name: "focus" | "blur") { if (!input.current) throw new SparkError("E_CLOSED", "Text input is not mounted or available"); run(input.current, name); }
+    return {
+      measureInWindow(callback) { if (!layout.current) throw new SparkError("E_CLOSED", "Text input is not mounted"); layout.current.measureInWindow(callback); },
+      focus() { command("focus"); },
+      blur() { command("blur"); },
+    };
+  }, []);
 }

@@ -1,5 +1,5 @@
 import type { Ref } from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import type { StyleProp, TextStyle, ViewStyle } from "react-native";
 import type { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 /** A layout-only ref; backend objects and native control methods stay internal. */
 export interface ControlRef { measureInWindow(callback: (x: number, y: number, width: number, height: number) => void): void }
@@ -38,22 +38,31 @@ export interface CheckboxProps extends ControlProps {
   onValueChange: (value: boolean) => void;
   children?: string;
 }
-export interface TextInputFocusRef { focus(): void; blur(): void }
-interface TextInputCommonProps extends ControlProps {
-  /** AppKit focus and single-line submission. Other platforms reject this option. */
-  macos?: {
-    focusRef?: Ref<TextInputFocusRef>;
-    onFocus?: () => void;
-    onBlur?: () => void;
-    /** Handles single-line Return without blurring. Multiline Return keeps inserting newlines. */
-    onSubmitEditing?: () => void;
-    /** Set false to hide AppKit's focus ring on the single-line field. Defaults to true. */
-    showFocusRing?: boolean;
-  };
+/** A TextInput's layout ref, plus focus and blur of the mounted input. */
+export interface TextInputRef extends ControlRef { focus(): void; blur(): void }
+interface TextInputCommonProps extends Omit<ControlProps, "ref" | "style"> {
+  ref?: Ref<TextInputRef>;
+  /** View styles plus text `color` and `fontSize`. Padding insets the text. */
+  style?: StyleProp<ViewStyle & Pick<TextStyle, "color" | "fontSize">>;
+  /** `borderless` drops the native bezel and background, so a `style` border is the only border. Defaults to `default`. */
+  variant?: "default" | "borderless";
   /** Shown while the input is empty. */
   placeholder?: string;
   /** Several lines that wrap and scroll (an NSTextView on macOS, a `textarea` on web); Return inserts a newline. Defaults to one line. */
   multiline?: boolean;
+  /** The most UTF-16 code units the user can enter, as in React Native; longer typing or pasting keeps the part that fits. */
+  maxLength?: number;
+  /** Focuses the input when it mounts. */
+  autoFocus?: boolean;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  /** Handles single-line Return without blurring. Multiline Return keeps inserting newlines. */
+  onSubmitEditing?: () => void;
+  /** AppKit options. Other platforms reject this option. */
+  macos?: {
+    /** Set false to hide AppKit's focus ring on the single-line field. Defaults to true. */
+    showFocusRing?: boolean;
+  };
 }
 export interface ControlledTextInputProps extends TextInputCommonProps {
   value: string;

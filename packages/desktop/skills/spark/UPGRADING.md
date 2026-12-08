@@ -716,9 +716,11 @@ New APIs:
   Quick Look, extended attributes, quarantine and disk space, each with its own
   availability query (#231). Sandboxed apps that create bookmarks need the
   `com.apple.security.files.bookmarks.app-scope` entitlement.
-- `TextInput` on macOS takes `macos.focusRef`, `onFocus`, `onBlur`,
-  `onSubmitEditing` and `showFocusRing`. Other platforms reject the `macos`
-  option.
+- `TextInput` takes `onFocus`, `onBlur`, `onSubmitEditing`, `maxLength`,
+  `autoFocus`, `variant="borderless"` and `color`/`fontSize` in `style` on
+  every platform; padding insets the text and one line is centered at any
+  height. Its ref (`TextInputRef`) adds `focus()` and `blur()`. On macOS,
+  `macos.showFocusRing: false` hides the focus ring.
 
 Behavior changes:
 

@@ -1,16 +1,18 @@
-import { createElement, useCallback, useImperativeHandle, useRef, type ElementRef, type Ref } from "react";
-import { Text, View, type NativeSyntheticEvent } from "react-native";
+import { createElement, useCallback, useRef, type ElementRef, type Ref } from "react";
+import { Text, View, type NativeSyntheticEvent, type StyleProp, type ViewStyle } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
-import { useControl, useTextValue } from "../control";
+import { useControl, useTextInputRef, useTextValue } from "../control";
 import { macosViewAvailability, appearance } from "../specialized";
-import type { ControlRef, ControlledTextInputProps, TextInputFocusRef, UncontrolledTextInputProps } from "../types";
+import type { ControlRef, ControlledTextInputProps, TextInputRef, UncontrolledTextInputProps } from "../types";
 import NativeSearch, { Commands } from "./TextInputSearchNativeComponent";
-export type TextInputSearchProps = (Omit<ControlledTextInputProps, "ref" | "macos"> | Omit<UncontrolledTextInputProps, "ref" | "macos">) & {
+type TextInputOnly = "ref" | "style" | "variant" | "maxLength" | "autoFocus" | "onFocus" | "onBlur" | "onSubmitEditing" | "macos";
+export type TextInputSearchProps = (Omit<ControlledTextInputProps, TextInputOnly> | Omit<UncontrolledTextInputProps, TextInputOnly>) & {
+  style?: StyleProp<ViewStyle>;
   appearance?: "dark" | "light" | "system";
   placeholder?: string;
   ref?: Ref<TextInputSearchRef>;
 };
-export interface TextInputSearchRef extends ControlRef, TextInputFocusRef {}
+export interface TextInputSearchRef extends TextInputRef {}
 export function getSearchAvailability() { return macosViewAvailability("TextInputSearch"); }
 export function TextInputSearch({ ref, appearance: theme = "system", placeholder = "", ...props }: TextInputSearchProps) {
   appearance(theme);
@@ -19,11 +21,7 @@ export function TextInputSearch({ ref, appearance: theme = "system", placeholder
   const layout = useRef<ControlRef>(null), native = useRef<ElementRef<typeof NativeSearch>>(null);
   const control = useControl({ ...props, ref: layout }, getSearchAvailability()), value = useTextValue(props);
   const nativeRef = useCallback((view: ElementRef<typeof NativeSearch> | null) => { native.current = view; control.ref(view); }, [control.ref]);
-  useImperativeHandle(ref, () => ({
-    measureInWindow(callback) { if (!layout.current) throw new SparkError("E_CLOSED", "Search input is not mounted"); layout.current.measureInWindow(callback); },
-    focus() { if (!native.current) throw new SparkError("E_CLOSED", "Search input is not mounted or available"); Commands.focus(native.current); },
-    blur() { if (!native.current) throw new SparkError("E_CLOSED", "Search input is not mounted or available"); Commands.blur(native.current); },
-  }), []);
+  useTextInputRef(ref, layout, native, (view, command) => Commands[command](view));
   function changed(event: NativeSyntheticEvent<{ text: string; eventCount: number }>) {
     if (!control.active()) return;
     const data = event?.nativeEvent;

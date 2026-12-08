@@ -4,18 +4,22 @@
 #include <string>
 namespace facebook::react {
 struct Props { using Shared = std::shared_ptr<const Props>; virtual ~Props() = default; };
-struct SparkTextInputProps : Props {
-  std::string defaultText, text, testId, accessibilityLabel, placeholder;
-  bool controlled = false, disabled = false, multiline = false, handlesSubmit = false;
-  bool showFocusRing = true;
-  int eventCount = 0;
-};
-struct TextInputSearchProps : SparkTextInputProps { std::string appearance; };
 // Mirrors react-native-macos: SharedColor wraps an NSColor, and the *FromColor helpers call -getRed:..., which throws for catalog and dynamic colors.
 struct SharedColor { NSColor *color; explicit operator bool() const { return color != nil; } };
 inline int channel(SharedColor value, int index) { CGFloat c[4]; [value.color getRed:&c[0] green:&c[1] blue:&c[2] alpha:&c[3]]; return (int)(c[index] * 255); }
 inline int redFromColor(SharedColor value) { return channel(value, 0); } inline int greenFromColor(SharedColor value) { return channel(value, 1); }
 inline int blueFromColor(SharedColor value) { return channel(value, 2); } inline int alphaFromColor(SharedColor value) { return channel(value, 3); }
+enum class SparkTextInputVariant { Default, Borderless };
+struct SparkTextInputProps : Props {
+  std::string defaultText, text, testId, accessibilityLabel, placeholder;
+  bool controlled = false, disabled = false, multiline = false, handlesSubmit = false, autoFocus = false;
+  bool showFocusRing = true;
+  int eventCount = 0, maxLength = -1;
+  SparkTextInputVariant variant = SparkTextInputVariant::Default;
+  SharedColor color{};
+  double fontSize = 0;
+};
+struct TextInputSearchProps : SparkTextInputProps { std::string appearance; };
 struct SFSymbolProps : Props { std::string name, scale, accessibilityLabel; double size = 24, yOffset = 0; SharedColor color{}; };
 struct NativeSelectProps : Props { std::string itemsJson, value, accessibilityLabel, accessibilityHint, testId; bool enabled = true, borderless = false; };
 enum class NativeSegmentedControlControlSize { Regular, Small };

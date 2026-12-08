@@ -2,7 +2,7 @@
 
 Import `Button`, `Checkbox`, `RadioGroup`, `Switch`, `TextInput`, `Select`, and `SegmentedControl` from `@legendapp/spark/ui`. Spark owns their props and consumer events; React Native, Expo UI and AppKit/WinUI implement the controls internally. The separate ordinary `NativeSelect` API and `/ui/select-controls` path are removed. Generated native components and their event envelopes are internal.
 
-All controls accept `disabled`, `accessibilityLabel`, `testID`, layout `style`, `onError`, and a `ref` to `ControlRef`. The ref exposes only `measureInWindow(callback)`, in React Native logical coordinates. A retained ref rejects after unmount; it does not expose backend objects, text setters, or a focus API that every backend cannot support. Button labels default to their text children. Layout styles size the native control; they do not restyle all OS chrome.
+All controls accept `disabled`, `accessibilityLabel`, `testID`, layout `style`, `onError`, and a `ref` to `ControlRef`. The ref exposes only `measureInWindow(callback)`, in React Native logical coordinates. A retained ref rejects after unmount; it does not expose backend objects or text setters. `TextInput`'s ref is a `TextInputRef`, which adds `focus()` and `blur()`. Button labels default to their text children. Layout styles size the native control; they do not restyle all OS chrome.
 
 ```tsx
 import { Button, Select, TextInput } from '@legendapp/spark/ui';
@@ -19,6 +19,19 @@ import { Button, Select, TextInput } from '@legendapp/spark/ui';
 ```
 
 TextInput is single-line unless `multiline` is set; `placeholder` shows while it is empty. A `multiline` input is an AppKit `NSTextView` in a bezeled scroll view on macOS (a `textarea` on web, WinUI `TextBox` with `AcceptsReturn` on Windows, React Native's multiline input on mobile): Return inserts a newline, long text wraps and scrolls, and its default height is 80 pt. Switching `multiline` keeps the text. A controlled input receives `value`; an uncontrolled input receives optional `defaultValue`, read once on mount. They are mutually exclusive types. Switching modes requires a remount. Controlled desktop editing acknowledges native event counts so a render from before a keystroke cannot erase a newer edit. Returning the same controlled value restores that value after an edit. Mobile uses React Native's native TextInput for controlled editing and IME/selection handling: the pinned Expo UI fields provide an uncontrolled contract and are not exposed as Spark refs.
+
+TextInput follows React Native's names and behavior where React Native has them. `onFocus`, `onBlur` and `onSubmitEditing` take no arguments. An installed `onSubmitEditing` handles single-line Return without changing focus (React Native's `submitBehavior="submit"`); text changes reach `onChangeText` before submission, Return while composing IME text goes to the input method, and multiline Return inserts a newline. `maxLength` limits the text the user enters, in UTF-16 code units; typing or pasting past it keeps the part that fits, ending on a whole character. It does not trim `value` or `defaultValue`. `autoFocus` focuses the input once, when it mounts. `style` takes view styles plus `color` and `fontSize`; padding and border widths inset the text, and single-line text is vertically centered at any height.
+
+`variant="borderless"` removes the native bezel and background (the AppKit bezel, the scroll view border of a multiline input, the browser input border, WinUI's border, and mobile's default gray border and padding), so a `style` border, radius and background are the only chrome. On macOS the single-line field still shows its focus ring; set `macos.showFocusRing` to `false` to hide it while keeping keyboard focus. Other platforms reject the `macos` option.
+
+```tsx
+const composer = useRef<TextInputRef>(null);
+<TextInput ref={composer} variant="borderless" value={draft} onChangeText={setDraft} onSubmitEditing={send} maxLength={4000}
+  placeholder="Ask anything" macos={{ showFocusRing: false }}
+  style={{ height: 40, paddingHorizontal: 12, borderWidth: 1, borderColor: '#d0d0d0', borderRadius: 20, color: '#222', fontSize: 15 }} />
+```
+
+On Windows, TextInput is unverified. It reports `E_UNSUPPORTED_PLATFORM` and renders the disabled fallback for a style `color` or padding (React Native Windows gives the TextBox neither) and for `maxLength={0}`, and `ref.blur()` throws `E_UNSUPPORTED_PLATFORM`.
 
 On macOS, `Button` and `Checkbox` take their AppKit intrinsic size (from the label and variant) unless a style sets `width` or `height`; the size arrives just after mount. Other platforms keep a fixed default button frame (Windows 160x36).
 

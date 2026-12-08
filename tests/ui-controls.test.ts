@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import React, { act, StrictMode, createRef } from "react";
 const { create } = createRequire(import.meta.url)("react-test-renderer");
 const { platform, registered, commands } = vi.hoisted(() => ({ platform: { OS: "macos" }, registered: vi.fn(() => true), commands: { focus: vi.fn(), blur: vi.fn() } }));
-vi.mock("react-native", () => ({ Platform: platform, UIManager: { hasViewManagerConfig: registered }, View: "View", Text: "Text", TextInput: "RNTextInput", Switch: "RNSwitch" }));
+vi.mock("react-native", () => ({ Platform: platform, UIManager: { hasViewManagerConfig: registered }, View: "View", Text: "Text", TextInput: "RNTextInput", Switch: "RNSwitch", StyleSheet: { flatten: (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) } }));
 vi.mock("../packages/ui/src/SparkButtonNativeComponent", () => ({ default: "SparkButton" }));
 vi.mock("../packages/ui/src/SparkTextInputNativeComponent", () => ({ default: "SparkTextInput", Commands: commands }));
 vi.mock("../packages/ui/src/SparkSelectNativeComponent", () => ({ default: "SparkSelect" }));
@@ -14,7 +14,7 @@ vi.mock("expo-modules-core", () => ({ requireOptionalNativeModule: () => ({}) })
 vi.mock("@expo/ui/swift-ui/modifiers", () => ({
   frame: vi.fn(), buttonStyle: vi.fn(), pickerStyle: vi.fn(), tag: vi.fn(), disabled: vi.fn(), accessibilityLabel: vi.fn(), accessibilityHint: vi.fn(),
 }));
-import { Button, Checkbox, Switch, RadioGroup, TextInput, Select, SegmentedControl, getControlAvailability, type ControlRef, type TextInputFocusRef } from "../packages/ui/src/index.macos";
+import { Button, Checkbox, Switch, RadioGroup, TextInput, Select, SegmentedControl, getControlAvailability, type ControlRef, type TextInputRef } from "../packages/ui/src/index.macos";
 import { TextInput as MobileTextInput } from "../packages/ui/src/mobile-input";
 import { Button as WebButton, Checkbox as WebCheckbox, TextInput as WebTextInput, Select as WebSelect, SegmentedControl as WebSegmentedControl, RadioGroup as WebRadioGroup } from "../packages/ui/src/index.web";
 import { selectionIndex } from "../packages/ui/src/select";
@@ -40,19 +40,19 @@ test("desktop controlled input acknowledges edits even when its value is unchang
   after.onTextChange(event("bad", NaN)); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
   await act(async () => rendered.unmount()); rendered = undefined; after.onTextChange(event("late", 3)); expect(onChangeText).toHaveBeenCalledTimes(2);
 });
-test("macOS input opts into focus, blur and handled single-line Return", async () => {
-  const focusRef = createRef<TextInputFocusRef>(), layoutRef = createRef<ControlRef>();
+test("desktop input takes focus, blur and handled single-line Return on its props and ref", async () => {
+  const ref = createRef<TextInputRef>();
   const onFocus = vi.fn(), onBlur = vi.fn(), onSubmitEditing = vi.fn();
   const target = { measureInWindow: vi.fn() };
-  const props = { ref: layoutRef, macos: { focusRef, onFocus, onBlur, onSubmitEditing } };
+  const props = { ref, onFocus, onBlur, onSubmitEditing, maxLength: 4, autoFocus: true, variant: "borderless" as const, macos: { showFocusRing: false } };
   await act(async () => { rendered = create(React.createElement(TextInput, props), { createNodeMock: () => target }); });
   const native = rendered.root.findByType("SparkTextInput").props;
-  expect(native.handlesSubmit).toBe(true);
-  focusRef.current!.focus();
-  focusRef.current!.blur();
+  expect(native).toMatchObject({ handlesSubmit: true, maxLength: 4, autoFocus: true, variant: "borderless", showFocusRing: false });
+  ref.current!.focus();
+  ref.current!.blur();
   expect(commands.focus).toHaveBeenCalledWith(target);
   expect(commands.blur).toHaveBeenCalledWith(target);
-  layoutRef.current!.measureInWindow(vi.fn());
+  ref.current!.measureInWindow(vi.fn());
   expect(target.measureInWindow).toHaveBeenCalled();
   native.onInputFocus();
   native.onSparkTextInputSubmit();
@@ -71,18 +71,57 @@ test("macOS input opts into focus, blur and handled single-line Return", async (
   expect(onFocus).toHaveBeenCalledTimes(1);
   expect(onBlur).toHaveBeenCalledTimes(2);
   expect(onSubmitEditing).toHaveBeenCalledTimes(1);
+  const handle = ref.current!;
+  await act(async () => { rendered.unmount(); rendered = undefined; });
+  expect(() => handle.focus()).toThrow(expect.objectContaining({ code: "E_CLOSED" }));
 });
-test.each(["onSubmitEditting", "unknownOption"])("macOS input rejects unknown %s options", async key => {
-  const macos = { onBlur: vi.fn(), [key]: key === "onSubmitEditting" ? vi.fn() : undefined };
-  await expect(mount(React.createElement(TextInput, { macos }))).rejects.toMatchObject({
-    code: "E_UNSUPPORTED_OPTION",
-  });
+test.each(["focusRef", "onSubmitEditing", "unknownOption"])("macOS input rejects the %s macos option", async key => {
+  await expect(mount(React.createElement(TextInput, { macos: { [key]: vi.fn() } as never }))).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+});
+test.each([{ variant: "bordered" }, { maxLength: -1 }, { maxLength: 1.5 }, { autoFocus: "yes" }, { onFocus: "focus" }, { macos: { showFocusRing: "no" } }])("input rejects invalid options %o", async options => {
+  await expect(mount(React.createElement(TextInput, options as never))).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
 });
 test("other platforms retain regular text inputs and reject macOS options", async () => {
   platform.OS = "windows";
-  await mount(React.createElement(TextInput, { defaultValue: "title" }));
-  expect(rendered.root.findByType("SparkTextInput").props.handlesSubmit).toBeUndefined();
+  await mount(React.createElement(TextInput, { defaultValue: "title", onSubmitEditing: vi.fn(), maxLength: 8 }));
+  expect(rendered.root.findByType("SparkTextInput").props).toMatchObject({ handlesSubmit: true, maxLength: 8 });
   await expect(act(async () => rendered.update(React.createElement(TextInput, { macos: {} })))).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+});
+test("Windows reports text color and padding it cannot apply", async () => {
+  platform.OS = "windows"; const onError = vi.fn();
+  await mount(React.createElement(TextInput, { defaultValue: "", style: [{ fontSize: 16 }, { paddingHorizontal: 8 }], onError }));
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));
+  await mount(React.createElement(TextInput, { defaultValue: "", style: { fontSize: 16 }, onError: vi.fn() }));
+  expect(rendered.root.findByType("SparkTextInput").props.style[1]).toEqual({ fontSize: 16 });
+  await mount(React.createElement(TextInput, { defaultValue: "", maxLength: 0, onError }));
+  expect(onError).toHaveBeenCalledTimes(2);
+});
+test("mobile and web inputs pass React Native's props and expose focus on their ref", async () => {
+  const ref = createRef<TextInputRef>(), onFocus = vi.fn(), onSubmitEditing = vi.fn(), target = { focus: vi.fn(), blur: vi.fn(), measureInWindow: vi.fn() };
+  await act(async () => { rendered = create(React.createElement(MobileTextInput, { ref, defaultValue: "", maxLength: 3, autoFocus: true, onFocus, onSubmitEditing, style: { color: "red" } }), { createNodeMock: () => target }); });
+  const input = rendered.root.findByType("RNTextInput").props;
+  expect(input).toMatchObject({ maxLength: 3, autoFocus: true, submitBehavior: "submit" });
+  expect(input.style).toEqual([{ width: 240, height: 44, textAlignVertical: "center" }, expect.objectContaining({ borderWidth: 1 }), { color: "red" }]);
+  input.onFocus({ nativeEvent: {} }); input.onSubmitEditing({ nativeEvent: { text: "" } });
+  expect(onFocus).toHaveBeenCalledWith(); expect(onSubmitEditing).toHaveBeenCalledWith();
+  ref.current!.focus(); ref.current!.blur(); expect(target.focus).toHaveBeenCalled(); expect(target.blur).toHaveBeenCalled();
+  await mount(React.createElement(MobileTextInput, { defaultValue: "", variant: "borderless", multiline: true, onSubmitEditing }));
+  const borderless = rendered.root.findByType("RNTextInput").props;
+  expect(borderless.style).toEqual([{ width: 240, height: 88, textAlignVertical: "top" }, false, undefined]);
+  expect(borderless.onSubmitEditing).toBeUndefined();
+});
+test("web input applies text styles and padding to the field and submits on Return", async () => {
+  const ref = createRef<TextInputRef>(), onSubmitEditing = vi.fn(), element = { focus: vi.fn(), blur: vi.fn() };
+  await act(async () => { rendered = create(React.createElement(WebTextInput, { ref, defaultValue: "", variant: "borderless", maxLength: 5, autoFocus: true, onSubmitEditing,
+    style: [{ height: 60, borderWidth: 1 }, { color: "red", fontSize: 18, paddingHorizontal: 12 }] }), { createNodeMock: (node: { type: string }) => node.type === "input" ? element : {} }); });
+  const input = rendered.root.findByType("input").props;
+  expect(input).toMatchObject({ maxLength: 5, autoFocus: true, style: expect.objectContaining({ border: "none", color: "red", fontSize: 18, paddingLeft: 12, paddingRight: 12 }) });
+  expect(rendered.root.findByType("View").props.style).toEqual([{ width: 240, height: 36 }, { height: 60, borderWidth: 1 }]);
+  input.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } }); input.onKeyDown({ key: "Enter", nativeEvent: {} });
+  expect(onSubmitEditing).toHaveBeenCalledTimes(1);
+  ref.current!.focus(); expect(element.focus).toHaveBeenCalled();
+  await mount(React.createElement(WebTextInput, { value: "a", placeholder: "Summary", multiline: true, onSubmitEditing }));
+  expect(rendered.root.findByType("textarea").props).toMatchObject({ placeholder: "Summary", value: "a", onKeyDown: undefined });
 });
 test("uncontrolled input retains its original default and disabled controls do not emit", async () => {
   const onChangeText = vi.fn(); await mount(React.createElement(TextInput, { defaultValue: "one", onChangeText }));
@@ -135,8 +174,6 @@ test("placeholder and multiline reach the native text input on every platform", 
   expect(rendered.root.findByType("SparkTextInput").props).toMatchObject({ placeholder: "Title", multiline: false });
   await mount(React.createElement(MobileTextInput, { value: "", placeholder: "Summary", multiline: true }));
   expect(rendered.root.findByType("RNTextInput").props).toMatchObject({ placeholder: "Summary", multiline: true });
-  await mount(React.createElement(WebTextInput, { value: "a", placeholder: "Summary", multiline: true }));
-  expect(rendered.root.findByType("textarea").props).toMatchObject({ placeholder: "Summary", value: "a" });
 });
 test("mobile text uses RN controlled editing and disabled semantics", async () => {
   const onChangeText = vi.fn(); await mount(React.createElement(MobileTextInput, { value: "abc", disabled: true, onChangeText }));

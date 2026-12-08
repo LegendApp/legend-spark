@@ -1,15 +1,60 @@
 #import "RNSparkTextInput.h"
 #import "RNSparkLayoutDirection.h"
+#import <React/RCTConversions.h>
 #import <react/renderer/components/RNSparkUISpec/ComponentDescriptors.h>
 #import <react/renderer/components/RNSparkUISpec/EventEmitters.h>
 #import <react/renderer/components/RNSparkUISpec/Props.h>
 #import <react/renderer/components/RNSparkUISpec/RCTComponentViewHelpers.h>
 using namespace facebook::react;
 
+// React Native maxLength: an edit past the limit keeps the prefix that fits, ending on a whole character.
+static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string, NSInteger maxLength) {
+  if (maxLength < 0 || !string) return YES;
+  NSInteger room = maxLength - ((NSInteger)view.string.length - (NSInteger)range.length);
+  if ((NSInteger)string.length <= room) return YES;
+  if (room > 0 && !view.hasMarkedText) {
+    NSUInteger fit = [string rangeOfComposedCharacterSequenceAtIndex:room].location;
+    if (fit > 0) [view insertText:[string substringToIndex:fit] replacementRange:range];
+  }
+  return NO;
+}
+
+// AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
+@interface RNSparkTextFieldCell : NSTextFieldCell
+@property (nonatomic) NSEdgeInsets insets;
+@end
+@implementation RNSparkTextFieldCell
+- (NSRect)drawingRectForBounds:(NSRect)bounds {
+  static NSLayoutManager *layout = [NSLayoutManager new];
+  NSRect rect = [super drawingRectForBounds:bounds];
+  rect = NSMakeRect(NSMinX(rect) + _insets.left, NSMinY(rect) + _insets.top, MAX(0, NSWidth(rect) - _insets.left - _insets.right), MAX(0, NSHeight(rect) - _insets.top - _insets.bottom));
+  CGFloat line = ceil([layout defaultLineHeightForFont:self.font]);
+  if (NSHeight(rect) > line) rect = NSMakeRect(NSMinX(rect), NSMinY(rect) + floor((NSHeight(rect) - line) / 2), NSWidth(rect), line);
+  return rect;
+}
+// A bezeled field edits in its drawing rect; one without a bezel edits in the frame it is given.
+- (NSRect)editingRect:(NSRect)frame { return self.bezeled ? frame : [self drawingRectForBounds:frame]; }
+- (void)selectWithFrame:(NSRect)frame inView:(NSView *)view editor:(NSText *)editor delegate:(id)delegate start:(NSInteger)start length:(NSInteger)length {
+  [super selectWithFrame:[self editingRect:frame] inView:view editor:editor delegate:delegate start:start length:length];
+}
+- (void)editWithFrame:(NSRect)frame inView:(NSView *)view editor:(NSText *)editor delegate:(id)delegate event:(NSEvent *)event {
+  [super editWithFrame:[self editingRect:frame] inView:view editor:editor delegate:delegate event:event];
+}
+@end
+
+// NSTextField implements this field editor delegate method without declaring it.
+@interface NSTextField (RNSparkFieldEditor)
+- (BOOL)textView:(NSTextView *)view shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string;
+@end
 @interface RNSparkTextField : NSTextField
 @property (nonatomic, copy) void (^didFocus)(void);
+@property (nonatomic) NSInteger maxLength;
 @end
 @implementation RNSparkTextField
++ (Class)cellClass { return RNSparkTextFieldCell.class; }
+- (BOOL)textView:(NSTextView *)view shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string {
+  return [super textView:view shouldChangeTextInRange:range replacementString:string] && RNSparkAllowsEdit(view, range, string, _maxLength);
+}
 - (void)selectText:(id)sender {
   [super selectText:sender];
   NSText *editor = self.currentEditor;
@@ -26,9 +71,21 @@ using namespace facebook::react;
 @interface RNSparkPlaceholderTextView : NSTextView
 @property (nonatomic, copy) NSString *placeholder;
 @property (nonatomic, copy) void (^didFocus)(void);
+@property (nonatomic) NSInteger maxLength;
+@property (nonatomic) NSEdgeInsets padding;
 @end
 @implementation RNSparkPlaceholderTextView
 - (void)setPlaceholder:(NSString *)placeholder { _placeholder = [placeholder copy]; self.needsDisplay = YES; }
+// The text container's inset is symmetric, so the origin carries the leading and top padding.
+- (void)setPadding:(NSEdgeInsets)padding {
+  _padding = padding;
+  self.textContainerInset = NSMakeSize(2 + (padding.left + padding.right) / 2, 4 + (padding.top + padding.bottom) / 2);
+  self.needsDisplay = YES;
+}
+- (NSPoint)textContainerOrigin { return NSMakePoint(2 + _padding.left, 4 + _padding.top); }
+- (BOOL)shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string {
+  return [super shouldChangeTextInRange:range replacementString:string] && RNSparkAllowsEdit(self, range, string, _maxLength);
+}
 - (void)drawRect:(NSRect)dirtyRect {
   [super drawRect:dirtyRect];
   if (self.string.length > 0 || _placeholder.length == 0) return;
@@ -36,7 +93,8 @@ using namespace facebook::react;
   paragraph.alignment = self.alignment;
   paragraph.baseWritingDirection = self.baseWritingDirection;
   CGFloat padding = self.textContainer.lineFragmentPadding;
-  NSRect rect = NSInsetRect(self.bounds, self.textContainerInset.width + padding, self.textContainerInset.height);
+  NSPoint origin = self.textContainerOrigin;
+  NSRect rect = NSMakeRect(origin.x + padding, origin.y, NSWidth(self.bounds) - 2 * (self.textContainerInset.width + padding), NSHeight(self.bounds) - 2 * self.textContainerInset.height);
   [_placeholder drawInRect:rect withAttributes:@{ NSFontAttributeName: self.font ?: [NSFont systemFontOfSize:NSFont.systemFontSize], NSForegroundColorAttributeName: NSColor.placeholderTextColor, NSParagraphStyleAttributeName: paragraph }];
 }
 - (BOOL)becomeFirstResponder {
@@ -59,6 +117,7 @@ using namespace facebook::react;
   BOOL _multiline;
   BOOL _focused;
   BOOL _handlesSubmit;
+  BOOL _autoFocus;
   NSRange _selectionOnBlur;
   int _eventCount;
 }
@@ -83,7 +142,7 @@ using namespace facebook::react;
     _textView.richText = NO;
     _textView.allowsUndo = YES;
     _textView.font = [NSFont systemFontOfSize:NSFont.systemFontSize];
-    _textView.textContainerInset = NSMakeSize(2, 4);
+    _textView.padding = NSEdgeInsetsZero;
     _textView.minSize = NSZeroSize;
     _textView.maxSize = NSMakeSize(CGFLOAT_MAX, CGFLOAT_MAX);
     _textView.textContainer.containerSize = NSMakeSize(0, CGFLOAT_MAX);
@@ -94,6 +153,7 @@ using namespace facebook::react;
     _textView.automaticQuoteSubstitutionEnabled = NO;
     _textView.automaticDashSubstitutionEnabled = NO;
     _scrollView.documentView = _textView;
+    _field.maxLength = _textView.maxLength = -1;
     _undoManager = [NSUndoManager new];
     [self addSubview:_field];
   }
@@ -147,6 +207,15 @@ using namespace facebook::react;
 - (void)blur {
   if (self.hasInputFocus) [self.window makeFirstResponder:nil];
 }
+- (void)autoFocusIfReady {
+  if (!_autoFocus || !self.window) return;
+  _autoFocus = NO;
+  [self focus];
+}
+- (void)viewDidMoveToWindow {
+  [super viewDidMoveToWindow];
+  [self autoFocusIfReady];
+}
 - (void)textChanged {
   if (_multiline ? !_textView.editable : !_field.enabled) return;
   ++_eventCount;
@@ -175,7 +244,17 @@ using namespace facebook::react;
   _handlesSubmit = value.handlesSubmit;
   const NSFocusRingType focusRingType = value.showFocusRing ? NSFocusRingTypeDefault : NSFocusRingTypeNone;
   if (_field.focusRingType != focusRingType) _field.focusRingType = focusRingType;
-  if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _initialized = YES; }
+  if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _autoFocus = value.autoFocus; _initialized = YES; }
+  // Borderless leaves the view's own background and border, from style, as the only chrome.
+  const BOOL bezeled = value.variant == SparkTextInputVariant::Default;
+  if (_field.bezeled != bezeled) {
+    _field.bezeled = bezeled;
+    _scrollView.borderType = bezeled ? NSBezelBorder : NSNoBorder;
+    _scrollView.drawsBackground = _textView.drawsBackground = bezeled;
+  }
+  _field.maxLength = _textView.maxLength = value.maxLength;
+  NSFont *font = [NSFont systemFontOfSize:value.fontSize > 0 ? value.fontSize : NSFont.systemFontSize];
+  if (![_field.font isEqual:font]) _field.font = _textView.font = font;
   if (value.controlled && value.eventCount >= _eventCount) {
     NSString *text = [NSString stringWithUTF8String:value.text.c_str()];
     if (![self.currentText isEqualToString:text]) [self setCurrentText:text];
@@ -190,7 +269,9 @@ using namespace facebook::react;
     _field.enabled = !value.disabled;
     _textView.editable = !value.disabled;
   }
-  _textView.textColor = value.disabled ? NSColor.disabledControlTextColor : NSColor.textColor;
+  NSColor *color = value.disabled ? NSColor.disabledControlTextColor : RCTUIColorFromSharedColor(value.color);
+  _field.textColor = color ?: NSColor.controlTextColor;
+  _textView.textColor = color ?: NSColor.textColor;
   NSView *control = _multiline ? (NSView *)_textView : _field;
   _field.accessibilityIdentifier = _textView.accessibilityIdentifier = nil;
   _field.accessibilityLabel = _textView.accessibilityLabel = nil;
@@ -198,6 +279,7 @@ using namespace facebook::react;
   control.accessibilityLabel = [NSString stringWithUTF8String:value.accessibilityLabel.c_str()];
   _textView.accessibilityPlaceholderValue = placeholder.length ? placeholder : nil;
   [super updateProps:props oldProps:oldProps];
+  [self autoFocusIfReady];
 }
 - (void)layoutSubviews {
   [super layoutSubviews];
@@ -207,6 +289,11 @@ using namespace facebook::react;
 }
 - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics oldLayoutMetrics:(const LayoutMetrics &)oldLayoutMetrics {
   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+  // Padding and border widths inset the text, as in React Native's TextInput.
+  const auto insets = layoutMetrics.contentInsets;
+  ((RNSparkTextFieldCell *)_field.cell).insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
+  _field.needsDisplay = YES;
+  _textView.padding = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
   NSUserInterfaceLayoutDirection direction = RNSparkLayoutDirection(layoutMetrics);
   _field.alignment = _textView.alignment = RNSparkLeadingTextAlignment(direction);
   _field.userInterfaceLayoutDirection = _textView.userInterfaceLayoutDirection = direction;
@@ -216,6 +303,7 @@ using namespace facebook::react;
 - (void)prepareForRecycle {
   _focused = NO;
   _handlesSubmit = NO;
+  _autoFocus = NO;
   _selectionOnBlur = NSMakeRange(NSNotFound, 0);
   [_field abortEditing];
   _field.focusRingType = NSFocusRingTypeDefault;

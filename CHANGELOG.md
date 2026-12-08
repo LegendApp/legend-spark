@@ -8,7 +8,7 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 - displays: Add `@legendapp/spark/displays` with macOS display details (origin, safe area, refresh rate range, color space, EDR headroom) and change events with a computed difference (#324).
 - files: Add security-scoped bookmarks, Full Disk Access status, coordinated IO, open with, file icons, thumbnails, Quick Look, extended attributes, quarantine and disk space, each with its own availability query (#231).
 - [Behavior change] `/files` writes on a read-only or full volume reject with `E_READ_ONLY` or `E_NO_SPACE` instead of `E_NATIVE` or `E_PERMISSION_DENIED`; the new printing `exportPDF` reports the same codes. On macOS, files, app, notifications, processes, system and PDF export failures with a Cocoa error and no more specific code report the code of the POSIX error it wraps. See UPGRADING.md (#231).
-- ui: Add `TextInput` `macos.focusRef`, `onFocus`, `onBlur`, `onSubmitEditing` and `showFocusRing` on macOS.
+- ui: Add `TextInput` `onFocus`, `onBlur`, `onSubmitEditing`, `maxLength`, `autoFocus`, `variant="borderless"`, text `color` and `fontSize` in `style`, and `focus()`/`blur()` on its ref, with React Native's behavior on every platform. Padding insets the text and single-line text is vertically centered at any height. `macos.showFocusRing` hides the macOS focus ring.
 - keyboard: Follow Command-remapped keyboard layouts for the macOS Close and Settings shortcuts.
 - ui: Keep the macOS sidebar's AppKit-adjusted inset when unrelated props update or the view is re-inserted.
 - cli: Rebuild native hosts when an app patch for a native package changes, including pnpm-workspace.yaml patches and patches at an owning workspace root.

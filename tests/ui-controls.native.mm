@@ -158,6 +158,69 @@ int main() { @autoreleasepool {
   assert(inputFocuses == multilineFocuses + 2 && "multiline refocus");
   [view blur];
 
+  // One line is centered in a tall field, and padding and border widths inset it, while drawing and while editing.
+  RNSparkTextInput *tall = [RNSparkTextInput new];
+  tall->_eventEmitter = std::make_shared<SparkTextInputEventEmitter>();
+  NSTextField *tallField = [tall valueForKey:@"field"];
+  auto tallProps = std::make_shared<SparkTextInputProps>(); tallProps->defaultText = "Ask anything";
+  [tall updateProps:tallProps oldProps:nullptr];
+  inputWindow.contentView = tall; tall.frame = NSMakeRect(0, 0, 240, 60); [tall layoutSubviews];
+  NSRect text = [tallField.cell drawingRectForBounds:tallField.bounds];
+  assert(fabs(NSMidY(text) - 30) <= 1 && NSHeight(text) < 30 && "tall single-line text is centered");
+  LayoutMetrics metrics; metrics.contentInsets = { .left = 20, .top = 0, .right = 10, .bottom = 0 };
+  [tall updateLayoutMetrics:metrics oldLayoutMetrics:LayoutMetrics{}];
+  NSRect padded = [tallField.cell drawingRectForBounds:tallField.bounds];
+  assert(NSMinX(padded) >= NSMinX(text) + 20 && NSMaxX(padded) <= NSMaxX(text) - 10 && fabs(NSMidY(padded) - 30) <= 1 && "padding insets the text");
+  [tall focus];
+  NSText *tallEditor = tallField.currentEditor;
+  NSRect editing = [tallField convertRect:tallEditor.frame fromView:tallEditor.superview];
+  assert(tallEditor && fabs(NSMidY(editing) - 30) <= 2 && NSMinX(editing) >= NSMinX(text) + 19 && "the field editor uses the centered, padded rect");
+  // Borderless drops the bezel and background on both editors; default restores them.
+  assert(tallField.bezeled);
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->variant = SparkTextInputVariant::Borderless; Update(tall, tallProps);
+  NSScrollView *tallScroll = [tall valueForKey:@"scrollView"];
+  assert(!tallField.bezeled && !tallField.drawsBackground && !tallField.bordered && tallScroll.borderType == NSNoBorder && !tallScroll.drawsBackground);
+  assert(tallField.focusRingType == NSFocusRingTypeDefault && "borderless keeps the focus ring");
+  [tall blur]; [tall focus];
+  editing = [tallField convertRect:tallField.currentEditor.frame fromView:tallField.currentEditor.superview];
+  assert(fabs(NSMidY(editing) - 30) <= 2 && NSMinX(editing) >= 20 && NSMaxX(editing) <= 230 && "a borderless field edits in the centered, padded rect");
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->variant = SparkTextInputVariant::Default; Update(tall, tallProps);
+  assert(tallField.bezeled && tallScroll.borderType == NSBezelBorder && tallScroll.drawsBackground && tallField.bezelStyle == NSTextFieldRoundedBezel);
+  // Text color and size come from style.
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->fontSize = 20; tallProps->color = SharedColor{NSColor.systemRedColor}; Update(tall, tallProps);
+  NSTextView *tallTextView = [tall valueForKey:@"textView"];
+  assert(tallField.font.pointSize == 20 && tallTextView.font.pointSize == 20 && [tallField.textColor isEqual:NSColor.systemRedColor] && [tallTextView.textColor isEqual:NSColor.systemRedColor]);
+  [tall blur]; [tall focus];
+  assert([((NSTextView *)tallField.currentEditor).textColor isEqual:NSColor.systemRedColor] && ((NSTextView *)tallField.currentEditor).font.pointSize == 20 && "the field editor edits in the style's color and size");
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->fontSize = 0; tallProps->color = SharedColor{}; Update(tall, tallProps);
+  assert(tallField.font.pointSize == NSFont.systemFontSize && [tallField.textColor isEqual:NSColor.controlTextColor]);
+  // maxLength cuts typing and pastes to the part that fits, on whole characters, single-line and multiline.
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 14; Update(tall, tallProps);
+  NSTextView *fieldText = (NSTextView *)tallField.currentEditor;
+  fieldText.selectedRange = NSMakeRange(fieldText.string.length, 0);
+  [fieldText insertText:@"!\U0001F600x" replacementRange:fieldText.selectedRange];
+  assert([tallField.stringValue isEqual:@"Ask anything!"] && changes.back().text == "Ask anything!" && "an emoji that does not fit is dropped whole");
+  [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
+  [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
+  assert([tallField.stringValue isEqual:@"Ask anything!?"]);
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->multiline = true; tallProps->maxLength = 16; Update(tall, tallProps);
+  [tallTextView insertText:@"\nabc" replacementRange:NSMakeRange(tallTextView.string.length, 0)];
+  assert([tallTextView.string isEqual:@"Ask anything!?\na"]);
+  // Multiline padding moves the text container's origin and narrows it.
+  assert(tallTextView.textContainerOrigin.x == 22 && tallTextView.textContainerInset.width == 17);
+  [tall blur];
+  // autoFocus focuses once the view joins a window, and only for its first props.
+  RNSparkTextInput *autoInput = [RNSparkTextInput new];
+  autoInput->_eventEmitter = std::make_shared<SparkTextInputEventEmitter>();
+  auto autoProps = std::make_shared<SparkTextInputProps>(); autoProps->autoFocus = true;
+  [autoInput updateProps:autoProps oldProps:nullptr];
+  const auto focusesBeforeAuto = inputFocuses;
+  inputWindow.contentView = autoInput;
+  NSTextField *autoField = [autoInput valueForKey:@"field"];
+  assert(autoField.currentEditor && inputWindow.firstResponder == autoField.currentEditor && inputFocuses == focusesBeforeAuto + 1 && "autoFocus");
+  [autoInput blur]; Update(autoInput, autoProps);
+  assert(!autoField.currentEditor && "autoFocus applies on mount only");
+
   RNNativeSelect *select = [RNNativeSelect new];
   auto choices = std::make_shared<NativeSelectProps>();
   choices->itemsJson = R"([{"label":"Same","value":""},{"label":"Same","value":"second"}])";
