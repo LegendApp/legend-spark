@@ -49,7 +49,11 @@ using namespace facebook::react;
   _editing = NO;
   NSString *fit = _fit;
   _fit = nil;
-  if (fit.length) [self insertText:fit replacementRange:_fitRange];
+  if (!fit.length) return;
+  // Its own undo step, like the paste or commit it stands for, not coalesced with typing before or after.
+  [self breakUndoCoalescing];
+  [self insertText:fit replacementRange:_fitRange];
+  [self breakUndoCoalescing];
 }
 - (void)insertText:(id)string replacementRange:(NSRange)range {
   [self limitEdit:^{ [super insertText:string replacementRange:range]; }];
@@ -90,6 +94,12 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   [super editWithFrame:[self editingRect:frame] inView:view editor:editor delegate:delegate event:event];
 }
 - (NSTextView *)fieldEditorForView:(NSView *)view { return ((RNSparkTextField *)view).editor; }
+// AppKit drops the window field editor's typing undo when editing ends, but not a field's own editor's; its records
+// would then replay ranges of the next field's text. Every end of editing, including abortEditing, comes through here.
+- (void)endEditing:(NSText *)editor {
+  [editor.undoManager removeAllActionsWithTarget:((NSTextView *)editor).textStorage];
+  [super endEditing:editor];
+}
 @end
 
 @implementation RNSparkTextField {

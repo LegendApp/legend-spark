@@ -19,6 +19,7 @@ export function CommonControls() {
   const [composing, setComposing] = useState(false);
   const [focused, setFocused] = useState("none");
   const [sent, setSent] = useState<string[]>([]);
+  const [notes, setNotes] = useState("");
   const tall = useRef<TextInputRef>(null);
   return <Panel title="Buttons, checkboxes, radios and segments">
     <Status testID="native-controls-common-status">Presses: {presses} · Amend: {String(amend)} · Sign off: {String(signOff)} · Expanded: {String(expanded)} · Mode: {mode} · Review: {reviewKind}</Status>
@@ -58,7 +59,10 @@ export function CommonControls() {
       onFocus={() => setFocused("composer")} onBlur={() => setFocused(name => name === "composer" ? "none" : name)}
       onSubmitEditing={() => { setSent(list => [...list, draft]); setDraft(""); }}
       style={{ width: 420, height: 40, paddingHorizontal: 16, borderWidth: 1, borderColor: "#8e8e93", borderRadius: 20, color: "#d1365b", fontSize: 16 }} /> : null}
-    <TextInput testID="native-controls-common-notes" accessibilityLabel="Borderless notes" variant="borderless" multiline placeholder="Borderless multiline with 12 pt padding"
+    {composing ? <Status testID="native-controls-common-draft-status">{`Draft (${draft.length}/40): ${draft || "(empty)"}`}</Status> : null}
+    <Status testID="native-controls-common-notes-status">{`Notes (${notes.length}/12): ${notes || "(empty)"}`}</Status>
+    <TextInput testID="native-controls-common-notes" accessibilityLabel="Borderless notes" variant="borderless" multiline placeholder="Borderless multiline, 12 pt padding, 12 characters"
+      value={notes} onChangeText={setNotes} maxLength={12}
       style={{ width: 420, height: 80, padding: 12, borderWidth: 1, borderColor: "#8e8e93", borderRadius: 8, fontSize: 14 }} />
     <SegmentedControl testID="native-controls-common-segmented-fill" accessibilityLabel="Mode (fill)" distribution="fill" style={{ width: 420 }} options={modes} value={mode} onValueChange={setMode} />
   </Panel>;

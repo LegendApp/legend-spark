@@ -36,7 +36,7 @@ static void Update(RNSparkTextInput *view, std::shared_ptr<SparkTextInputProps> 
 // committed, and undo and redo restore each step. Every case runs single-line and multiline and checks the emitted text.
 static void TestMaxLength(NSWindow *window) {
   for (bool multiline : {false, true}) {
-    RNSparkTextInput *input; NSTextView *editor; std::shared_ptr<SparkTextInputProps> props;
+    RNSparkTextInput *input, *other; NSTextField *plain; NSTextView *editor; std::shared_ptr<SparkTextInputProps> props;
     const auto text = [&] { return multiline ? editor.string : ((NSTextField *)[input valueForKey:@"field"]).stringValue; };
     const auto check = [&](bool ok, NSString *want, const char *what) {
       if (ok) return;
@@ -54,14 +54,21 @@ static void TestMaxLength(NSWindow *window) {
       input = [RNSparkTextInput new]; input->_eventEmitter = std::make_shared<SparkTextInputEventEmitter>();
       props = std::make_shared<SparkTextInputProps>(); props->defaultText = initial.UTF8String; props->multiline = multiline; props->maxLength = maxLength;
       [input updateProps:props oldProps:nullptr];
-      window.contentView = input; input.frame = NSMakeRect(0, 0, 240, 80); [input layoutSubviews]; [input focus];
+      // Beside it, another single-line Spark input and a plain AppKit field to move focus to.
+      other = [RNSparkTextInput new]; other->_eventEmitter = std::make_shared<SparkTextInputEventEmitter>();
+      [other updateProps:std::make_shared<SparkTextInputProps>() oldProps:nullptr];
+      plain = [NSTextField textFieldWithString:@""];
+      NSView *root = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, 300)]; window.contentView = root;
+      for (NSView *view in @[input, other, plain]) [root addSubview:view];
+      input.frame = NSMakeRect(0, 0, 240, 80); other.frame = NSMakeRect(0, 120, 240, 22); plain.frame = NSMakeRect(0, 200, 240, 22);
+      [input layoutSubviews]; [other layoutSubviews]; [input focus];
       editor = multiline ? [input valueForKey:@"textView"] : (NSTextView *)((NSTextField *)[input valueForKey:@"field"]).currentEditor;
       [editor.undoManager removeAllActions];
       editor.selectedRange = NSMakeRange(caret, 0); changes.clear();
     };
-    // One user action, which like an event gets its own undo group (closed by a run loop turn) and is not coalesced with the next.
+    // One user action, which like an event gets its own undo group, closed by a run loop turn. Typing coalesces as it does from the keyboard.
     const auto step = [&](void (^action)(void)) {
-      action(); [editor breakUndoCoalescing]; [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+      action(); [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
     };
     const auto type = [&](NSString *string) { step(^{ [editor insertText:string replacementRange:editor.selectedRange]; }); };
     const auto paste = [&](NSString *string) {
@@ -75,8 +82,25 @@ static void TestMaxLength(NSWindow *window) {
     };
     const auto commit = [&](NSString *string) { step(^{ [editor insertText:string replacementRange:NSMakeRange(NSNotFound, 0)]; }); };
     // AppKit's typing undo posts no change notification in this window, which never becomes key, so undo and redo check the text only.
-    const auto undo = [&](NSString *want, const char *what) { [editor.undoManager undo]; check([text() isEqualToString:want], want, what); changes.clear(); };
-    const auto redo = [&](NSString *want, const char *what) { [editor.undoManager redo]; check([text() isEqualToString:want], want, what); changes.clear(); };
+    const auto perform = [&](NSUndoManager *undoManager, SEL action, const char *what) {
+      @try { [undoManager performSelector:action]; }
+      @catch (NSException *exception) { fprintf(stderr, "maxLength %s: %s: %s\n", multiline ? "multiline" : "single-line", what, exception.reason.UTF8String); abort(); }
+    };
+    const auto undo = [&](NSString *want, const char *what) { perform(editor.undoManager, @selector(undo), what); check([text() isEqualToString:want], want, what); changes.clear(); };
+    const auto redo = [&](NSString *want, const char *what) { perform(editor.undoManager, @selector(redo), what); check([text() isEqualToString:want], want, what); changes.clear(); };
+    // Once editing ends, Undo in the field that has focus neither throws nor reaches the old text, and keeps working there.
+    const auto undoElsewhere = [&](NSView *target, NSString *want, const char *what) {
+      [window makeFirstResponder:target];
+      NSTextView *targetEditor = (NSTextView *)window.firstResponder;
+      NSUndoManager *undoManager = targetEditor.undoManager;
+      for (int i = 0; i < 4 && undoManager.canUndo; i++) perform(undoManager, @selector(undo), what);
+      check([text() isEqualToString:want], want, what);
+      [targetEditor insertText:@"Z" replacementRange:targetEditor.selectedRange];
+      [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.001]];
+      perform(undoManager, @selector(undo), what);
+      check(targetEditor.string.length == 0, @"", what);
+      [window makeFirstResponder:nil];
+    };
 
     // Typing stops at the limit; an emoji that does not fit is dropped whole.
     make(@"abcd", 5, 4);
@@ -134,6 +158,23 @@ static void TestMaxLength(NSWindow *window) {
     mark(); props = std::make_shared<SparkTextInputProps>(*props); props->text = "xy"; Update(input, props);
     expect(@"xy", false, "a controlled value mid-composition");
     editor.selectedRange = NSMakeRange(2, 0); type(@"12345"); expect(@"xy1234", true, "typing after a controlled value");
+    // A paste cut to fit is one undo step, separate from the typing before it.
+    make(@"x", 5, 1);
+    type(@"a"); type(@"b"); expect(@"xab", true, "typing before a paste");
+    paste(@"12345"); expect(@"xab12", true, "paste after typing");
+    undo(@"xab", "undo the cut paste keeps the typing");
+    undo(@"x", "undo the typing");
+    redo(@"xab", "redo the typing");
+    redo(@"xab12", "redo the cut paste");
+    // Losing focus mid-composition commits the marked text under the limit. A single-line field commits as editing ends;
+    // a text view leaves it to the input method, which commits asynchronously, so the test calls unmarkText itself.
+    make(@"abcd", 5, 4);
+    mark(); step(^{ [window makeFirstResponder:nil]; [editor unmarkText]; }); expect(@"abcdn", true, "a composition ended by focus loss");
+    // Typing undo does not outlive editing: focus moves to another Spark field or a plain field, or the input is recycled or unmounted.
+    make(@"", -1, 0); type(@"ab"); undoElsewhere(((NSTextField *)[other valueForKey:@"field"]), @"ab", "undo in another Spark field");
+    make(@"", -1, 0); type(@"ab"); undoElsewhere(plain, @"ab", "undo in a plain field");
+    make(@"", -1, 0); type(@"ab"); [input prepareForRecycle]; undoElsewhere(plain, @"", "undo after recycling a focused input");
+    make(@"", -1, 0); type(@"ab"); [input removeFromSuperview]; undoElsewhere(plain, @"ab", "undo after unmounting a focused input");
     [input blur];
   }
 }
