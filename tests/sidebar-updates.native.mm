@@ -162,9 +162,24 @@ int main() { @autoreleasepool {
     auto reselect = std::make_shared<SidebarProps>(*items); reselect->selectedIdsJson = R"(["inbox"])";
     [view updateProps:reselect oldProps:items];
     CHECK(Table(view).selectedRow == 0 && scroll.contentInsets.top == 52);
+    [view updateProps:reselect oldProps:nullptr];
+    CHECK(scroll.contentInsets.top == 52);
     auto inset = std::make_shared<SidebarProps>(*reselect); inset->contentInsetTop = 20;
     [view updateProps:inset oldProps:reselect];
     CHECK(scroll.contentInsets.top == 20);
+  }
+
+  // A caller's inset (Settings passes one) is fitted by AppKit when the view enters a window; updates keep that fit.
+  {
+    NSWindow *host = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 400, 300) styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskFullSizeContentView backing:NSBackingStoreBuffered defer:NO];
+    RNSidebar *view = [RNSidebar new];
+    [view updateProps:items oldProps:nullptr];
+    Lay(view, host, LayoutDirection::LeftToRight);
+    NSScrollView *scroll = [view valueForKey:@"scrollView"];
+    const CGFloat fitted = scroll.contentInsets.top;
+    auto reselect = std::make_shared<SidebarProps>(*items); reselect->selectedIdsJson = R"(["inbox"])";
+    [view updateProps:reselect oldProps:items];
+    CHECK(fitted != 12 && scroll.contentInsets.top == fitted);
   }
 
   // Row geometry: the source-list table adds row insets to its column, so the column must fit the clip

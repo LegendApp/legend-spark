@@ -10,7 +10,7 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 - [Behavior change] `/files` writes on a read-only or full volume reject with `E_READ_ONLY` or `E_NO_SPACE` instead of `E_NATIVE` or `E_PERMISSION_DENIED`; the new printing `exportPDF` reports the same codes. On macOS, files, app, notifications, processes, system and PDF export failures with a Cocoa error and no more specific code report the code of the POSIX error it wraps. See UPGRADING.md (#231).
 - ui: Add `TextInput` `macos.focusRef`, `onFocus`, `onBlur`, `onSubmitEditing` and `showFocusRing` on macOS.
 - keyboard: Follow Command-remapped keyboard layouts for the macOS Close and Settings shortcuts.
-- ui: Keep the macOS sidebar's AppKit-adjusted inset when unrelated props update.
+- ui: Keep the macOS sidebar's AppKit-adjusted inset when unrelated props update or the view is re-inserted.
 - cli: Rebuild native hosts when an app patch for a native package changes, including pnpm-workspace.yaml patches and patches at an owning workspace root.
 - audio: Recover from a corrupt cached Expo Audio archive when packing.
 - files: Stop Windows apps from terminating when they receive binary results: file reads and chunks, clipboard images and process output.

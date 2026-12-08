@@ -944,7 +944,6 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   const auto previous = std::static_pointer_cast<SidebarProps const>(oldProps);
 
 #if TARGET_OS_OSX
-  _contentInsetTop = newProps.contentInsetTop;
   _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
   const BOOL itemsChanged = !previous || newProps.itemsJson != previous->itemsJson;
   // Only a change of the collapsed IDs is applied, so an unchanged prop never undoes a user's toggle.
@@ -957,10 +956,13 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   if (expansionChanged) _collapsedIds = [NSMutableSet setWithArray:RNSidebarStringsFromJson(newProps.collapsedIdsJson)];
   _selectedIds = RNSidebarStringsFromJson(newProps.selectedIdsJson);
   _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
-  // Only a changed inset is applied: after mount AppKit adjusts it to the window's title bar and toolbar
-  // (automaticallyAdjustsContentInsets), and reapplying the prop on other updates would move every row.
-  const BOOL insetChanged = !previous || newProps.contentInsetTop != previous->contentInsetTop;
-  if (insetChanged) _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
+  // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
+  // reapplying it would replace the inset AppKit has since fitted to the window and move every row.
+  if (newProps.contentInsetTop != _contentInsetTop) {
+    _contentInsetTop = newProps.contentInsetTop;
+    _scrollView.contentInsets = NSEdgeInsetsMake(_contentInsetTop, 0, 0, 0);
+    [self setNeedsLayout:YES];
+  }
   if (!previous || newProps.listStyle != previous->listStyle) {
     _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
     [self setNeedsLayout:YES];
@@ -968,7 +970,6 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   if (rowsChanged) [self reloadRows];
   else if (newProps.selectedIdsJson != previous->selectedIdsJson || newProps.selectionRevision != previous->selectionRevision ||
            newProps.allowsMultipleSelection != previous->allowsMultipleSelection) [self updateSelection];
-  if (insetChanged) [self setNeedsLayout:YES];
 #endif
 
   [super updateProps:props oldProps:oldProps];
