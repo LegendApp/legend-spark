@@ -717,10 +717,12 @@ New APIs:
   availability query (#231). Sandboxed apps that create bookmarks need the
   `com.apple.security.files.bookmarks.app-scope` entitlement.
 - `TextInput` takes `onFocus`, `onBlur`, `onSubmitEditing`, `maxLength`,
-  `autoFocus`, `variant="borderless"` and `color`/`fontSize` in `style` on
-  every platform; padding insets the text and one line is centered at any
-  height. Its ref (`TextInputRef`) adds `focus()` and `blur()`. On macOS,
-  `macos.showFocusRing: false` hides the focus ring.
+  `autoFocus`, `variant="borderless"` and `color`/`fontSize` in `style`;
+  padding insets the text and one line is centered at any height. Its ref
+  (`TextInputRef`) adds `focus()` and `blur()`. On macOS,
+  `macos.showFocusRing: false` hides the focus ring. On Windows, a style
+  `color`, padding or `maxLength={0}` reports `E_UNSUPPORTED_PLATFORM` and
+  `blur()` throws.
 
 Behavior changes:
 
