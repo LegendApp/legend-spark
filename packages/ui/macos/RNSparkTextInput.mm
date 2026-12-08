@@ -8,16 +8,26 @@
 using namespace facebook::react;
 
 // React Native maxLength: an edit past the limit keeps the prefix that fits, ending on a whole character.
+// Deletions always pass, and marked text passes while composing; RNSparkTrimCommit limits the committed text.
 static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string, NSInteger maxLength) {
-  if (maxLength < 0 || !string) return YES;
-  NSInteger room = maxLength - ((NSInteger)view.string.length - (NSInteger)range.length);
+  if (maxLength < 0 || !string || view.hasMarkedText) return YES;
+  NSInteger room = MAX(maxLength - ((NSInteger)view.string.length - (NSInteger)range.length), 0);
   if ((NSInteger)string.length <= room) return YES;
-  if (room > 0 && !view.hasMarkedText) {
-    NSUInteger fit = [string rangeOfComposedCharacterSequenceAtIndex:room].location;
-    if (fit > 0) [view insertText:[string substringToIndex:fit] replacementRange:range];
-  }
+  NSUInteger fit = [string rangeOfComposedCharacterSequenceAtIndex:room].location;
+  if (fit > 0) [view insertText:[string substringToIndex:fit] replacementRange:range];
   return NO;
 }
+
+// Cuts the text a composition committed past maxLength, before the caret and on whole characters.
+static BOOL RNSparkTrimCommit(NSTextView *view, NSInteger maxLength) {
+  NSInteger excess = (NSInteger)view.string.length - maxLength, end = (NSInteger)view.selectedRange.location;
+  if (maxLength < 0 || excess <= 0 || end < excess) return NO;
+  NSUInteger start = [view.string rangeOfComposedCharacterSequenceAtIndex:end - excess].location;
+  [view insertText:@"" replacementRange:NSMakeRange(start, end - start)];
+  return YES;
+}
+
+static const NSSize RNSparkTextViewInset = {2, 4};
 
 // AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
 @interface RNSparkTextFieldCell : NSTextFieldCell
@@ -79,10 +89,10 @@ static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string,
 // The text container's inset is symmetric, so the origin carries the leading and top padding.
 - (void)setPadding:(NSEdgeInsets)padding {
   _padding = padding;
-  self.textContainerInset = NSMakeSize(2 + (padding.left + padding.right) / 2, 4 + (padding.top + padding.bottom) / 2);
+  self.textContainerInset = NSMakeSize(RNSparkTextViewInset.width + (padding.left + padding.right) / 2, RNSparkTextViewInset.height + (padding.top + padding.bottom) / 2);
   self.needsDisplay = YES;
 }
-- (NSPoint)textContainerOrigin { return NSMakePoint(2 + _padding.left, 4 + _padding.top); }
+- (NSPoint)textContainerOrigin { return NSMakePoint(RNSparkTextViewInset.width + _padding.left, RNSparkTextViewInset.height + _padding.top); }
 - (BOOL)shouldChangeTextInRange:(NSRange)range replacementString:(NSString *)string {
   return [super shouldChangeTextInRange:range replacementString:string] && RNSparkAllowsEdit(self, range, string, _maxLength);
 }
@@ -118,6 +128,7 @@ static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string,
   BOOL _focused;
   BOOL _handlesSubmit;
   BOOL _autoFocus;
+  NSUInteger _committedLength;
   NSRange _selectionOnBlur;
   int _eventCount;
 }
@@ -162,6 +173,7 @@ static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string,
 - (BOOL)isFlipped { return YES; }
 - (NSString *)currentText { return _multiline ? _textView.string : _field.stringValue; }
 - (void)setCurrentText:(NSString *)text {
+  _committedLength = text.length;
   // The view keeps its own undo stack, cleared here: typing records hold ranges in the replaced text.
   if (_multiline) { _textView.string = text; [_undoManager removeAllActions]; _textView.needsDisplay = YES; }
   else {
@@ -218,6 +230,13 @@ static BOOL RNSparkAllowsEdit(NSTextView *view, NSRange range, NSString *string,
 }
 - (void)textChanged {
   if (_multiline ? !_textView.editable : !_field.enabled) return;
+  // Text that grew with no marked text left was typed or committed; only a commit can pass maxLength.
+  NSTextView *editor = _multiline ? _textView : (NSTextView *)_field.currentEditor;
+  if (!editor.hasMarkedText) {
+    BOOL grew = editor.string.length > _committedLength;
+    _committedLength = editor.string.length;
+    if (grew && RNSparkTrimCommit(editor, _field.maxLength)) return;
+  }
   ++_eventCount;
   const auto emitter = std::static_pointer_cast<const SparkTextInputEventEmitter>(_eventEmitter);
   if (emitter) emitter->onTextChange({ .text = self.currentText.UTF8String ?: "", .eventCount = _eventCount });

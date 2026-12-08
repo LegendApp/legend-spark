@@ -12,7 +12,7 @@ export type TextInputSearchProps = (Omit<ControlledTextInputProps, TextInputOnly
   placeholder?: string;
   ref?: Ref<TextInputSearchRef>;
 };
-export interface TextInputSearchRef extends TextInputRef {}
+export type TextInputSearchRef = TextInputRef;
 export function getSearchAvailability() { return macosViewAvailability("TextInputSearch"); }
 export function TextInputSearch({ ref, appearance: theme = "system", placeholder = "", ...props }: TextInputSearchProps) {
   appearance(theme);

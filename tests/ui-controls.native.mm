@@ -203,9 +203,33 @@ int main() { @autoreleasepool {
   [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
   [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
   assert([tallField.stringValue isEqual:@"Ask anything!?"]);
+  // Deleting always works, even when the text is longer than maxLength.
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 5; Update(tall, tallProps);
+  [fieldText deleteBackward:nil];
+  assert([tallField.stringValue isEqual:@"Ask anything!"] && changes.back().text == "Ask anything!" && "deleting past maxLength");
+  // Marked text can run past maxLength while composing; the commit keeps what fits, on whole characters.
+  const auto compose = [](NSTextView *editor, NSString *commit) {
+    for (NSString *marked in @[@"n", @"ni", @"nih", @"niha"]) [editor setMarkedText:marked selectedRange:NSMakeRange(marked.length, 0) replacementRange:NSMakeRange(NSNotFound, 0)];
+    assert(editor.hasMarkedText && "composition continues past maxLength");
+    [editor insertText:commit replacementRange:NSMakeRange(NSNotFound, 0)];
+  };
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 15; Update(tall, tallProps);
+  compose(fieldText, @"你");
+  assert([tallField.stringValue isEqual:@"Ask anything!你"] && changes.back().text == "Ask anything!你" && "a commit that fits is kept");
+  [fieldText deleteBackward:nil];
+  compose(fieldText, @"你\U0001F600");
+  assert([tallField.stringValue isEqual:@"Ask anything!你"] && changes.back().text == "Ask anything!你" && "a commit past maxLength keeps the whole characters that fit");
+  [fieldText deleteBackward:nil]; [fieldText insertText:@"?" replacementRange:fieldText.selectedRange];
+  assert([tallField.stringValue isEqual:@"Ask anything!?"]);
   tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->multiline = true; tallProps->maxLength = 16; Update(tall, tallProps);
   [tallTextView insertText:@"\nabc" replacementRange:NSMakeRange(tallTextView.string.length, 0)];
   assert([tallTextView.string isEqual:@"Ask anything!?\na"]);
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 5; Update(tall, tallProps);
+  [tallTextView deleteBackward:nil];
+  assert([tallTextView.string isEqual:@"Ask anything!?\n"] && "multiline deleting past maxLength");
+  tallProps = std::make_shared<SparkTextInputProps>(*tallProps); tallProps->maxLength = 17; Update(tall, tallProps);
+  compose(tallTextView, @"你好吗");
+  assert([tallTextView.string isEqual:@"Ask anything!?\n你好"] && changes.back().text == "Ask anything!?\n你好" && "multiline commit past maxLength");
   // Multiline padding moves the text container's origin and narrows it.
   assert(tallTextView.textContainerOrigin.x == 22 && tallTextView.textContainerInset.width == 17);
   [tall blur];

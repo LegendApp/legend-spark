@@ -65,6 +65,7 @@ struct Control : implements<Control, Windows::Foundation::IInspectable> {
   React::ReactNotificationSubscription themeSubscription;
   Windows::UI::ViewManagement::UISettings systemSettings;
   Windows::UI::ViewManagement::UISettings::ColorValuesChanged_revoker systemChanged;
+  Xaml::FrameworkElement::Loaded_revoker autoFocusLoaded;
   void ApplyTheme() {
     if (!control || !failure.empty()) return;
     try {
@@ -175,10 +176,9 @@ struct Control : implements<Control, Windows::Foundation::IInspectable> {
         if (props.variant == "borderless") { input.BorderThickness({0, 0, 0, 0}); input.Background(Xaml::Media::SolidColorBrush(Windows::UI::Colors::Transparent())); }
         else { input.ClearValue(Xaml::Controls::Control::BorderThicknessProperty()); input.ClearValue(Xaml::Controls::Control::BackgroundProperty()); }
         input.VerticalContentAlignment(props.multiline ? Xaml::VerticalAlignment::Stretch : Xaml::VerticalAlignment::Center);
-        if (!initialized && props.autoFocus) {
-          if (input.IsLoaded()) input.Focus(Xaml::FocusState::Programmatic);
-          else input.Loaded([weak = get_weak()](auto const &, auto const &) { if (auto self = weak.get(); self && self->control) self->control.Focus(Xaml::FocusState::Programmatic); });
-        }
+        if (!initialized && props.autoFocus) autoFocusLoaded = input.Loaded(auto_revoke, [weak = get_weak()](auto const &, auto const &) {
+          if (auto self = weak.get()) { self->autoFocusLoaded.revoke(); self->control.Focus(Xaml::FocusState::Programmatic); }
+        });
         input.TextWrapping(props.multiline ? Xaml::TextWrapping::Wrap : Xaml::TextWrapping::NoWrap);
       } else {
         auto select = control.as<Xaml::Controls::ComboBox>();

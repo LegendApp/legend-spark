@@ -117,7 +117,7 @@ test("web input applies text styles and padding to the field and submits on Retu
   const input = rendered.root.findByType("input").props;
   expect(input).toMatchObject({ maxLength: 5, autoFocus: true, style: expect.objectContaining({ border: "none", color: "red", fontSize: 18, paddingLeft: 12, paddingRight: 12 }) });
   expect(rendered.root.findByType("View").props.style).toEqual([{ width: 240, height: 36 }, { height: 60, borderWidth: 1 }]);
-  input.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } }); input.onKeyDown({ key: "Enter", nativeEvent: {} });
+  input.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true } }); input.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false, keyCode: 229 } }); input.onKeyDown({ key: "Enter", nativeEvent: {} });
   expect(onSubmitEditing).toHaveBeenCalledTimes(1);
   ref.current!.focus(); expect(element.focus).toHaveBeenCalled();
   await mount(React.createElement(WebTextInput, { value: "a", placeholder: "Summary", multiline: true, onSubmitEditing }));

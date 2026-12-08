@@ -42,7 +42,8 @@ export function TextInput(props: TextInputProps) {
     style: { ...(variant === "borderless" ? borderlessStyle : nativeStyle), color, fontSize, paddingTop, paddingBottom, paddingLeft, paddingRight, resize: "none" } as CSSProperties,
     onChange: (event: { currentTarget: { value: string } }) => { if (control.active()) props.onChangeText?.(event.currentTarget.value); },
     onFocus: onFocus && (() => { if (control.active()) onFocus(); }), onBlur: onBlur && (() => { if (control.mounted()) onBlur(); }),
-    onKeyDown: onSubmit && ((event: { key: string; nativeEvent: { isComposing?: boolean } }) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && control.active()) onSubmit(); }) };
+    // Safari reports isComposing false on the Enter that confirms an IME choice, but keyCode 229.
+    onKeyDown: onSubmit && ((event: { key: string; nativeEvent: { isComposing?: boolean; keyCode?: number } }) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && control.active()) onSubmit(); }) };
   return <View ref={control.ref} style={[{ width: 240, height: multiline ? 80 : 36 }, frame]} testID={props.testID}>
     {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type="text" {...field} />}
   </View>;

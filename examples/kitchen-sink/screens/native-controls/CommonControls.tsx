@@ -59,7 +59,7 @@ export function CommonControls() {
       onSubmitEditing={() => { setSent(list => [...list, draft]); setDraft(""); }}
       style={{ width: 420, height: 40, paddingHorizontal: 16, borderWidth: 1, borderColor: "#8e8e93", borderRadius: 20, color: "#d1365b", fontSize: 16 }} /> : null}
     <TextInput testID="native-controls-common-notes" accessibilityLabel="Borderless notes" variant="borderless" multiline placeholder="Borderless multiline with 12 pt padding"
-      defaultValue="" style={{ width: 420, height: 80, padding: 12, borderWidth: 1, borderColor: "#8e8e93", borderRadius: 8, fontSize: 14 }} />
+      style={{ width: 420, height: 80, padding: 12, borderWidth: 1, borderColor: "#8e8e93", borderRadius: 8, fontSize: 14 }} />
     <SegmentedControl testID="native-controls-common-segmented-fill" accessibilityLabel="Mode (fill)" distribution="fill" style={{ width: 420 }} options={modes} value={mode} onValueChange={setMode} />
   </Panel>;
 }

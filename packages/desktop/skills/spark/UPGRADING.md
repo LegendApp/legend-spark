@@ -701,7 +701,7 @@ Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests.
 ## 0.0.8
 
 Breaking: no. This release adds printing, display details and file OS
-integration, and TextInput focus and submission on macOS.
+integration, and TextInput focus, submission, length and text style props.
 
 New APIs:
 
@@ -749,6 +749,12 @@ catch (error) {
 }
 ```
 
+- `TextInput` centers single-line text vertically at any height; Android
+  single-line inputs used `textAlignVertical: "top"` and now use `"center"`.
+  `style` padding insets the text inside the field: macOS ignored it, and web
+  applied it around the input box, which now fills the frame. `ref` is typed
+  `Ref<TextInputRef>`: declare refs as `useRef<TextInputRef>(null)` instead of
+  `ControlRef`.
 - macOS Close and Settings shortcuts follow a keyboard layout that remaps keys
   while Command is held, such as Dvorak–QWERTY ⌘.
 - The macOS sidebar keeps the inset AppKit sets for the titlebar and toolbar
