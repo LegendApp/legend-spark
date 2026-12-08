@@ -29,8 +29,8 @@ export function patchRoot(start: string) {
 }
 
 /**
- * Two steps, like patch-package: the first copies the library installed for root with Spark's patch (and
- * without the app's) to a temporary folder for editing; `done` saves the edits as <out>/patches/<name>@<version>.patch.
+ * Two steps, like patch-package: the first copies the library installed for root with Spark's patch and
+ * out's app patch to a temporary folder for editing; `done` saves the app layer as <out>/patches/<name>@<version>.patch.
  * The installed copy follows only patches saved in root's own patches/.
  */
 export function patchLibrary(root: string, name: string, { done = false, force = false, out = root } = {}) {
@@ -54,8 +54,11 @@ export function patchLibrary(root: string, name: string, { done = false, force =
     rmSync(work, { recursive: true, force: true });
     cpSync(installed, base, { recursive: true, filter: source => !["node_modules", ".git", ".spark-app.patch"].includes(path.relative(installed, source).split(path.sep)[0]!) });
     writeFileSync(path.join(base, "package.json"), withoutReceipt(readFileSync(path.join(base, "package.json"), "utf8")));
-    if (own) layerPatches(base, name, [undefined, { text: own.bytes.toString("utf8"), apply: false, error: () => "" }]);
+    const layer = (directory: string, apply: boolean) => own && layerPatches(directory, name,
+      [undefined, { text: own.bytes.toString("utf8"), apply, error: relative => `Cannot apply ${own.file} to ${relative}.` }]);
+    layer(base, true);
     cpSync(base, edit, { recursive: true });
+    layer(base, false);
     console.log(`Edit ${name}@${version} in ${edit}\nThen run spark patch ${name} --done to save ${file}.`);
     return edit;
   }

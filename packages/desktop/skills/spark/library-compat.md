@@ -28,7 +28,7 @@ No new Expo-owned packages are added to this registry. Existing Expo patches and
 
 Fix bugs every Spark app would hit in Spark's own patch (`patches/` in the Spark repository), not in one app. For an app-specific change:
 
-1. Run `spark patch <lib>`. It prints a temporary copy of the installed library with Spark's patch applied.
+1. Run `spark patch <lib>`. It prints a temporary copy of the installed library with Spark's patch and any existing app patch applied.
 2. Edit that copy, then run `spark patch <lib> --done`. It saves `patches/<lib>@<version>.patch` (scoped names use `+` for `/`) against the Spark-patched library and updates `node_modules`. From a monorepo root or a subfolder, it uses the nearest Spark app or folder with `patches/`; `--root <dir>` sets where the library is installed and `--out <dir>` where `patches/` goes.
 3. Commit the patch file. Native preparation applies Spark's patch first, then the app's; this works for any library, Spark-patched or not.
 

@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createTwoFilesPatch } from "diff";
@@ -144,10 +144,15 @@ test("spark patch round trip saves a diff against the Spark-patched library and 
   expect(readFileSync(file, "utf8")).not.toContain("+ONE");
   expect(podspec(root, "native-lib")).toBe(both);
   expect(receipt(root, "native-lib")).toMatchObject({ appPatchHash: hash(readFileSync(file, "utf8")) });
-  // Editing again starts from Spark's patch without the app's, and dropped changes are undone.
+  // Editing again starts from the app's patch, so saving without edits keeps it.
+  const unchanged = patchLibrary(root, "native-lib");
+  expect(readFileSync(path.join(unchanged, "Native.podspec"), "utf8")).toBe(both);
+  patchLibrary(root, "native-lib", { done: true });
+  expect(readFileSync(file, "utf8")).toContain("+SEVEN");
+  expect(readFileSync(file, "utf8")).toContain("+AppKit");
+  // Changes dropped from the copy are undone.
   const again = patchLibrary(root, "native-lib");
-  expect(readFileSync(path.join(again, "Native.podspec"), "utf8")).toBe(sparkPatched);
-  expect(existsSync(path.join(again, "Added.swift"))).toBe(false);
+  rmSync(path.join(again, "Added.swift"));
   writeFileSync(path.join(again, "Native.podspec"), sparkPatched.replace("two", "TWO"));
   patchLibrary(root, "native-lib", { done: true });
   expect(podspec(root, "native-lib")).toBe(sparkPatched.replace("two", "TWO"));
@@ -208,12 +213,36 @@ test("app roots sharing an install must carry the same app patch", () => {
   writeFileSync(path.join(other, "patches/native-lib@1.0.0.patch"), own);
   prepareNativePatches(other);
   expect(receipt(root, "native-lib")).toMatchObject({ appPatchHash: hash(own), appRoot: root });
+  // A clone of the whole monorepo shares its own install, not the original's.
+  const clone = mkdtempSync(path.join(os.tmpdir(), "spark-app-patches-clone-"));
+  roots.push(clone);
+  cpSync(root, clone, { recursive: true });
+  prepareNativePatches(clone);
+  writeFileSync(path.join(clone, "apps/other/patches/native-lib@1.0.0.patch"), diff(sparkPatched, sparkPatched.replace("two", "TWO")));
+  expect(() => prepareNativePatches(path.join(clone, "apps/other"))).toThrow(`carries the app patch from ${clone},`);
   for (const patch of [diff(sparkPatched, sparkPatched.replace("two", "TWO")), undefined]) {
     if (patch) writeFileSync(path.join(other, "patches/native-lib@1.0.0.patch"), patch);
     else rmSync(path.join(other, "patches/native-lib@1.0.0.patch"));
     expect(() => prepareNativePatches(other)).toThrow(`native-lib in ${realpathSync(path.join(root, "node_modules/native-lib"))} carries the app patch from ${root}, not ${other}'s. App roots that share one install need one patch set: keep the patch at the shared root and give every app the same file, or reinstall native-lib.`);
     expect(podspec(root, "native-lib")).toBe(both);
   }
+});
+
+test("a cloned install takes its own app patch", () => {
+  const root = fixture();
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  const own = diff(sparkPatched, both);
+  writeFileSync(path.join(root, "patches/native-lib@1.0.0.patch"), own);
+  prepareNativePatches(root);
+  const clone = mkdtempSync(path.join(os.tmpdir(), "spark-app-patches-clone-"));
+  roots.push(clone);
+  cpSync(root, clone, { recursive: true });
+  const edit = patchLibrary(clone, "native-lib");
+  writeFileSync(path.join(edit, "Native.podspec"), both.replace("two", "TWO"));
+  patchLibrary(clone, "native-lib", { done: true });
+  expect(podspec(clone, "native-lib")).toBe(both.replace("two", "TWO"));
+  expect(receipt(clone, "native-lib")).toMatchObject({ appRoot: clone });
+  expect(podspec(root, "native-lib")).toBe(both);
 });
 
 test("editing or removing an app patch undoes the old layer without a reinstall", () => {

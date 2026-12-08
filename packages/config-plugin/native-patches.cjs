@@ -264,10 +264,16 @@ function prepareNativePatches(root, installed = []) {
   // Records which app root's patch an install carries; app roots sharing one install must agree on it.
   const appRoot = (name, packageRoot, manifest, own) => {
     const previous = manifest.spark?.dependencyPatch, appPatchHash = own && hash(own.bytes), self = path.resolve(root);
-    if (previous?.appRoot && previous.appRoot !== self && previous.appPatchHash !== appPatchHash) {
+    // A cloned node_modules keeps the original's receipt; that root still resolves its own copy.
+    const cloned = () => {
+      try { return fs.realpathSync(path.dirname(resolveManifest(createRequire(path.join(previous.appRoot, "package.json")), name))) !== packageRoot; }
+      catch { return false; }
+    };
+    const shared = previous?.appRoot && previous.appRoot !== self && !cloned();
+    if (shared && previous.appPatchHash !== appPatchHash) {
       throw new Error(`${name} in ${packageRoot} carries the app patch from ${previous.appRoot}, not ${self}'s. App roots that share one install need one patch set: keep the patch at the shared root and give every app the same file, or reinstall ${name}.`);
     }
-    return own && (previous?.appPatchHash === appPatchHash && previous.appRoot || self);
+    return own && (shared && previous.appRoot || self);
   };
   // The package keeps the app patch it carries, so an edited or removed patch is undone in place.
   const layerApp = (packageRoot, name, spark, own, error) => {
