@@ -1,4 +1,5 @@
 import { ensurePatchRegistry } from "@legendapp/spark-desktop-config/patch-registry.cjs";
+import { onPatchWrite } from "@legendapp/spark-desktop-config/native-patches.cjs";
 import { installedRelease } from "./release.ts";
 import { createRuntimeInputCache } from "./runtime-input-cache.ts";
 import { acquireRunner } from "./runner-install.ts";
@@ -115,6 +116,12 @@ export async function dev(
   let finish!: () => void;
   const finished = new Promise<void>((resolve) => {
     finish = resolve;
+  });
+  // Fast Refresh would push patched sources into the open app, so close it first and reopen it after.
+  onPatchWrite(() => {
+    if (appProcess?.exitCode !== null) return;
+    reopenPending = restartPending = true;
+    appProcess.kill();
   });
   async function startMetro() {
     prepareConfig(root);
@@ -314,6 +321,7 @@ export async function dev(
   function close() {
     if (closing) return;
     closing = true;
+    onPatchWrite(undefined);
     runtimeInputs.close();
     clearInterval(timer);
     clearTimeout(debounce);

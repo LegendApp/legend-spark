@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import os from "node:os";
 import path from "node:path";
 import { createTwoFilesPatch } from "diff";
-import { appPatchIssues, prepareNativePatches } from "../packages/config-plugin/native-patches.cjs";
+import { appPatchIssues, onPatchWrite, prepareNativePatches } from "../packages/config-plugin/native-patches.cjs";
 import { validateAppPatches } from "../packages/cli/src/native-patch-preflight.ts";
 import { installedPackages } from "../packages/cli/src/project.ts";
 import { patchLibrary, patchRoot } from "../packages/cli/src/patch.ts";
@@ -366,4 +366,20 @@ test("package metadata rejects unused fields and malformed retained values with 
     expect(() => prepareNativePatches(root)).toThrow(expect.objectContaining({ name: "SparkError" }));
     expect(podspec(root, "native-lib")).toBe(upstream);
   }
+});
+
+test("announces a patch write before installed files change, and only then", () => {
+  const root = fixture(), target = path.join(root, "node_modules/plain-lib/Native.podspec");
+  const seen: string[] = [];
+  onPatchWrite(() => seen.push(readFileSync(target, "utf8")));
+  try {
+    writeFileSync(path.join(root, "patches/plain-lib@1.0.0.patch"), diff(upstream, upstream.replace("two", "TWO")));
+    prepareNativePatches(root);
+    seen.length = 0;
+    prepareNativePatches(root);
+    expect(seen).toEqual([]);
+    writeFileSync(path.join(root, "patches/plain-lib@1.0.0.patch"), diff(upstream, upstream.replace("two", "2")));
+    prepareNativePatches(root);
+    expect(seen).toEqual([upstream.replace("two", "TWO")]);
+  } finally { onPatchWrite(undefined); }
 });

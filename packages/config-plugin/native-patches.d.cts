@@ -9,3 +9,4 @@ export function layerPatches(packageRoot: string, name: string, layers: PatchLay
 export function resolveManifest(req: NodeJS.Require, name: string): string;
 export function withoutReceipt(manifest: string): string;
 export function appPatchIssues(root: string): string[];
+export function onPatchWrite(listener: (() => void) | undefined): void;

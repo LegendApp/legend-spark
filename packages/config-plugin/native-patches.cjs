@@ -78,6 +78,9 @@ function withoutReceipt(text) {
   return JSON.stringify(manifest, null, 2) + "\n";
 }
 
+let beforePatchWrite;
+function onPatchWrite(listener) { beforePatchWrite = listener; }
+
 // Layers are [Spark's patch, the app's patch], each { text, applied, apply, error }, where applied is the
 // layer's text the package may hold when it differs from text. A file may hold both layers, Spark's alone,
 // the app's alone (installed by a package manager) or neither: undo what it holds, then apply the enabled
@@ -119,6 +122,7 @@ function layerPatches(packageRoot, name, layers, { dryRun = false } = {}) {
     if (next !== current) writes.push([target, next === "" && [...held, ...patches].some(created) ? null : next]);
   }
   if (dryRun) return;
+  if (writes.length) beforePatchWrite?.();
   // Rename rather than mutate package-manager cache hardlinks.
   for (const [target, next] of writes) {
     if (next === null) { fs.rmSync(target, { force: true }); continue; }
@@ -405,4 +409,4 @@ function patchExpoComputerName(expo) {
   fs.renameSync(temporary, file);
 }
 
-module.exports = { appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };
+module.exports = { onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };
