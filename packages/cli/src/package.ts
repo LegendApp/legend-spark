@@ -167,9 +167,12 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
   mkdirSync(path.dirname(output), { recursive: true });
   const temporary = `${output}.${process.pid}.tmp`;
   cpSync(archive, temporary);
+  // Never leave an older build's map beside the new zip.
+  const distMap = path.join(root, "dist", `${safeName}.jsbundle.map`);
+  rmSync(distMap, { force: true });
   renameSync(temporary, output);
   const stagedMap = path.join(folder, "main.jsbundle.map");
-  if (existsSync(stagedMap)) cpSync(stagedMap, path.join(root, "dist", `${safeName}.jsbundle.map`));
+  if (existsSync(stagedMap)) cpSync(stagedMap, distMap);
   state.phase = "complete";
   state.output = output;
   state.outputHash = createHash("sha256").update(readFileSync(output)).digest("hex");

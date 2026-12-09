@@ -185,6 +185,21 @@ test("pending notarization resumes without resubmission and verifies the extract
   } finally { h.cleanup(); }
 });
 
+test("release packaging stages the build's source map and replaces an older one beside the final zip", async () => {
+  const h = harness();
+  try {
+    writeFileSync(path.join(h.root, "main.jsbundle.map"), "packaged build map");
+    expect((await packageApp(h.root, { waitMs: 0 }, h.dependencies)).pending).toBe(true);
+    // A later Release build replaces the map beside the app while notarization is pending.
+    writeFileSync(path.join(h.root, "main.jsbundle.map"), "next build map");
+    mkdirSync(path.join(h.root, "dist"));
+    writeFileSync(path.join(h.root, "dist/probe-1.0.0-arm64.jsbundle.map"), "older release map");
+    h.state.status = "Accepted";
+    await packageApp(h.root, { waitMs: 0 }, h.dependencies);
+    expect(readFileSync(path.join(h.root, "dist/probe-1.0.0-arm64.jsbundle.map"), "utf8")).toBe("packaged build map");
+  } finally { h.cleanup(); }
+});
+
 test("rejected notarization and mismatched Apple archive hashes never produce a distribution archive", async () => {
   for (const status of ["Invalid", "Accepted"]) {
     const h = harness();

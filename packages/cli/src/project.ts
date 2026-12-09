@@ -445,7 +445,8 @@ export function runtimeFor(
         // Rebuild cached hosts generated before canonical plist restoration.
         ...(platform === "macos" ? { nativeMetadataVersion: 1 } : {}),
         ...(platform === "macos" && mode === "dev" ? { developmentIdentity: localSigningIdentity(root, mode) } : {}),
-        ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings } : {}),
+        // sourceMap: Release bundles keep line info in main.jsbundle.map beside the app.
+        ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings, sourceMap: true } : {}),
         modules,
         pins,
         config,

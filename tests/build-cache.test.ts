@@ -35,7 +35,7 @@ beforeEach(() => {
   commands.restore = true;
   commands.run.mockReset();
   vi.spyOn(console, "log").mockImplementation(() => {});
-  commands.run.mockImplementation(async (_root: string, argv: string[]) => {
+  commands.run.mockImplementation(async (_root: string, argv: string[], options?: { env?: Record<string, string> }) => {
     if (argv.includes("prebuild")) {
       rmSync(path.join(root, "macos"), { recursive: true, force: true });
       mkdirSync(path.join(root, "macos/Fixture.xcworkspace"), { recursive: true });
@@ -62,6 +62,7 @@ beforeEach(() => {
       write(path.join(contents, "Resources/main.jsbundle"), "built bundle");
       write(path.join(contents, "MacOS/Fixture"), "executable");
       write(path.join(contents, "Info.plist"), "{}");
+      if (options?.env?.SOURCEMAP_FILE) write(options.env.SOURCEMAP_FILE, "{}");
     }
     return "";
   });
