@@ -82,6 +82,9 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
     rmSync(app, { recursive: true, force: true });
     cpSync(result.app, app, { recursive: true, verbatimSymlinks: true });
     if (artifactHash(app) !== inputHash) throw new Error("The release app changed while copying it. Retry packaging after the other build finishes.");
+    // Staged with the app so a resumed notarization keeps the matching map. Spark Runner builds have none.
+    const sourceMap = path.join(path.dirname(result.app), "main.jsbundle.map");
+    if (existsSync(sourceMap)) cpSync(sourceMap, path.join(folder, "main.jsbundle.map"));
     await signApp(root, app, identity, entitlements, byPath, execute);
     await validateApp(root, app, identity, expected, false, execute);
     console.log("✓ Release app signed and verified");
@@ -165,6 +168,8 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
   const temporary = `${output}.${process.pid}.tmp`;
   cpSync(archive, temporary);
   renameSync(temporary, output);
+  const stagedMap = path.join(folder, "main.jsbundle.map");
+  if (existsSync(stagedMap)) cpSync(stagedMap, path.join(root, "dist", `${safeName}.jsbundle.map`));
   state.phase = "complete";
   state.output = output;
   state.outputHash = createHash("sha256").update(readFileSync(output)).digest("hex");
