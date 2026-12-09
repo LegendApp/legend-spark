@@ -486,6 +486,9 @@ async function prepareMacOS(root: string, chosen: { included: NativePackage[]; e
       env: { RCT_NEW_ARCH_ENABLED: "1" },
       label: "Installing CocoaPods dependencies",
     });
+    // pod install can unpack the debug Hermes VM. An empty marker makes React Native's build phase
+    // extract the VM for whichever configuration builds next.
+    writeFileSync(path.join(root, "macos/Pods/.last_build_configuration"), "");
     const remaining = missingNativeFrameworks(root);
     if (remaining.length) throw new Error(`Native frameworks are missing after pod install. Restore the package's native artifacts and retry:\n${remaining.join("\n")}`);
   }
