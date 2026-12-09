@@ -77,6 +77,10 @@ writing `.spark/version` yourself. Windows/mobile prebuild behavior is unchanged
 macOS releases target ARM64 and enable dead-code stripping, ThinLTO, and `-Oz`
 for the app and source-built Pods. Release postprocessing strips distribution
 symbols; prebuilt Hermes symbols are stripped separately before ad-hoc signing.
+Hermes line tables go to `main.jsbundle.map` beside the app in
+`.spark/products/macos-<arch>/release/` instead of into the bundle; stack frames
+from a release read `address at main.jsbundle:1:<offset>` and that map resolves
+them. The next Release build replaces it, so keep a copy with each shipped build.
 The compiler settings participate in the release cache fingerprint, so changing
 them rebuilds existing products. Debug-based prebuilt, dev, and preview modes
 and Windows builds are unaffected.

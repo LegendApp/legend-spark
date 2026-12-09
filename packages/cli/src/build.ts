@@ -284,6 +284,9 @@ async function buildUnlocked(
   const configuration = mode === "release" ? "Release" : "Debug";
   const xcodeArch = macOSXcodeArchitecture(runtime.arch);
   const derived = stateFile(root, `DerivedData/macos-${runtime.arch}`);
+  // With a source map, hermesc keeps line info in the map instead of the app's bytecode.
+  const sourceMap = path.join(derived, "main.jsbundle.map");
+  rmSync(sourceMap, { force: true });
   await run(
     root,
     [
@@ -308,7 +311,7 @@ async function buildUnlocked(
     ],
     {
       // Absolute, like analysis: Metro resolves a relative entry from its server root.
-      env: { RCT_NEW_ARCH_ENABLED: "1", ENTRY_FILE: path.resolve(root, entryFile(root)), ...(productionGraph ? { SPARK_RUNTIME_SOURCES: stateFile(root, "analysis/runtime-sources.json") } : {}) },
+      env: { RCT_NEW_ARCH_ENABLED: "1", ENTRY_FILE: path.resolve(root, entryFile(root)), ...(mode === "release" ? { SOURCEMAP_FILE: sourceMap } : {}), ...(productionGraph ? { SPARK_RUNTIME_SOURCES: stateFile(root, "analysis/runtime-sources.json") } : {}) },
       label: `Building ${mode === "go" ? "Spark Runner" : mode} runtime (${configuration}, ${runtime.arch})`,
     },
   );
@@ -341,6 +344,8 @@ async function buildUnlocked(
     cpSync(path.join(products, product), stagedApp, { recursive: true, verbatimSymlinks: true });
     if (mode === "release") {
       if (!existsSync(path.join(stagedApp, "Contents/Resources/main.jsbundle"))) throw new Error("Standalone build is missing its JavaScript bundle.");
+      if (!existsSync(sourceMap)) throw new Error("Standalone build is missing its JavaScript source map.");
+      cpSync(sourceMap, path.join(staging, "main.jsbundle.map"));
       checkReleaseTestDriver(stagedApp, nativeConfig.macos?.testDriverInRelease === true);
       const plist = path.join(stagedApp, "Contents/Info.plist");
       const info = JSON.parse(await run(root, ["plutil", "-convert", "json", "-o", "-", plist], { capture: true }));
