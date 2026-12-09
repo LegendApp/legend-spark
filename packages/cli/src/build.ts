@@ -360,9 +360,12 @@ async function buildUnlocked(
     copyHelpers(root, stagedApp, readAppConfig(root).expo?.extra?.spark?.helpers);
     if (mode === "release") {
       // Hermes is prebuilt, so Xcode's app/Pod compiler settings cannot strip it.
-      const hermes = path.join(stagedApp, "Contents/Frameworks/hermes.framework/Versions/Current/hermes");
-      if (existsSync(hermes))
-        await run(root, ["strip", "-S", "-x", hermes], { capture: true });
+      // Current pods ship hermesvm.framework; older builds named it hermes.framework.
+      for (const name of ["hermesvm", "hermes"]) {
+        const hermes = path.join(stagedApp, `Contents/Frameworks/${name}.framework/Versions/Current/${name}`);
+        if (existsSync(hermes))
+          await run(root, ["strip", "-S", "-x", hermes], { capture: true });
+      }
     }
     // Development apps can opt into a local identity for same-team native plugins.
     // Standalone outputs remain ad-hoc until `spark package` signs its staging copy.
