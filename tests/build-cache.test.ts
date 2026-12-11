@@ -101,8 +101,9 @@ test.each(["dev", "preview", "release"] as const)("%s builds select the renamed 
   write(otherMode, "other mode");
   write(otherArch, "other architecture");
   const renamed = await build(root, mode);
-  expect(renamed.app).toBe(path.join(output, "RenamedFixture.app"));
+  expect(renamed.app).toBe(path.join(output, "Renamed Fixture.app"));
   expect(readFileSync(path.join(renamed.app, "Contents/Resources/main.jsbundle"), "utf8")).toBe("renamed bundle");
+  expect(existsSync(path.join(renamed.app, "Contents/MacOS/RenamedFixture"))).toBe(true);
   expect(readlinkSync(path.join(renamed.app, "Contents/Resources/bundle-link"))).toBe("main.jsbundle");
   expect(existsSync(first.app)).toBe(false);
   expect(readFileSync(otherMode, "utf8")).toBe("other mode");
@@ -184,6 +185,23 @@ test("Release cache rebuilds for missing or altered maps and old receipts", asyn
   await build(root, "release");
   await build(root, "release");
   expect(commandCount("xcodebuild")).toBe(4);
+});
+
+test("receipts for the Xcode-named bundle rebuild once into the display-named app", async () => {
+  const config = readJson(path.join(root, "app.json"));
+  config.expo.name = "Legend Fixture";
+  writeJson(path.join(root, "app.json"), config);
+  const first = await build(root, "dev");
+  expect(path.basename(first.app)).toBe("Legend Fixture.app");
+  const old = path.join(path.dirname(first.app), "Fixture.app");
+  renameSync(first.app, old);
+  const receiptFile = path.join(root, ".spark/dev-build.json");
+  writeJson(receiptFile, { ...readJson(receiptFile), app: old, product: "Fixture.app" });
+  const rebuilt = await build(root, "dev");
+  expect(rebuilt.app).toBe(first.app);
+  expect(existsSync(old)).toBe(false);
+  expect(await build(root, "dev")).toEqual(rebuilt);
+  expect(commandCount("xcodebuild")).toBe(2);
 });
 
 test("legacy receipts with a stale product rebuild once instead of bypassing product selection", async () => {

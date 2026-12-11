@@ -263,12 +263,14 @@ async function buildUnlocked(
     runtime.fingerprint = digest(runtime.fingerprint + productionHash);
   const resultFile = stateFile(root, `${mode}-build.json`);
   const { preparation, nativeConfig, nativeRoot, workspace } = await prepareMacOS(root, chosen, force);
+  // Finder and the Dock show the bundle's file name; the executable keeps Xcode's name.
+  const product = `${readAppConfig(root).expo.name}.app`;
   const existing = existsSync(resultFile) ? readJson(resultFile) : undefined;
   const publishedRuntime = existing && readRuntime(existing.app);
   if (!force && existing &&
     existing.runtime.fingerprint === runtime.fingerprint &&
     existing.preparation?.fingerprint === preparation.fingerprint &&
-    existing.product === path.basename(existing.app) &&
+    existing.product === product &&
     publishedRuntime?.fingerprint === runtime.fingerprint &&
     (mode !== "release" || releaseArtifactsMatch(existing))
   ) {
@@ -279,7 +281,7 @@ async function buildUnlocked(
     ...preparationChanges(existing.preparation, preparation),
     ...(existing.runtime.fingerprint !== runtime.fingerprint ? ["runtime inputs changed"] : []),
     ...(publishedRuntime?.fingerprint !== existing.runtime.fingerprint ? ["published app does not match its receipt"] : []),
-    ...(existing.product !== path.basename(existing.app) ? ["cached app product is unverified"] : []),
+    ...(existing.product !== product ? [`cached app is not ${product}`] : []),
   ];
   if (reasons.length === 0) reasons.push("cached app or source map does not match its receipt");
   console.log(`Building ${mode} runtime: ${reasons.join("; ")}.`);
@@ -320,8 +322,8 @@ async function buildUnlocked(
   );
   const products = path.join(derived, "Build", "Products", configuration);
   // The scheme's product, not the first .app: a renamed app leaves its old bundle in DerivedData.
-  const product = `${name}.app`;
-  if (!existsSync(path.join(products, product))) throw new Error(`Build completed without ${product}.`);
+  const built = path.join(products, `${name}.app`);
+  if (!existsSync(built)) throw new Error(`Build completed without ${name}.app.`);
   const destination = stateFile(root, `products/macos-${runtime.arch}/${mode}/${product}`);
   const result: BuildResult & { product: string; preparation: NativePreparation } = {
     app: destination,
@@ -344,7 +346,7 @@ async function buildUnlocked(
   rmSync(staging, { recursive: true, force: true });
   mkdirSync(staging, { recursive: true });
   try {
-    cpSync(path.join(products, product), stagedApp, { recursive: true, verbatimSymlinks: true });
+    cpSync(built, stagedApp, { recursive: true, verbatimSymlinks: true });
     const map = mode === "release" ? readMap(sourceMap) : undefined;
     if (mode === "release") {
       if (!existsSync(path.join(stagedApp, "Contents/Resources/main.jsbundle"))) throw new Error("Standalone build is missing its JavaScript bundle.");
