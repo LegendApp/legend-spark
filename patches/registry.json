@@ -366,6 +366,13 @@
           "patch": "react-native-enriched-markdown@1.1.1-spark0.0.6.patch",
           "integrity": "sha512-JvbRIVy75MAoGCv8V6sSscu11/Ian588wfIgH+j64XFpf6gy5sNNkMyG087MH88jNCf3p7fTjgEAGxZMhEqL4A==",
           "sha256": "aa2b79836249c5c2879bea7b411bc24975960897245b7f28e754ac342fc8e7a2"
+        },
+        {
+          "version": "1.2.0",
+          "minSpark": "0.0.8",
+          "patch": "react-native-enriched-markdown@1.2.0.patch",
+          "integrity": "sha512-zu2+Slk7tkEu+9qiGoK644cWWV+dVgkFAUwQtjopyGmPFHr00iA9/drrZuEo93TCoXsWILK1AK/H60QNG8XtQQ==",
+          "sha256": "7ee79c8fcb387092b5ad699ab3accbf57350cefa468de07cc3044bc256979ccf"
         }
       ]
     },

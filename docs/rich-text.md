@@ -62,7 +62,7 @@ is not guaranteed to retain its original spelling after an edit.
 ## Installation
 
 Apps using `/markdown` or `/html` must install the matching optional peer,
-`react-native-enriched-markdown@1.1.1` or `react-native-enriched-html@1.1.1`,
+`react-native-enriched-markdown@1.2.0` or `react-native-enriched-html@1.1.1`,
 in their own `dependencies`, retaining the SDK's tested overrides. Spark applies
 the installed backends' compatibility patches automatically during installation
 and native preparation; no package-manager patch configuration is needed. Native

@@ -171,8 +171,8 @@ test("planning failures and install-input migrations refuse before any writes", 
 
 test("optional backends inherited from the workspace need no consumer install", async () => {
   const { root, workspace } = app(true);
-  json(workspace, "package.json", { dependencies: { ...defaults.dependencies, "@legendapp/spark": version, "react-native-enriched-markdown": "1.1.1" } });
-  json(workspace, "node_modules/react-native-enriched-markdown/package.json", { name: "react-native-enriched-markdown", version: "1.1.1" });
+  json(workspace, "package.json", { dependencies: { ...defaults.dependencies, "@legendapp/spark": version, "react-native-enriched-markdown": "1.2.0" } });
+  json(workspace, "node_modules/react-native-enriched-markdown/package.json", { name: "react-native-enriched-markdown", version: "1.2.0" });
   writeFileSync(path.join(root, "App.ts"), "import { Markdown } from '@legendapp/spark/markdown';\n");
   expect((await cli(root)).code).toBe(0);
 });

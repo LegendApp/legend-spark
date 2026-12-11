@@ -97,7 +97,7 @@ test("single Spark archive resolves public exports and preserves private native 
     });
     const consumerDiagnostics = ts.getPreEmitDiagnostics(consumerProgram);
     expect(consumerDiagnostics.map(diagnostic => ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"))).toEqual([]);
-    writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: { "@legendapp/spark": VERSION, "react-native-vision-camera": "5.2.3", "react-native-nitro-image": "0.15.2", "react-native-enriched-markdown": "1.1.1", "react-native-enriched-html": "1.1.1" } }));
+    writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: { "@legendapp/spark": VERSION, "react-native-vision-camera": "5.2.3", "react-native-nitro-image": "0.15.2", "react-native-enriched-markdown": "1.2.0", "react-native-enriched-html": "1.1.1" } }));
     writeFileSync(path.join(app, "desktop.config.json"), JSON.stringify({ name: "Packed", version: "1.0.0", projectId: "packed-test", macos: { bundleIdentifier: "org.example.packed" }, platforms: ["macos"] }));
     const req = createRequire(path.join(app, "package.json"));
     const producer = createRequire(path.join(framework, "package.json"));
@@ -107,7 +107,7 @@ test("single Spark archive resolves public exports and preserves private native 
     expect(readFileSync(path.join(destination, "skills/spark/SKILL.md"))).toEqual(readFileSync(path.join(framework, "packages/desktop/skills/spark/SKILL.md")));
     expect(readFileSync(path.join(destination, "skills/spark/UPGRADING.md"))).toEqual(readFileSync(path.join(framework, "packages/desktop/skills/spark/UPGRADING.md")));
     createRequire(path.join(destination, "package.json"))("./vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs").prepareNativePatches(app);
-    for (const [name, version] of [["react-native-enriched-markdown", "1.1.1"], ["react-native-enriched-html", "1.1.1"]]) {
+    for (const [name, version] of [["react-native-enriched-markdown", "1.2.0"], ["react-native-enriched-html", "1.1.1"]]) {
       expect(JSON.parse(readFileSync(path.join(app, "node_modules", name, "package.json"), "utf8")).spark.dependencyPatch.version).toBe(version);
       expect(readFileSync(path.join(destination, "patches", `${name}@${version}.patch`))).toEqual(
         readFileSync(path.join(framework, "patches", `${name}@${version}.patch`)),

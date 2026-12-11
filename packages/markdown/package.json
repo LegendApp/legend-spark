@@ -11,7 +11,7 @@
   "peerDependencies": {
     "react": "^19.2.0",
     "react-native": "0.83.10",
-    "react-native-enriched-markdown": "1.1.1"
+    "react-native-enriched-markdown": "1.2.0"
   },
   "dependencies": {
     "@legendapp/spark-rich-text": "0.0.8"

@@ -144,7 +144,7 @@
     "react": "^19.2.0",
     "react-native": "0.83.10",
     "react-dom": "^19.2.0",
-    "react-native-enriched-markdown": "1.1.1",
+    "react-native-enriched-markdown": "1.2.0",
     "react-native-enriched-html": "1.1.1"
   },
   "peerDependenciesMeta": {

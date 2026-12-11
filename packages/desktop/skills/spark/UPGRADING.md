@@ -768,6 +768,9 @@ catch (error) {
   pnpm-workspace.yaml patches and those at an owning workspace root. Editing
   such a patch rebuilds the native host instead of reusing a stale one.
 - Packing the Expo Audio dependency recovers from a corrupt cached archive.
+- Apps using `@legendapp/spark/markdown` should pin
+  `react-native-enriched-markdown` to `1.2.0` and rebuild their native host.
+  Carry any app-specific patch forward against Spark's new patch.
 
 Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests. Rebuild
 custom macOS hosts for the new native modules and fixes.

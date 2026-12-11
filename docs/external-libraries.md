@@ -122,7 +122,7 @@ patch-package `patches/<lib>+<version>.patch` files and Bun/pnpm `patchedDepende
 ## Optional backend dependencies
 
 Apps using `/markdown`, `/html`, `/webview`, or `/sqlite` must install the matching
-optional peer: `react-native-enriched-markdown@1.1.1`,
+optional peer: `react-native-enriched-markdown@1.2.0`,
 `react-native-enriched-html@1.1.1`, `react-native-webview@16.0.0`, or
 `@op-engineering/op-sqlite@18.2.1`. Starter overrides pin compatibility without
 installing these libraries. `spark doctor` reports missing app declarations or
