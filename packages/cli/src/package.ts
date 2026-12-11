@@ -1,8 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
 import { readAppConfig } from "./project.ts";
 import { prepareUpdate } from "./updates.ts";
-import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, lstatSync, rmSync, renameSync, openSync, closeSync, writeFileSync } from "node:fs";
+import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, renameSync, openSync, closeSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { build } from "./build.ts";
 import { credentials, notaryAuth, type Runner, type SigningCredentials } from "./credentials.ts";
@@ -10,20 +10,27 @@ import { run } from "./commands.ts";
 import { releaseAppExpectation, signApp, validateApp } from "./signing.ts";
 import { digest, readJson, stateFile, writeJson } from "./project.ts";
 
-export function artifactHash(file: string): string {
-  const hash = createHash("sha256");
-  function visit(current: string) {
-    const stat = lstatSync(current);
-    hash.update(path.relative(file, current)).update(`:${stat.mode & 0o777}:`);
-    if (stat.isSymbolicLink()) hash.update(`link:${readlinkSync(current)}`);
-    else if (stat.isDirectory()) for (const name of readdirSync(current).sort()) visit(path.join(current, name));
-    else hash.update(readFileSync(current));
+function stageSourceMap(target: string, legacy: string, build: string, expectedHash: string, previousHash = expectedHash): string {
+  for (const [source, hash] of [[target, previousHash], [legacy, previousHash], [build, expectedHash]] as const) {
+    const bytes = readMap(source);
+    if (!bytes || byteHash(bytes) !== hash) continue;
+    if (source === target) {
+      chmodSync(target, 0o600);
+    } else {
+      const temporary = `${target}.${process.pid}.tmp`;
+      try {
+        writeFileSync(temporary, bytes, { flag: "wx", mode: 0o600 });
+        renameSync(temporary, target);
+      } finally {
+        rmSync(temporary, { force: true });
+      }
+    }
+    return hash;
   }
-  visit(file);
-  return hash.digest("hex");
+  throw new Error("Could not find the matching JavaScript source map. Restore it or rebuild and retry packaging.");
 }
 
-type PackageState = { phase: "signed" | "submitting" | "submitted" | "accepted" | "complete"; stagedHash: string; archiveHash: string; submissionId?: string; output?: string; outputHash?: string };
+type PackageState = { phase: "signed" | "submitting" | "submitted" | "accepted" | "complete"; stagedHash: string; archiveHash: string; mapHash?: string; submissionId?: string; output?: string; outputHash?: string };
 type Dependencies = { run: Runner; build: typeof build; credentials: (root: string) => Promise<SigningCredentials>; wait: (ms: number) => Promise<unknown>; prepareUpdate?: typeof prepareUpdate };
 const defaults: Dependencies = { run, build, credentials, wait: (ms) => sleep(ms) };
 
@@ -58,23 +65,37 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
   const identity = await deps.credentials(root);
   console.log(`Signing identity: ${identity.name}`);
   const result = await deps.build(root, options.runner ? "go" : "release", options.force);
+  const releaseArtifacts = options.runner ? undefined : result.releaseArtifacts;
+  if (!options.runner && !releaseArtifacts) throw new Error("The build has no verified JavaScript source map. Rebuild and retry packaging.");
   const config = readAppConfig(root).expo;
   if (config.extra?.spark?.updates && !result.runtime.modules["@legendapp/spark-updates"]) throw new Error("Updates are configured but the module was pruned. Import @legendapp/spark/updates from the app entry.");
   const info = JSON.parse(await execute(root, ["plutil", "-convert", "json", "-o", "-", path.join(result.app, "Contents/Info.plist")], { capture: true }));
   const expected = releaseAppExpectation(root, result.runtime, config, info.CFBundleVersion);
   const { entitlements, byPath } = expected;
-  const inputHash = artifactHash(result.app);
+  const inputHash = releaseArtifacts?.appHash ?? artifactHash(result.app);
   const key = digest(JSON.stringify({ recipe: 1, inputHash, identity: identity.hash, entitlements, byPath }));
   const folder = stateFile(root, `packaging/${key}`);
   const app = path.join(folder, path.basename(result.app));
   const safeName = `${config.slug ?? config.name}-${config.version}-${result.runtime.arch}`.replace(/[^A-Za-z0-9._-]/g, "-");
   const upload = path.join(folder, `${safeName}-${key.slice(0, 16)}-notary.zip`);
   const statePath = path.join(folder, "state.json");
+  const output = path.join(root, "dist", `${safeName}.zip`);
+  const legacyMap = path.join(root, "dist", `${safeName}.jsbundle.map`);
+  const stagedMap = path.join(folder, releaseMapName);
+  const buildMap = path.join(path.dirname(result.app), releaseMapName);
   mkdirSync(folder, { recursive: true });
   let state: PackageState;
+  function verifyMap() {
+    if (!releaseArtifacts) return;
+    const mapHash = stageSourceMap(stagedMap, legacyMap, buildMap, releaseArtifacts.mapHash, state.mapHash);
+    if (state.mapHash !== mapHash) {
+      state.mapHash = mapHash;
+      writeJson(statePath, state);
+    }
+  }
   if (existsSync(statePath)) {
     state = readJson(statePath);
-    if (!existsSync(app) || artifactHash(app) !== state.stagedHash || !existsSync(upload) || createHash("sha256").update(readFileSync(upload)).digest("hex") !== state.archiveHash) {
+    if (!existsSync(app) || artifactHash(app) !== state.stagedHash || !existsSync(upload) || byteHash(readFileSync(upload)) !== state.archiveHash) {
       throw new Error(`The staged notarization artifacts changed. Preserve ${statePath} for submission recovery; rebuild from clean inputs before retrying.`);
     }
     await validateApp(root, app, identity, expected, false, execute);
@@ -82,21 +103,22 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
     rmSync(app, { recursive: true, force: true });
     cpSync(result.app, app, { recursive: true, verbatimSymlinks: true });
     if (artifactHash(app) !== inputHash) throw new Error("The release app changed while copying it. Retry packaging after the other build finishes.");
-    // Staged with the app so a resumed notarization keeps the matching map. Spark Runner builds have none.
-    const sourceMap = path.join(path.dirname(result.app), "main.jsbundle.map");
-    if (existsSync(sourceMap)) cpSync(sourceMap, path.join(folder, "main.jsbundle.map"));
+    const mapHash = releaseArtifacts && stageSourceMap(stagedMap, legacyMap, buildMap, releaseArtifacts.mapHash);
     await signApp(root, app, identity, entitlements, byPath, execute);
     await validateApp(root, app, identity, expected, false, execute);
     console.log("✓ Release app signed and verified");
     await execute(root, ["ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", app, upload], { capture: true });
-    state = { phase: "signed", stagedHash: artifactHash(app), archiveHash: createHash("sha256").update(readFileSync(upload)).digest("hex") };
+    state = { phase: "signed", stagedHash: artifactHash(app), archiveHash: byteHash(readFileSync(upload)), mapHash };
     writeJson(statePath, state);
   }
+  verifyMap();
   // Reuse the exact verified distribution bytes on retries, including when feed
   // signing failed after notarization. Re-stapling could change the archive.
   if (state.phase === "complete" && state.output && state.outputHash && existsSync(state.output)) {
-    if (createHash("sha256").update(readFileSync(state.output)).digest("hex") !== state.outputHash) throw new Error("The completed distribution archive changed. Restore it or package a new build number.");
+    if (byteHash(readFileSync(state.output)) !== state.outputHash) throw new Error("The completed distribution archive changed. Restore it or package a new build number.");
+    if (releaseArtifacts) rmSync(legacyMap, { force: true });
     const update = await (options.runner ? Promise.resolve(undefined) : (deps.prepareUpdate ?? prepareUpdate)(root, state.output, String(expected.buildVersion)));
+    if (releaseArtifacts) console.log(`Private source map: ${stagedMap}`);
     console.log(`Ready: ${state.output}`);
     return { pending: false as const, output: state.output, update, submissionId: state.submissionId };
   }
@@ -163,21 +185,22 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
     if (entries.length !== 1 || !entries[0]!.endsWith(".app")) throw new Error("Distribution archive must contain exactly one app.");
     await validateApp(root, path.join(extracted, entries[0]!), identity, expected, true, execute);
   } finally { rmSync(extracted, { recursive: true, force: true }); }
-  const output = path.join(root, "dist", `${safeName}.zip`);
   mkdirSync(path.dirname(output), { recursive: true });
   const temporary = `${output}.${process.pid}.tmp`;
-  cpSync(archive, temporary);
-  // Never leave an older build's map beside the new zip.
-  const distMap = path.join(root, "dist", `${safeName}.jsbundle.map`);
-  rmSync(distMap, { force: true });
-  renameSync(temporary, output);
-  const stagedMap = path.join(folder, "main.jsbundle.map");
-  if (existsSync(stagedMap)) cpSync(stagedMap, distMap);
+  try {
+    cpSync(archive, temporary);
+    verifyMap();
+    renameSync(temporary, output);
+    rmSync(legacyMap, { force: true });
+  } finally {
+    rmSync(temporary, { force: true });
+  }
   state.phase = "complete";
   state.output = output;
-  state.outputHash = createHash("sha256").update(readFileSync(output)).digest("hex");
+  state.outputHash = byteHash(readFileSync(output));
   writeJson(statePath, state);
   const update = await (options.runner ? Promise.resolve(undefined) : (deps.prepareUpdate ?? prepareUpdate)(root, output, String(expected.buildVersion)));
+  if (releaseArtifacts) console.log(`Private source map: ${stagedMap}`);
   console.log(`✓ Notarization ticket attached\n✓ Distribution archive verified\n\nReady: ${output}`);
   return { pending: false as const, output, update, submissionId: state.submissionId };
 }

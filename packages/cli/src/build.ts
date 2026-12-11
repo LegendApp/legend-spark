@@ -1,3 +1,4 @@
+import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
 import { ensurePatchRegistry } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { restoreNativeMetadata } from "./native-metadata.ts";
 import { assertNativePatchPreflight } from "./native-patch-preflight.ts";
@@ -176,11 +177,13 @@ export function warnExampleBundleId(config: any) {
   if (id?.startsWith("com.example.")) console.warn(`Warning: the bundle ID is still the placeholder ${id}. Change bundleIdentifier in desktop.config.json to an ID you own before you distribute this app.`);
 }
 
+type BuildResult = { app: string; runtime: Runtime; releaseArtifacts?: { appHash: string; mapHash: string } };
+
 export async function build(
   root: string,
   mode: "go" | "dev" | "preview" | "release",
   force = false,
-): Promise<{ app: string; runtime: Runtime }> {
+): Promise<BuildResult> {
   return withBuildLock(root, async () => {
     const result = await buildUnlocked(root, mode, force);
     if (mode === "go") {
@@ -238,7 +241,7 @@ async function buildUnlocked(
   root: string,
   mode: "go" | "dev" | "preview" | "release",
   force: boolean,
-): Promise<{ app: string; runtime: Runtime }> {
+): Promise<BuildResult> {
   if (projectPlatform(root) === "windows") return buildWindows(root, mode, force);
   prepareConfig(root);
   if (mode === "release") warnExampleBundleId(readAppConfig(root));
@@ -262,16 +265,15 @@ async function buildUnlocked(
   const { preparation, nativeConfig, nativeRoot, workspace } = await prepareMacOS(root, chosen, force);
   const existing = existsSync(resultFile) ? readJson(resultFile) : undefined;
   const publishedRuntime = existing && readRuntime(existing.app);
-  if (!force && existing) {
-    if (
-      existing.runtime.fingerprint === runtime.fingerprint &&
-      existing.preparation?.fingerprint === preparation.fingerprint &&
-      existing.product === path.basename(existing.app) &&
-      publishedRuntime?.fingerprint === runtime.fingerprint
-    ) {
-      console.log(`Reusing ${existing.app}`);
-      return existing;
-    }
+  if (!force && existing &&
+    existing.runtime.fingerprint === runtime.fingerprint &&
+    existing.preparation?.fingerprint === preparation.fingerprint &&
+    existing.product === path.basename(existing.app) &&
+    publishedRuntime?.fingerprint === runtime.fingerprint &&
+    (mode !== "release" || releaseArtifactsMatch(existing))
+  ) {
+    console.log(`Reusing ${existing.app}`);
+    return existing;
   }
   const reasons = force ? ["forced build"] : !existing ? ["no cached app"] : [
     ...preparationChanges(existing.preparation, preparation),
@@ -279,13 +281,14 @@ async function buildUnlocked(
     ...(publishedRuntime?.fingerprint !== existing.runtime.fingerprint ? ["published app does not match its receipt"] : []),
     ...(existing.product !== path.basename(existing.app) ? ["cached app product is unverified"] : []),
   ];
+  if (reasons.length === 0) reasons.push("cached app or source map does not match its receipt");
   console.log(`Building ${mode} runtime: ${reasons.join("; ")}.`);
   const name = workspace.slice(0, -".xcworkspace".length);
   const configuration = mode === "release" ? "Release" : "Debug";
   const xcodeArch = macOSXcodeArchitecture(runtime.arch);
   const derived = stateFile(root, `DerivedData/macos-${runtime.arch}`);
   // With a source map, hermesc keeps line info in the map instead of the app's bytecode.
-  const sourceMap = path.join(derived, "main.jsbundle.map");
+  const sourceMap = path.join(derived, releaseMapName);
   rmSync(sourceMap, { force: true });
   await run(
     root,
@@ -320,7 +323,7 @@ async function buildUnlocked(
   const product = `${name}.app`;
   if (!existsSync(path.join(products, product))) throw new Error(`Build completed without ${product}.`);
   const destination = stateFile(root, `products/macos-${runtime.arch}/${mode}/${product}`);
-  const result = {
+  const result: BuildResult & { product: string; preparation: NativePreparation } = {
     app: destination,
     // Older receipts may record a stale bundle selected from DerivedData.
     product,
@@ -342,10 +345,11 @@ async function buildUnlocked(
   mkdirSync(staging, { recursive: true });
   try {
     cpSync(path.join(products, product), stagedApp, { recursive: true, verbatimSymlinks: true });
+    const map = mode === "release" ? readMap(sourceMap) : undefined;
     if (mode === "release") {
       if (!existsSync(path.join(stagedApp, "Contents/Resources/main.jsbundle"))) throw new Error("Standalone build is missing its JavaScript bundle.");
-      if (!existsSync(sourceMap)) throw new Error("Standalone build is missing its JavaScript source map.");
-      cpSync(sourceMap, path.join(staging, "main.jsbundle.map"));
+      if (!map) throw new Error("Standalone build is missing its JavaScript source map.");
+      writeFileSync(path.join(staging, releaseMapName), map, { mode: 0o600 });
       checkReleaseTestDriver(stagedApp, nativeConfig.macos?.testDriverInRelease === true);
       const plist = path.join(stagedApp, "Contents/Info.plist");
       const info = JSON.parse(await run(root, ["plutil", "-convert", "json", "-o", "-", plist], { capture: true }));
@@ -379,6 +383,7 @@ async function buildUnlocked(
       ["codesign", "--force", "--deep", "--sign", localSigningIdentity(root, mode), stagedApp],
       { capture: true },
     );
+    if (map) result.releaseArtifacts = { appHash: artifactHash(stagedApp), mapHash: byteHash(map) };
     publishDirectory(staging, target, stateFile(root, "tools"));
   } finally {
     rmSync(staging, { recursive: true, force: true });
@@ -386,6 +391,12 @@ async function buildUnlocked(
   writeJson(resultFile, result);
   console.log(`Built ${destination}`);
   return result;
+}
+
+function releaseArtifactsMatch({ app, releaseArtifacts }: BuildResult): boolean {
+  if (!releaseArtifacts) return false;
+  const map = readMap(path.join(path.dirname(app), releaseMapName));
+  return !!map && byteHash(map) === releaseArtifacts.mapHash && artifactHash(app) === releaseArtifacts.appHash;
 }
 
 async function prepareMacOS(root: string, chosen: { included: NativePackage[]; excluded: NativePackage[] }, force: boolean) {

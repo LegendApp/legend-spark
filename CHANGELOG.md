@@ -19,6 +19,7 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 - files: Stop Windows apps from terminating when they receive binary results: file reads and chunks, clipboard images and process output.
 - files: Accept `/` in Windows paths given to Trash, file icons, thumbnails, open with and show in folder.
 - cli: Build iOS Release apps with `spark build --platform ios`, with no `SPARK_PLATFORM` needed.
+- cli: macOS standalone Release builds use stripped Release Hermes after CocoaPods installs and require a JavaScript source map. Packaging stores the verified matching map privately under `.spark/packaging/` for symbolication because it contains the app's full source.
 
 ## 0.0.7
 

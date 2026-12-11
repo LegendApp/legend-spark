@@ -726,6 +726,11 @@ New APIs:
 
 Behavior changes:
 
+- macOS standalone Release builds use the stripped Release Hermes runtime.
+  If you customize the JavaScript build phase, make it emit the Hermes source
+  map to `SOURCEMAP_FILE`. Packaging verifies the map against the build and
+  prints the private location under `.spark/packaging/` for symbolication.
+  Keep the map private because it contains the app's full source.
 - `/files` writes on a read-only volume now reject with `E_READ_ONLY`, and on a
   full volume or exhausted quota with `E_NO_SPACE`. They previously surfaced as
   `E_NATIVE` or `E_PERMISSION_DENIED`. The new printing `exportPDF` reports the

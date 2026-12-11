@@ -112,9 +112,9 @@ If a connection drops before Apple returns the submission ID, spark records the 
 npx --no-install spark package --submission-id <submission-id>
 ```
 
-Recovery checks the unique upload filename, and acceptance checks Apple's recorded SHA-256 against the exact uploaded ZIP. Keep the `.spark/packaging/` artifacts while a submission is pending. A changed staged artifact is rejected.
+Recovery checks the unique upload filename, and acceptance checks Apple's recorded SHA-256 against the exact uploaded ZIP. Keep the `.spark/packaging/` artifacts while a submission is pending. A changed staged app or upload is rejected. Spark can restore a missing or altered staged map from verified build output for the same app.
 
-After acceptance, spark staples a fresh final copy. The original signed upload stays immutable so an interrupted staple or validation can be retried safely. Final validation checks bundle metadata, the selected binary architecture, nested Developer ID signatures, signing team, hardened runtime, secure timestamps, exact entitlements, stapling, and Gatekeeper. The ZIP is extracted and validated again before it appears in `dist/`. Beside it, `dist/<name>.jsbundle.map` resolves the release's `address at main.jsbundle:1:<offset>` stack frames. The map contains the app's full JavaScript source, so keep it private and do not publish it with the ZIP.
+After acceptance, spark staples a fresh final copy. The original signed upload stays immutable so an interrupted staple or validation can be retried safely. Final validation checks bundle metadata, the selected binary architecture, nested Developer ID signatures, signing team, hardened runtime, secure timestamps, exact entitlements, stapling, and Gatekeeper. The ZIP is extracted and validated again before it appears in `dist/`. Spark prints the path to the matching `.spark/packaging/<key>/main.jsbundle.map`, which resolves the release's `address at main.jsbundle:1:<offset>` stack frames. Keep it private because it contains the app's full JavaScript source. When retrying a package produced by Spark's earlier packaging flow, Spark validates the private map before removing any legacy map for that ZIP from `dist/`.
 
 ## Validation status
 

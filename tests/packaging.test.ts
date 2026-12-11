@@ -1,15 +1,49 @@
 import { spawnProcess } from "../packages/cli/src/process.ts";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chooseIdentity, parseIdentities, type Runner, type SigningCredentials } from "../packages/cli/src/credentials.ts";
-import { artifactHash, packageApp } from "../packages/cli/src/package.ts";
+import { artifactHash } from "../packages/cli/src/artifacts.ts";
+import { packageApp } from "../packages/cli/src/package.ts";
 import { appEntitlements, distributionEntitlements, signApp, signingOrder } from "../packages/cli/src/signing.ts";
 import { run } from "../packages/cli/src/commands.ts";
 import { nativePackages, readJson, VERSION, writeJson, type Runtime } from "../packages/cli/src/project.ts";
+
+const fsHooks = vi.hoisted(() => ({
+  afterCopy: undefined as ((source: string) => void) | undefined,
+  failMapWrite: false,
+  failZipReplacement: false,
+}));
+vi.mock("node:fs", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs")>();
+  function checkMapWrite(target: unknown) {
+    if (fsHooks.failMapWrite && String(target).includes("jsbundle.map")) {
+      throw new Error("fixture: final map write failed");
+    }
+  }
+  return {
+    ...fs,
+    cpSync: (...args: Parameters<typeof fs.cpSync>) => {
+      checkMapWrite(args[1]);
+      fs.cpSync(...args);
+      fsHooks.afterCopy?.(String(args[0]));
+    },
+    renameSync: (...args: Parameters<typeof fs.renameSync>) => {
+      const target = String(args[1]);
+      if (fsHooks.failZipReplacement && target.includes("/dist/") && target.endsWith(".zip")) {
+        throw new Error("fixture: ZIP replacement failed");
+      }
+      fs.renameSync(...args);
+    },
+    writeFileSync: (...args: Parameters<typeof fs.writeFileSync>) => {
+      checkMapWrite(args[0]);
+      fs.writeFileSync(...args);
+    },
+  };
+});
 
 const { resolveEntitlements } = createRequire(import.meta.url)("../packages/config-plugin/entitlements.cjs");
 const identity: SigningCredentials = { hash: "A".repeat(40), name: "Developer ID Application: Test Team (ABCDEFGHIJ)", teamId: "ABCDEFGHIJ", keychainProfile: "test-profile" };
@@ -123,12 +157,15 @@ test("signing traverses nested code inside out without following symlinks outsid
 
 function harness(arch: "arm64" | "x64" = "arm64", binaryArch = arch === "x64" ? "x86_64" : "arm64") {
   const root = temporary();
-  const source = appFixture(root);
+  const products = path.join(root, "products");
+  const source = appFixture(products);
+  const map = path.join(products, "main.jsbundle.map");
+  writeFileSync(map, "packaged build map");
   writeJson(path.join(root, "app.json"), { expo: { name: "Probe", slug: "probe", version: "1.0.0", macos: { bundleIdentifier: "test.probe" } } });
   writeJson(path.join(root, ".spark/native-selection.json"), { included: [] });
   const runtime: Runtime = { schema: 1, framework: VERSION, platform: "macos", arch, mode: "release", fingerprint: "test", modules: {} };
   writeJson(path.join(source, "Contents/Resources/spark-runtime.json"), runtime);
-  const state = { status: "In Progress", submits: 0, upload: "", badHash: false, invalidSignature: false, uncertainSubmit: false, calls: [] as string[][] };
+  const state = { buildMap: "packaged build map", status: "In Progress", submits: 0, upload: "", badHash: false, invalidSignature: false, uncertainSubmit: false, calls: [] as string[][] };
   const execute: Runner = async (_root, args) => {
     state.calls.push(args);
     if (args[0] === "plutil") return args.includes("json") ? readFileSync(args.at(-1)!, "utf8") : "";
@@ -159,8 +196,11 @@ function harness(arch: "arm64" | "x64" = "arm64", binaryArch = arch === "x64" ? 
     if (args[1] === "stapler" && args[2] === "staple") writeFileSync(path.join(args[3]!, "ticket"), "stapled");
     return "";
   };
-  const dependencies = { run: execute, build: async () => ({ app: source, runtime }), credentials: async () => identity, wait: async () => {} };
-  return { root, source, state, dependencies, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+  const dependencies = { run: execute, build: async () => ({
+    app: source, runtime,
+    releaseArtifacts: { appHash: artifactHash(source), mapHash: createHash("sha256").update(state.buildMap).digest("hex") },
+  }), credentials: async () => identity, wait: async () => {} };
+  return { root, source, map, state, dependencies, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
 test("pending notarization resumes without resubmission and verifies the extracted final archive", async () => {
@@ -185,19 +225,127 @@ test("pending notarization resumes without resubmission and verifies the extract
   } finally { h.cleanup(); }
 });
 
-test("release packaging stages the build's source map and replaces an older one beside the final zip", async () => {
+test("release packaging keeps the matching map private and removes a legacy dist map", async () => {
   const h = harness();
   try {
-    writeFileSync(path.join(h.root, "main.jsbundle.map"), "packaged build map");
     expect((await packageApp(h.root, { waitMs: 0 }, h.dependencies)).pending).toBe(true);
     // A later Release build replaces the map beside the app while notarization is pending.
-    writeFileSync(path.join(h.root, "main.jsbundle.map"), "next build map");
+    writeFileSync(h.map, "next build map");
     mkdirSync(path.join(h.root, "dist"));
     writeFileSync(path.join(h.root, "dist/probe-1.0.0-arm64.jsbundle.map"), "older release map");
     h.state.status = "Accepted";
     await packageApp(h.root, { waitMs: 0 }, h.dependencies);
-    expect(readFileSync(path.join(h.root, "dist/probe-1.0.0-arm64.jsbundle.map"), "utf8")).toBe("packaged build map");
+    expect(readFileSync(path.join(path.dirname(h.state.upload), "main.jsbundle.map"), "utf8")).toBe("packaged build map");
+    expect(readdirSync(path.join(h.root, "dist"))).toEqual(["probe-1.0.0-arm64.zip"]);
   } finally { h.cleanup(); }
+});
+
+test("a build generation swap after copying the app cannot stage the next build's map", async () => {
+  const h = harness();
+  try {
+    const products = path.dirname(h.source);
+    const next = path.join(h.root, "next");
+    cpSync(products, next, { recursive: true, verbatimSymlinks: true });
+    writeFileSync(path.join(next, "main.jsbundle.map"), "next build map");
+    writeFileSync(path.join(next, "Probe.app/Contents/Resources/main.jsbundle"), "next build bundle");
+    fsHooks.afterCopy = (source) => {
+      if (source !== h.source) return;
+      renameSync(products, path.join(h.root, "previous"));
+      renameSync(next, products);
+    };
+    await expect(packageApp(h.root, { waitMs: 0 }, h.dependencies)).rejects.toThrow("matching JavaScript source map");
+    expect(h.state.submits).toBe(0);
+  } finally { fsHooks.afterCopy = undefined; h.cleanup(); }
+});
+
+test("resume restores an altered staged map only from a matching build", async () => {
+  const h = harness();
+  try {
+    await packageApp(h.root, { waitMs: 0 }, h.dependencies);
+    const stagedMap = path.join(path.dirname(h.state.upload), "main.jsbundle.map");
+    writeFileSync(stagedMap, "altered staged map");
+    writeFileSync(h.map, "wrong build map");
+    h.state.status = "Accepted";
+    await expect(packageApp(h.root, {}, h.dependencies)).rejects.toThrow("matching JavaScript source map");
+    expect(existsSync(path.join(h.root, "dist"))).toBe(false);
+    writeFileSync(h.map, "packaged build map");
+    await packageApp(h.root, {}, h.dependencies);
+    expect(readFileSync(stagedMap, "utf8")).toBe("packaged build map");
+    expect(h.state.submits).toBe(1);
+  } finally { h.cleanup(); }
+});
+
+test("legacy notarization state replaces an unverified map using the matching build", async () => {
+  const h = harness();
+  try {
+    await packageApp(h.root, { waitMs: 0 }, h.dependencies);
+    const folder = path.dirname(h.state.upload);
+    const statePath = path.join(folder, "state.json");
+    const legacy = readJson(statePath);
+    delete legacy.mapHash;
+    writeJson(statePath, legacy);
+    writeFileSync(path.join(folder, "main.jsbundle.map"), "unverified legacy map");
+    h.state.status = "Accepted";
+    await packageApp(h.root, {}, h.dependencies);
+    expect(readFileSync(path.join(folder, "main.jsbundle.map"), "utf8")).toBe("packaged build map");
+    expect(h.state.submits).toBe(1);
+  } finally { h.cleanup(); }
+});
+
+test("a failed final map write preserves the previous ZIP and a retry restores the pair", async () => {
+  const h = harness();
+  try {
+    const dist = path.join(h.root, "dist");
+    const output = path.join(dist, "probe-1.0.0-arm64.zip");
+    mkdirSync(dist);
+    writeFileSync(output, "previous ZIP");
+    h.state.status = "Accepted";
+    const dependencies = { ...h.dependencies, run: (async (root, args, options) => {
+      const result = await h.dependencies.run(root, args, options);
+      if (args[0] === "spctl" && args.at(-1)!.includes("verify-archive")) {
+        rmSync(path.join(path.dirname(h.state.upload), "main.jsbundle.map"));
+        fsHooks.failMapWrite = true;
+      }
+      return result;
+    }) as Runner };
+    await expect(packageApp(h.root, {}, dependencies)).rejects.toThrow("fixture: final map write failed");
+    expect(readFileSync(output, "utf8")).toBe("previous ZIP");
+    fsHooks.failMapWrite = false;
+    await packageApp(h.root, {}, h.dependencies);
+    const archive = readFileSync(output);
+    const stagedMap = path.join(path.dirname(h.state.upload), "main.jsbundle.map");
+    expect(readFileSync(stagedMap, "utf8")).toBe("packaged build map");
+    rmSync(stagedMap);
+    h.state.buildMap = "verified rebuild map for the same app";
+    writeFileSync(h.map, h.state.buildMap);
+    await packageApp(h.root, {}, h.dependencies);
+    expect(readFileSync(stagedMap, "utf8")).toBe(h.state.buildMap);
+    expect(readFileSync(output)).toEqual(archive);
+    expect(readdirSync(dist)).toEqual(["probe-1.0.0-arm64.zip"]);
+    expect(h.state.submits).toBe(1);
+  } finally { fsHooks.failMapWrite = false; h.cleanup(); }
+});
+
+test("failed ZIP replacement preserves the previous legacy distribution pair", async () => {
+  const h = harness();
+  try {
+    const dist = path.join(h.root, "dist");
+    const output = path.join(dist, "probe-1.0.0-arm64.zip");
+    const legacyMap = path.join(dist, "probe-1.0.0-arm64.jsbundle.map");
+    mkdirSync(dist);
+    writeFileSync(output, "previous ZIP");
+    writeFileSync(legacyMap, "previous ZIP map");
+    h.state.status = "Accepted";
+    fsHooks.failZipReplacement = true;
+    await expect(packageApp(h.root, {}, h.dependencies)).rejects.toThrow("fixture: ZIP replacement failed");
+    expect(readFileSync(output, "utf8")).toBe("previous ZIP");
+    expect(readFileSync(legacyMap, "utf8")).toBe("previous ZIP map");
+    fsHooks.failZipReplacement = false;
+    await packageApp(h.root, {}, h.dependencies);
+    expect(readFileSync(output, "utf8")).not.toBe("previous ZIP");
+    expect(readdirSync(dist)).toEqual(["probe-1.0.0-arm64.zip"]);
+    expect(h.state.submits).toBe(1);
+  } finally { fsHooks.failZipReplacement = false; h.cleanup(); }
 });
 
 test("rejected notarization and mismatched Apple archive hashes never produce a distribution archive", async () => {
@@ -301,6 +449,7 @@ test("Runner packaging preserves development mode, needs no embedded JS, and ski
   try {
     h.state.status = "Accepted";
     rmSync(path.join(h.source, "Contents/Resources/main.jsbundle"));
+    rmSync(h.map);
     const runtime: Runtime = { schema: 1, framework: VERSION, platform: "macos", arch: "arm64", mode: "go", fingerprint: "runner", modules: {} };
     writeJson(path.join(h.source, "Contents/Resources/spark-runtime.json"), runtime);
     let mode: string | undefined;
@@ -309,6 +458,7 @@ test("Runner packaging preserves development mode, needs no embedded JS, and ski
       prepareUpdate: async () => { throw new Error("Runner must not generate app update feeds"); },
     });
     expect(mode).toBe("go"); expect(result.pending).toBe(false);
+    expect(existsSync(path.join(h.root, "dist/probe-1.0.0-arm64.jsbundle.map"))).toBe(false);
     expect(h.state.submits).toBe(1);
   } finally { h.cleanup(); }
 });

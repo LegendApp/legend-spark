@@ -168,6 +168,24 @@ test("a missing expected product rejects without replacing the cached app or rec
   expect(readFileSync(path.join(first.app, "Contents/Resources/main.jsbundle"), "utf8")).toBe("built bundle");
 });
 
+test("Release cache rebuilds for missing or altered maps and old receipts", async () => {
+  const { app } = await build(root, "release");
+  const map = path.join(path.dirname(app), "main.jsbundle.map");
+  const receipt = path.join(root, ".spark/release-build.json");
+  rmSync(map);
+  await build(root, "release");
+  expect(readFileSync(map, "utf8")).toBe("{}");
+  writeFileSync(map, "wrong map");
+  await build(root, "release");
+  expect(readFileSync(map, "utf8")).toBe("{}");
+  const legacy = readJson(receipt);
+  delete legacy.releaseArtifacts;
+  writeJson(receipt, legacy);
+  await build(root, "release");
+  await build(root, "release");
+  expect(commandCount("xcodebuild")).toBe(4);
+});
+
 test("legacy receipts with a stale product rebuild once instead of bypassing product selection", async () => {
   const first = await build(root, "dev");
   const stale = path.join(path.dirname(first.app), "OldFixture.app");
