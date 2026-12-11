@@ -11,6 +11,7 @@ using namespace facebook::react;
 #if TARGET_OS_OSX
 static NSUserInterfaceItemIdentifier const RNSidebarColumnIdentifier = @"RNSidebarColumn";
 static NSUserInterfaceItemIdentifier const RNSidebarDataCellIdentifier = @"RNSidebarDataCell";
+static NSUserInterfaceItemIdentifier const RNSidebarReactCellIdentifier = @"RNSidebarReactCell";
 // Rows inset their title and count by this much from both cell edges; the count keeps this gap from the title.
 static CGFloat const RNSidebarCellInset = 12;
 static CGFloat const RNSidebarCountGap = 6;
@@ -63,13 +64,13 @@ static void RNSidebarSetCount(NSTextField *field, NSInteger count)
 // The width a visible count takes from the trailing end of a row, including the inset and gap.
 static CGFloat RNSidebarCountReserve(NSTextField *field)
 {
-  return field.hidden ? 0 : ceil(field.intrinsicContentSize.width) + RNSidebarCellInset + RNSidebarCountGap;
+  return !field || field.hidden ? 0 : ceil(field.intrinsicContentSize.width) + RNSidebarCellInset + RNSidebarCountGap;
 }
 
 // Places a visible count at the trailing edge, vertically centered.
 static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
 {
-  if (field.hidden) return;
+  if (!field || field.hidden) return;
   NSSize size = field.intrinsicContentSize;
   CGFloat width = ceil(size.width);
   BOOL rightToLeft = cell.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
@@ -183,28 +184,45 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
 // Hosts a React row beside its optional count. The row takes the cell's width less the count, which
 // depends on the outline level, so it is reported to the row for Yoga to apply.
 @interface RNSidebarReactCell : NSTableCellView
-@property (nonatomic, strong) RNSidebarItem *item;
-@property (nonatomic, strong) NSTextField *countField;
+- (void)bindItem:(RNSidebarItem *)item;
 - (void)layoutItem;
 @end
 
-@implementation RNSidebarReactCell
-- (instancetype)initWithItem:(RNSidebarItem *)item
+@implementation RNSidebarReactCell {
+  RNSidebarItem *_item;
+  NSTextField *_countField;
+}
+
+- (void)prepareForReuse
 {
-  if (self = [super initWithFrame:NSZeroRect]) {
-    _item = item;
+  [super prepareForReuse];
+  [_item removeFromSuperview];
+  // AppKit must lay out the new item even when it gives the cell the same size.
+  [self setFrameSize:NSZeroSize];
+}
+
+- (void)willRemoveSubview:(NSView *)subview
+{
+  [super willRemoveSubview:subview];
+  if (subview == _item) _item = nil;
+}
+
+- (void)bindItem:(RNSidebarItem *)item
+{
+  [item removeFromSuperview];
+  _item = item;
+  item.autoresizingMask = NSViewNotSizable;
+  [self addSubview:item positioned:NSWindowBelow relativeTo:_countField];
+  if (item.count >= 0 && !_countField) {
     _countField = RNSidebarCountField();
-    [item removeFromSuperview];
-    item.autoresizingMask = NSViewNotSizable;
-    [self addSubview:item];
     [self addSubview:_countField];
-    RNSidebarSetCount(_countField, item.count);
   }
-  return self;
+  RNSidebarSetCount(_countField, item.count);
 }
 
 - (void)layoutItem
 {
+  if (!_item) return;
   CGFloat reserve = RNSidebarCountReserve(_countField);
   CGFloat width = MAX(0, NSWidth(self.bounds) - reserve);
   BOOL rightToLeft = self.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
@@ -795,9 +813,15 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
 - (NSView *)outlineView:(NSOutlineView *)outlineView viewForTableColumn:(NSTableColumn *)tableColumn item:(id)item
 {
   RNSidebarNode *node = item;
-  if (node.view) {
-    RNSidebarReactCell *cell = [[RNSidebarReactCell alloc] initWithItem:node.view];
+  RNSidebarItem *view = node.view;
+  if (view) {
+    RNSidebarReactCell *cell = [outlineView makeViewWithIdentifier:RNSidebarReactCellIdentifier owner:self];
+    if (!cell) {
+      cell = [[RNSidebarReactCell alloc] initWithFrame:NSZeroRect];
+      cell.identifier = RNSidebarReactCellIdentifier;
+    }
     cell.userInterfaceLayoutDirection = _tableView.userInterfaceLayoutDirection;
+    [cell bindItem:view];
     return cell;
   }
 

@@ -343,6 +343,68 @@ int main() { @autoreleasepool {
   NSView *plainCell = plainRow.superview;
   CHECK(NSWidth(plainRow.frame) == NSWidth(plainCell.bounds));
 
+  {
+    RNSidebar *view = [RNSidebar new];
+    [view updateProps:std::make_shared<SidebarProps>() oldProps:nullptr];
+    NSOutlineView *table = Table(view);
+    NSMutableArray<RNSidebarItem *> *rows = [NSMutableArray new];
+    [rows addObject:Item(view, 0, "folder", false, 28, false, 28)];
+    rows[0].accessibilityLabel = @"Folder";
+    for (int row = 1; row <= 64; row++) {
+      auto id = "file" + std::to_string(row);
+      RNSidebarItem *item = Item(view, row, id.c_str(), true, 28, false, 28, "folder", false, row % 2 ? row : -1);
+      item.accessibilityLabel = @(id.c_str());
+      [rows addObject:item];
+    }
+    Lay(view, window, LayoutDirection::LeftToRight);
+    NSHashTable<NSView *> *oldCells = [NSHashTable new];
+    BOOL reused = NO;
+    for (NSInteger firstRow : {0, 16, 33, 48, 0}) {
+      BOOL rememberCells = oldCells.count == 0;
+      NSClipView *clip = table.enclosingScrollView.contentView;
+      [clip scrollToPoint:NSMakePoint(0, NSMinY([table rectOfRow:firstRow]))];
+      [window displayIfNeeded];
+      for (NSInteger row = firstRow; row < firstRow + 5; row++) {
+        NSView *cell = [table viewAtColumn:0 row:row makeIfNecessary:YES];
+        RNSidebarItem *item = rows[row];
+        if (rememberCells) [oldCells addObject:cell];
+        else if (firstRow != 0 && [oldCells containsObject:cell]) reused = YES;
+        CHECK(item.superview == cell && [table rowForView:item] == row);
+        NSUInteger reactSubviews = 0;
+        for (NSView *subview in cell.subviews) {
+          if ([subview isKindOfClass:RNSidebarItem.class]) reactSubviews++;
+        }
+        CHECK(reactSubviews == 1);
+        CHECK([[view outlineView:table typeSelectStringForTableColumn:nil item:[table itemAtRow:row]] isEqual:item.accessibilityLabel]);
+        NSTextField *field = [cell valueForKey:@"countField"];
+        if (row % 2) {
+          CHECK(!field.hidden && [field.stringValue isEqual:[@(row) stringValue]]);
+          CHECK(NSMaxX(item.frame) <= NSMinX(field.frame));
+        } else {
+          CHECK(!field || (field.hidden && field.stringValue.length == 0));
+          CHECK(NSEqualRects(item.frame, cell.bounds));
+        }
+      }
+    }
+    CHECK(reused);
+
+    id folder = [table itemAtRow:0];
+    [table collapseItem:folder];
+    CHECK(table.numberOfRows == 1);
+    [table expandItem:folder];
+    CHECK(table.numberOfRows == 65);
+    RNSidebarItem *removed = rows[1];
+    [view unmountChildComponentView:removed index:1];
+    CHECK(table.numberOfRows == 64 && removed.superview == nil);
+    NSView *firstFileCell = [table viewAtColumn:0 row:1 makeIfNecessary:YES];
+    CHECK(rows[2].superview == firstFileCell);
+    NSView *newHost = [NSView new];
+    [rows[2] removeFromSuperview];
+    [newHost addSubview:rows[2]];
+    [firstFileCell prepareForReuse];
+    CHECK(rows[2].superview == newHost);
+  }
+
   // Review fixes. A user collapse hides the selected row without deselecting it: no event, and it is selected
   // again on expand. In multiple selection, hidden selected rows stay in the reported IDs.
   {
