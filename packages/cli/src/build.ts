@@ -263,14 +263,18 @@ async function buildUnlocked(
     runtime.fingerprint = digest(runtime.fingerprint + productionHash);
   const resultFile = stateFile(root, `${mode}-build.json`);
   const { preparation, nativeConfig, nativeRoot, workspace } = await prepareMacOS(root, chosen, force);
+  const name = workspace.slice(0, -".xcworkspace".length);
   // Finder and the Dock show the bundle's file name; the executable keeps Xcode's name.
-  const product = `${readAppConfig(root).expo.name}.app`;
+  const displayName = nativeConfig.name || name;
+  const product = `${displayName.includes("/") || displayName.includes("\0") ? name : displayName}.app`;
+  const target = stateFile(root, `products/macos-${runtime.arch}/${mode}`);
+  const destination = path.join(target, product);
   const existing = existsSync(resultFile) ? readJson(resultFile) : undefined;
   const publishedRuntime = existing && readRuntime(existing.app);
   if (!force && existing &&
     existing.runtime.fingerprint === runtime.fingerprint &&
     existing.preparation?.fingerprint === preparation.fingerprint &&
-    existing.product === product &&
+    existing.app === destination &&
     publishedRuntime?.fingerprint === runtime.fingerprint &&
     (mode !== "release" || releaseArtifactsMatch(existing))
   ) {
@@ -281,11 +285,10 @@ async function buildUnlocked(
     ...preparationChanges(existing.preparation, preparation),
     ...(existing.runtime.fingerprint !== runtime.fingerprint ? ["runtime inputs changed"] : []),
     ...(publishedRuntime?.fingerprint !== existing.runtime.fingerprint ? ["published app does not match its receipt"] : []),
-    ...(existing.product !== product ? [`cached app is not ${product}`] : []),
+    ...(existing.app !== destination ? [`cached app is not ${product}`] : []),
   ];
   if (reasons.length === 0) reasons.push("cached app or source map does not match its receipt");
   console.log(`Building ${mode} runtime: ${reasons.join("; ")}.`);
-  const name = workspace.slice(0, -".xcworkspace".length);
   const configuration = mode === "release" ? "Release" : "Debug";
   const xcodeArch = macOSXcodeArchitecture(runtime.arch);
   const derived = stateFile(root, `DerivedData/macos-${runtime.arch}`);
@@ -324,7 +327,6 @@ async function buildUnlocked(
   // The scheme's product, not the first .app: a renamed app leaves its old bundle in DerivedData.
   const built = path.join(products, `${name}.app`);
   if (!existsSync(built)) throw new Error(`Build completed without ${name}.app.`);
-  const destination = stateFile(root, `products/macos-${runtime.arch}/${mode}/${product}`);
   const result: BuildResult & { product: string; preparation: NativePreparation } = {
     app: destination,
     // Older receipts may record a stale bundle selected from DerivedData.
@@ -340,7 +342,6 @@ async function buildUnlocked(
     result.runtime.fingerprint = digest(
       result.runtime.fingerprint + productionHash,
     );
-  const target = path.dirname(destination);
   const staging = `${target}.staging`;
   const stagedApp = path.join(staging, product);
   rmSync(staging, { recursive: true, force: true });
