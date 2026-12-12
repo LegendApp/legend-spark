@@ -7,7 +7,9 @@ const desktopSession = () => process.env.SPARK_DEV_SESSION === '1' || ['macos', 
 // before the application's existing Metro customizations are applied.
 exports.getDefaultConfig = (root, ...options) => {
   const requireApp = createRequire(path.join(root, 'package.json'));
-  const config = desktopSession()
+  const desktop = desktopSession();
+  if (desktop) require('@legendapp/spark-desktop-config/native-patches.cjs').guardWindowsConfig(root);
+  const config = desktop
     ? requireApp('expo-desktop-metro-config').makeMetroConfig(root, ...options)
     : requireApp('expo/metro-config').getDefaultConfig(root, ...options);
   defaults.set(path.resolve(root), { resolveRequest: config.resolver.resolveRequest, rewriteRequestUrl: config.server?.rewriteRequestUrl });

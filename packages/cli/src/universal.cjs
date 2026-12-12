@@ -24,6 +24,7 @@ exports.metroConfig = root => {
   if ((process.env.SPARK_DEV_SESSION !== "1" || !supportedPlatforms(root).some(p => ["macos", "windows"].includes(p))) && ["ios", "android", "web"].includes(platform)) {
     return require(require.resolve("expo/metro-config", { paths: [root] })).getDefaultConfig(root);
   }
+  require("@legendapp/spark-desktop-config/native-patches.cjs").guardWindowsConfig(root);
   const config = require(require.resolve("expo-desktop-metro-config", { paths: [root] })).makeMetroConfig(root);
   return require("./metro.cjs").withDesktop(config);
 };

@@ -226,11 +226,34 @@ function appPatchIssues(root) {
   return issues;
 }
 
+// Metro scans platform configs even when Expo excludes RNW from autolinking.
+function guardWindowsConfig(root, app = readManifest(path.join(root, "package.json"))) {
+  const name = "react-native-windows";
+  let directory = path.join(root, "node_modules", name);
+  if (!app.sparkWorkspacePatches) {
+    if (!app.dependencies?.[name] && !app.devDependencies?.[name] && !app.peerDependencies?.[name]) return;
+    const req = createRequire(path.resolve(root, "package.json"));
+    try { directory = path.dirname(resolveManifest(req, name)); }
+    catch (error) { if (error.code === "MODULE_NOT_FOUND") return; throw error; }
+  }
+  const file = path.join(directory, "react-native.config.js");
+  if (!fs.existsSync(file)) return;
+  const source = fs.readFileSync(file, "utf8");
+  const guard = 'if (process.platform !== "win32") { module.exports = {}; } else {\n';
+  if (source.startsWith(guard)) return;
+  const upstream = source.replace(/^if \(process\.platform !== "win32"\) \{ module\.exports = \{\}; return; \}\n/, "");
+  const temporary = `${file}.spark-${process.pid}.tmp`;
+  fs.writeFileSync(temporary, guard + upstream + "\n}\n");
+  fs.renameSync(temporary, file);
+}
+
 function prepareNativePatches(root, installed = []) {
   const manifestFile = path.join(root, "package.json");
   if (!fs.existsSync(manifestFile)) return {};
   const app = readManifest(manifestFile);
-  if (app.name !== "@legendapp/spark" && !app.dependencies?.["@legendapp/spark"] && !app.devDependencies?.["@legendapp/spark"]) return {};
+  const usesSpark = app.name === "@legendapp/spark" || !!app.dependencies?.["@legendapp/spark"] || !!app.devDependencies?.["@legendapp/spark"];
+  if (usesSpark || app.sparkWorkspacePatches) guardWindowsConfig(root, app);
+  if (!usesSpark) return {};
   validatePackageSettings(app.spark, root);
   assertRegistryVersions(root);
   const appRequire = createRequire(manifestFile);
@@ -409,4 +432,4 @@ function patchExpoComputerName(expo) {
   fs.renameSync(temporary, file);
 }
 
-module.exports = { onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };
+module.exports = { guardWindowsConfig, onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };

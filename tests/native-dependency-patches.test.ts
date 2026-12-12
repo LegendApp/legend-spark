@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -37,6 +38,34 @@ function fixture(nested = false) {
   }
   return { root, spark, packages };
 }
+
+test("a Spark app can discover a hoisted Windows package without loading Windows tools on macOS", () => {
+  const { root, packages } = fixture();
+  try {
+    const app = path.join(root, "apps/universal");
+    mkdirSync(app, { recursive: true });
+    writeFileSync(path.join(app, "package.json"), JSON.stringify({
+      dependencies: { "@legendapp/spark": "1.0.0", "react-native-windows": "0.83.2" },
+    }));
+    const windows = path.join(packages, "react-native-windows");
+    mkdirSync(windows);
+    writeFileSync(path.join(windows, "package.json"), JSON.stringify({ name: "react-native-windows", version: "0.83.2" }));
+    writeFileSync(path.join(windows, "react-native.config.js"), `
+      if (process.platform !== "win32") throw new Error("Windows CLI loaded off Windows");
+      module.exports = { platforms: { windows: { npmPackageName: "react-native-windows" } } };
+    `);
+    const discover = (platform: string) => JSON.parse(execFileSync("node", ["-e", `
+      Object.defineProperty(process, "platform", { value: process.argv[1] });
+      console.log(JSON.stringify(require("react-native-windows/react-native.config.js")));
+    `, platform], { cwd: app, encoding: "utf8", stdio: "pipe" }));
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "react-native-windows": "0.83.2" } }));
+    prepareNativePatches(root);
+    expect(() => discover("darwin")).toThrow("Windows CLI loaded off Windows");
+    prepareNativePatches(app);
+    expect(discover("darwin")).toEqual({});
+    expect(discover("win32").platforms.windows.npmPackageName).toBe("react-native-windows");
+  } finally { rmSync(root, { recursive: true, force: true }); }
+});
 
 test("normal preparation patches nested transitive dependencies, preserves cache hardlinks, and prunes camera when unused", () => {
   const { root, packages } = fixture(true);
