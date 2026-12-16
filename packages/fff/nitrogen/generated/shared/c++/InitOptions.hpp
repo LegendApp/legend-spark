@@ -41,6 +41,7 @@ namespace margelo::nitro::fff {
   struct InitOptions final {
   public:
     std::string basePath     SWIFT_PRIVATE;
+    std::optional<bool> waitForScan     SWIFT_PRIVATE;
     std::optional<std::string> frecencyDbPath     SWIFT_PRIVATE;
     std::optional<std::string> historyDbPath     SWIFT_PRIVATE;
     std::optional<bool> disableMmapCache     SWIFT_PRIVATE;
@@ -56,7 +57,7 @@ namespace margelo::nitro::fff {
 
   public:
     InitOptions() = default;
-    explicit InitOptions(std::string basePath, std::optional<std::string> frecencyDbPath, std::optional<std::string> historyDbPath, std::optional<bool> disableMmapCache, std::optional<bool> disableContentIndexing, std::optional<bool> disableWatch, std::optional<bool> aiMode, std::optional<double> cacheBudgetMaxFiles, std::optional<double> cacheBudgetMaxBytes, std::optional<double> cacheBudgetMaxFileSize, std::optional<bool> enableFsRootScanning, std::optional<bool> enableHomeDirScanning, std::optional<bool> followSymlinks): basePath(basePath), frecencyDbPath(frecencyDbPath), historyDbPath(historyDbPath), disableMmapCache(disableMmapCache), disableContentIndexing(disableContentIndexing), disableWatch(disableWatch), aiMode(aiMode), cacheBudgetMaxFiles(cacheBudgetMaxFiles), cacheBudgetMaxBytes(cacheBudgetMaxBytes), cacheBudgetMaxFileSize(cacheBudgetMaxFileSize), enableFsRootScanning(enableFsRootScanning), enableHomeDirScanning(enableHomeDirScanning), followSymlinks(followSymlinks) {}
+    explicit InitOptions(std::string basePath, std::optional<bool> waitForScan, std::optional<std::string> frecencyDbPath, std::optional<std::string> historyDbPath, std::optional<bool> disableMmapCache, std::optional<bool> disableContentIndexing, std::optional<bool> disableWatch, std::optional<bool> aiMode, std::optional<double> cacheBudgetMaxFiles, std::optional<double> cacheBudgetMaxBytes, std::optional<double> cacheBudgetMaxFileSize, std::optional<bool> enableFsRootScanning, std::optional<bool> enableHomeDirScanning, std::optional<bool> followSymlinks): basePath(basePath), waitForScan(waitForScan), frecencyDbPath(frecencyDbPath), historyDbPath(historyDbPath), disableMmapCache(disableMmapCache), disableContentIndexing(disableContentIndexing), disableWatch(disableWatch), aiMode(aiMode), cacheBudgetMaxFiles(cacheBudgetMaxFiles), cacheBudgetMaxBytes(cacheBudgetMaxBytes), cacheBudgetMaxFileSize(cacheBudgetMaxFileSize), enableFsRootScanning(enableFsRootScanning), enableHomeDirScanning(enableHomeDirScanning), followSymlinks(followSymlinks) {}
 
   public:
     friend bool operator==(const InitOptions& lhs, const InitOptions& rhs) = default;
@@ -73,6 +74,7 @@ namespace margelo::nitro {
       jsi::Object obj = arg.asObject(runtime);
       return margelo::nitro::fff::InitOptions(
         JSIConverter<std::string>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "basePath"))),
+        JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "waitForScan"))),
         JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "frecencyDbPath"))),
         JSIConverter<std::optional<std::string>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "historyDbPath"))),
         JSIConverter<std::optional<bool>>::fromJSI(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "disableMmapCache"))),
@@ -90,6 +92,7 @@ namespace margelo::nitro {
     static inline jsi::Value toJSI(jsi::Runtime& runtime, const margelo::nitro::fff::InitOptions& arg) {
       jsi::Object obj(runtime);
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "basePath"), JSIConverter<std::string>::toJSI(runtime, arg.basePath));
+      obj.setProperty(runtime, PropNameIDCache::get(runtime, "waitForScan"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.waitForScan));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "frecencyDbPath"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.frecencyDbPath));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "historyDbPath"), JSIConverter<std::optional<std::string>>::toJSI(runtime, arg.historyDbPath));
       obj.setProperty(runtime, PropNameIDCache::get(runtime, "disableMmapCache"), JSIConverter<std::optional<bool>>::toJSI(runtime, arg.disableMmapCache));
@@ -113,6 +116,7 @@ namespace margelo::nitro {
         return false;
       }
       if (!JSIConverter<std::string>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "basePath")))) return false;
+      if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "waitForScan")))) return false;
       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "frecencyDbPath")))) return false;
       if (!JSIConverter<std::optional<std::string>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "historyDbPath")))) return false;
       if (!JSIConverter<std::optional<bool>>::canConvert(runtime, obj.getProperty(runtime, PropNameIDCache::get(runtime, "disableMmapCache")))) return false;

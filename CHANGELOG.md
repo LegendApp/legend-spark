@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- On macOS, `FileFinder.create()` now waits for the initial file scan. Pass `waitForScan: false` to keep the previous behavior and show progress during the scan.
+
 ## 0.0.9
 
 - Search indexed filenames and file contents on macOS with `@legendapp/spark/fff`. Each workspace has its own index, watcher and search queue.

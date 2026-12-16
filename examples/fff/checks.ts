@@ -41,15 +41,17 @@ export async function checks() {
       basePath: left, historyDbPath: root + "/history", frecencyDbPath: root + "/frecency",
     });
     opened.push(a);
-    const b = await FileFinder.create({ basePath: right });
+    assert(!(await a.getScanProgress()).isScanning, "create returned before the scan finished");
+    assert((await a.fileSearch("alpha")).items[0]?.fileName === "alpha.ts", "immediate search");
+    const b = await FileFinder.create({ basePath: right, waitForScan: false });
     opened.push(b);
-    assert(await a.waitForIndexReady(), "left index timeout");
     assert(await b.waitForScan(), "right scan timeout");
     assert((await a.getScanProgress()).scannedFilesCount === 2, "progress");
     assert((await b.fileSearch("alpha")).items.length === 0, "workspace isolation");
     assert(await a.trackQuery("alpha", left + "/src/alpha.ts"), "track query");
     assert(await a.getHistoricalQuery(0) === "alpha", "query history");
     assert(JSON.parse(await a.healthCheck(left)).version === "0.12.1", "engine version");
+    assert(await a.waitForIndexReady(), "left index timeout");
     const snapshot = root + "/index.fff";
     assert(await a.saveLayer(0, snapshot) > 0, "save snapshot");
     const mapped = await FileFinder.openMapped(left, snapshot);
@@ -123,6 +125,7 @@ export async function benchmark(basePath: string, stage: (name: string) => Promi
   const finder = await FileFinder.create({ basePath });
   const created = performance.now();
   try {
+    assert(!(await finder.getScanProgress()).isScanning, "benchmark scan incomplete");
     assert(await finder.waitForIndexReady(120000), "index timeout");
     const ready = performance.now();
     const progress = await finder.getScanProgress();

@@ -64,7 +64,12 @@ export const DropZone = () => (
 ## Workspace search (`/fff`, macOS only)
 
 Import `FileFinder` from `@legendapp/spark/fff` in macOS code. Build a custom
-runtime and keep one finder per open workspace. For a one-off search:
+runtime and keep one finder per open workspace.
+
+`create()` waits up to 120 seconds for initial file discovery and rejects on timeout.
+Content indexing continues in the background. Pass `waitForScan: false` to get
+the finder early, read `getScanProgress()` and call `waitForScan()` before relying
+on complete results. Use `waitForIndexReady()` before changing index layers.
 
 ```ts
 import { FileFinder } from "@legendapp/spark/fff";
@@ -72,7 +77,6 @@ import { FileFinder } from "@legendapp/spark/fff";
 async function search(basePath: string, query: string) {
   const finder = await FileFinder.create({ basePath });
   try {
-    if (!await finder.waitForIndexReady(30_000)) throw new Error("Index timeout");
     const files = await finder.fileSearch(query, { pageSize: 20 });
     const content = await finder.grep(query, { mode: "plain", pageSize: 30 });
     return { files, content };

@@ -2,6 +2,8 @@ import type { HybridObject } from "react-native-nitro-modules";
 
 export interface InitOptions {
   basePath: string;
+  /** Wait for initial file discovery (up to 120 seconds). Set false to observe scan progress. */
+  waitForScan?: boolean;
   frecencyDbPath?: string;
   historyDbPath?: string;
   disableMmapCache?: boolean;

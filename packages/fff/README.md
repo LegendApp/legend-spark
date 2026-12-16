@@ -12,12 +12,16 @@ For SDK development on macOS, install rustup. Packing Spark builds the archive i
 
 ## Search
 
+`create()` waits up to 120 seconds for initial file discovery and rejects on timeout.
+Content indexing continues in the background. Pass `waitForScan: false` to get
+the finder early, read `getScanProgress()` and call `waitForScan()` before relying
+on complete results. Use `waitForIndexReady()` before changing index layers.
+
 ```ts
 import { FileFinder } from "@legendapp/spark/fff";
 
 const finder = await FileFinder.create({ basePath: "/absolute/project" });
 try {
-  if (!(await finder.waitForIndexReady(30_000))) throw new Error("Index timeout");
   const files = await finder.fileSearch("src/index:42", { pageSize: 20 });
   const page = await finder.grep("*.ts export function", {
     mode: "plain",

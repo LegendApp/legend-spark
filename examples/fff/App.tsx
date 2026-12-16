@@ -32,17 +32,20 @@ function Workspace({ path }: { path: string }) {
     let active = true;
     let instance: FileFinder | undefined;
     async function open() {
-      const f = await FileFinder.create({ basePath: path });
+      const f = await FileFinder.create({ basePath: path, waitForScan: false });
       if (!active) return f.dispose();
       instance = f;
       const progress = await f.getScanProgress();
       if (active) setStatus("Indexing · " + progress.scannedFilesCount + " files");
-      if (!await f.waitForIndexReady(120000)) throw new Error("Index timeout");
+      if (!await f.waitForScan(120000)) throw new Error("Scan timeout");
       if (!active) return;
       if (!await f.waitForWatcher()) throw new Error("Watcher timeout");
       if (!active) return;
       await f.watch(() => { if (active) refresh(n => n + 1); });
-      if (active) setFinder(f);
+      const { scannedFilesCount } = await f.getScanProgress();
+      if (!active) return;
+      setStatus(scannedFilesCount + " files at open · watching");
+      setFinder(f);
     }
     open().catch(error => { if (active) setStatus(String(error)); });
     return () => { active = false; instance?.dispose(); };
@@ -53,9 +56,6 @@ function Workspace({ path }: { path: string }) {
     let current = true;
     finder.cancelSearches();
     async function search(f: FileFinder) {
-      const progress = await f.getScanProgress();
-      if (!current) return;
-      setStatus(progress.scannedFilesCount + " files · watching");
       if (!query) return setRows([]);
       const files = await f.fileSearch(query, { pageSize: 8 });
       if (!current) return;

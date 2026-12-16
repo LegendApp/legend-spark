@@ -17,6 +17,8 @@ On launch, the app runs integration checks against two temporary directories. It
 
 For a benchmark, set `repository` in the copied config.ts to an absolute checkout path and `report` to a new writable JSON path outside that checkout before building. The app writes the test outcome and raw timings in milliseconds. It writes a sibling .stage file with baseline, indexed and closed markers and holds each state for 500 ms for RSS sampling. Sample the app PID with `ps -o rss= -p "$pid"` every 100 ms. The first samples at each marker capture the settled state before work resumes. RSS includes Hermes, native caches, memory maps and the allocator.
 
+Creation now includes the initial file scan. The historical sample below measured creation before the scan.
+
 The benchmark starts after fixture checks, creates a fresh finder, waits for indexing, warms each query once, then measures 50 sequential filename and 50 plain content searches through JS with a requested page size of 30. The final burst submits 60 changing no-match queries with a 20 ms enforced budget and a 16 ms timer between requests. The report includes timer gaps and latency to the final matching query. These measure JS scheduling and result delivery, not rendered frames.
 
 ## Sample run

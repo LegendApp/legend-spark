@@ -320,7 +320,12 @@ class Finder final : public HybridFileFinderSpec {
 };
 
 using Instance = shared_ptr<HybridFileFinderSpec>;
-Instance finder(FffResult* raw) { return make_shared<Finder>(take<void, fff_destroy>(raw)); }
+Instance finder(FffResult* raw, bool waitForScan) {
+  auto handle = take<void, fff_destroy>(raw);
+  if (waitForScan && !checked(fff_wait_for_scan(handle.get(), 120'000))->int_value)
+    throw runtime_error("fff initial scan timed out after 120 seconds");
+  return make_shared<Finder>(std::move(handle));
+}
 
 }  // namespace
 
@@ -341,12 +346,12 @@ Async<Instance> HybridFffFactory::create(const InitOptions& o) {
     options.enable_fs_root_scanning = o.enableFsRootScanning.value_or(false);
     options.enable_home_dir_scanning = o.enableHomeDirScanning.value_or(false);
     options.follow_symlinks = o.followSymlinks.value_or(false);
-    return finder(fff_create_instance_with(&options));
+    return finder(fff_create_instance_with(&options), o.waitForScan.value_or(true));
   });
 }
 
 Async<Instance> HybridFffFactory::openMapped(const string& base, const string& path) {
-  return Promise<Instance>::async([base, path] { return finder(fff_open_mapped_index(str(base), str(path))); });
+  return Promise<Instance>::async([base, path] { return finder(fff_open_mapped_index(str(base), str(path)), false); });
 }
 
 Async<string> HybridFffFactory::healthCheckStatic(const optional<string>& path) {
