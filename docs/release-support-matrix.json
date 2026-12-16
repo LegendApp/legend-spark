@@ -351,6 +351,66 @@
       }
     },
     {
+      "path": "./fff",
+      "sourceTarget": "./fff.ts",
+      "kind": "runtime-api",
+      "scope": "macos-only",
+      "provider": "@legendapp/spark-fff",
+      "intendedTargets": [
+        "macos"
+      ],
+      "relatedCatalogCases": [],
+      "verification": {
+        "unitTests": [
+          "tests/package-distribution.test.ts"
+        ],
+        "portableCommand": "bun run test",
+        "platformAcceptance": {
+          "macos-arm64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform macos; docs/desktop-manual-acceptance.md, examples/fff/README.md"
+          },
+          "macos-x64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md, examples/fff/README.md"
+          },
+          "windows-x64": {
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
+          },
+          "windows-arm64": {
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
+          },
+          "ios": {
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
+          },
+          "android": {
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
+          },
+          "web": {
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
+          }
+        }
+      },
+      "providerSources": [
+        "packages/fff/package.json"
+      ],
+      "platformSourceEvidence": {
+        "macos": [
+          "packages/fff/cpp/",
+          "packages/fff/RNFff.podspec"
+        ],
+        "windows": [],
+        "ios": [],
+        "android": [],
+        "web": []
+      }
+    },
+    {
       "path": "./files",
       "sourceTarget": "./files.ts",
       "kind": "runtime-api",

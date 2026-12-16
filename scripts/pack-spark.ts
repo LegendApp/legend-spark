@@ -37,6 +37,9 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
     await command(["tar", "-xzf", archive, "--strip-components=1", "-C", destination], root);
   }
   try {
+    if (process.platform === "darwin") {
+      await command(["bash", "packages/fff/scripts/build.sh", "--if-needed"], root);
+    }
     const directories = readdirSync(path.join(root, "packages")).filter(name => existsSync(path.join(root, "packages", name, "package.json"))).sort();
     const packages = directories.map(directory => ({ directory, json: JSON.parse(readFileSync(path.join(root, "packages", directory, "package.json"), "utf8")) }))
       .filter(pkg => pkg.json.private === true || pkg.json.name === "@legendapp/spark");

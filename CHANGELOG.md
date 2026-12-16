@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.9
+
+- Search indexed filenames and file contents on macOS with `@legendapp/spark/fff`. Each workspace has its own index, watcher and search queue.
+- Metro skips Windows CLI probes when Spark apps start on macOS.
+
 ## 0.0.8
 
 macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified

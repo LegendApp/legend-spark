@@ -23,6 +23,9 @@ test("single Spark archive resolves public exports and preserves private native 
     const entries: string[] = [];
     tar.t({ file: path.join(root, file), sync: true, onReadEntry: (entry: { path: string }) => entries.push(entry.path) });
     expect(entries.length).toBeGreaterThan(0);
+    if (process.platform === "darwin") {
+      expect(entries).toContain("package/vendor/node_modules/@legendapp/spark-fff/lib/libfff_c.a");
+    }
     expect(entries.every(name => name.startsWith("package/") && !name.split("/").some(part => part.startsWith("._")))).toBe(true);
     const app = path.join(root, "consumer");
     const destination = path.join(app, "node_modules/@legendapp/spark");
@@ -243,6 +246,7 @@ test("single Spark archive resolves public exports and preserves private native 
     const selected = selection(native, new Set([menus.name]));
     expect(selected.included.map(pkg => pkg.name)).toContain(menus.name);
     expect(selected.excluded.map(pkg => pkg.name)).toContain("@legendapp/spark-file-system");
+    expect(selected.excluded.map(pkg => pkg.name)).toContain("@legendapp/spark-fff");
     writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: {
       "@legendapp/spark": VERSION, "react-native-vision-camera": "5.2.3", "react-native-nitro-image": "0.15.2",
     } }));
@@ -264,7 +268,7 @@ test("single Spark archive resolves public exports and preserves private native 
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-}, 120_000);
+}, 600_000);
 
 
 test("Create Spark archive is peer-free and runs without installing the framework", async () => {

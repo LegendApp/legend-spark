@@ -71,6 +71,7 @@
     "./windows/macos",
     "./diagnostics",
     "./ai",
+    "./fff",
     "./ai/codex",
     "./ui/swipe",
     "./ui/progress",

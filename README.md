@@ -389,6 +389,10 @@ forwarding. Native compilation and acceptance remain tracked in
 See [extension development](docs/extensions.md) for adding a native library or
 replacing a backend while preserving a framework contract.
 
+## Workspace search
+
+Import `FileFinder` from [`@legendapp/spark/fff`](packages/fff/README.md) for indexed filename and content search on macOS. See the [example and benchmark](examples/fff/README.md). A first macOS SDK pack from source requires rustup to build the universal static library. Apps using the packed SDK need no Rust installation.
+
 ## Native helper example
 
 Use an app-supplied executable for work outside Hermes. The framework packages

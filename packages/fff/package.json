@@ -1,0 +1,41 @@
+{
+  "name": "@legendapp/spark-fff",
+  "version": "0.0.8",
+  "description": "In-process fff search for React Native macOS",
+  "license": "MIT",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "types": "src/index.ts",
+  "files": [
+    "FFF-LICENSE",
+    "src",
+    "cpp",
+    "lib/libfff_c.a",
+    "scripts",
+    "nitrogen",
+    "nitro.json",
+    "*.podspec",
+    "react-native.config.js"
+  ],
+  "scripts": {
+    "generate": "nitrogen && find nitrogen/generated -type f -exec perl -pi -e 's/[ \\t]+$//' {} +",
+    "build:native": "bash scripts/build.sh"
+  },
+  "peerDependencies": {
+    "react-native": "0.83.10"
+  },
+  "devDependencies": {
+    "nitrogen": "0.37.0"
+  },
+  "private": true,
+  "dependencies": {
+    "react-native-nitro-modules": "0.37.0"
+  },
+  "spark": {
+    "sdk": true,
+    "nativeModules": true,
+    "requires": [
+      "react-native-nitro-modules"
+    ]
+  }
+}

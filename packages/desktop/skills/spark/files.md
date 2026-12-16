@@ -1,6 +1,6 @@
-# Files, dialogs and drag and drop
+# Files, workspace search, dialogs and drag and drop
 
-Exports: `@legendapp/spark/files`, `/dialogs`, `/drag-drop`.
+Exports: `@legendapp/spark/files`, `/fff`, `/dialogs`, `/drag-drop`.
 
 ## Where data goes
 
@@ -60,6 +60,32 @@ export const DropZone = () => (
   </DragDropView>
 );
 ```
+
+## Workspace search (`/fff`, macOS only)
+
+Import `FileFinder` from `@legendapp/spark/fff` in macOS code. Build a custom
+runtime and keep one finder per open workspace. For a one-off search:
+
+```ts
+import { FileFinder } from "@legendapp/spark/fff";
+
+async function search(basePath: string, query: string) {
+  const finder = await FileFinder.create({ basePath });
+  try {
+    if (!await finder.waitForIndexReady(30_000)) throw new Error("Index timeout");
+    const files = await finder.fileSearch(query, { pageSize: 20 });
+    const content = await finder.grep(query, { mode: "plain", pageSize: 30 });
+    return { files, content };
+  } finally {
+    await finder.close();
+  }
+}
+```
+
+For live search, call `cancelSearches()` before submitting a new query, handle
+cancellation rejections and ignore stale responses. Pass `nextCursor` as `cursor`
+to continue grep with the same query. Highlight offsets count UTF-8 bytes.
+Await `waitForWatcher()` before edits and use `watch` to refresh visible results.
 
 ## Platforms
 

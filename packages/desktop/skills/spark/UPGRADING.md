@@ -774,3 +774,15 @@ catch (error) {
 
 Run `spark upgrade`, `spark doctor`, and the app's typecheck and tests. Rebuild
 custom macOS hosts for the new native modules and fixes.
+
+## 0.0.9
+
+Breaking: no
+
+Existing apps need no source or configuration changes. Restart Metro after upgrading
+and check that desktop startup on macOS skips the Windows CLI probes.
+
+To add indexed search on macOS, import `FileFinder` from `@legendapp/spark/fff`
+and rebuild the native runtime with `spark build --dev`. No separate dependency
+is required. Keep one finder per workspace and await `finder.close()` on teardown.
+Verify that editing a known file updates results after the watcher reports the change.
