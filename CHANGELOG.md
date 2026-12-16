@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.0.10
 
-- On macOS, `FileFinder.create()` now waits for the initial file scan. Pass `waitForScan: false` to keep the previous behavior and show progress during the scan.
+- [Behavior change] On macOS, `FileFinder.create()` now waits for the initial file scan. Pass `waitForScan: false` to keep the previous behavior and show progress during the scan.
 
 ## 0.0.9
 

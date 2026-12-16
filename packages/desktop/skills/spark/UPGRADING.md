@@ -786,3 +786,32 @@ To add indexed search on macOS, import `FileFinder` from `@legendapp/spark/fff`
 and rebuild the native runtime with `spark build --dev`. No separate dependency
 is required. Keep one finder per workspace and await `finder.close()` on teardown.
 Verify that editing a known file updates results after the watcher reports the change.
+
+## 0.0.10
+
+Breaking: no
+
+On macOS, `FileFinder.create()` now resolves after the initial filesystem scan.
+It rejects if the scan takes longer than 120 seconds. Content indexing and
+watcher startup can still be in progress.
+
+```ts
+// Before
+const finder = await FileFinder.create({ basePath });
+if (!(await finder.waitForScan())) throw new Error("Scan timed out");
+```
+
+```ts
+// After
+const finder = await FileFinder.create({ basePath });
+const files = await finder.fileSearch("index");
+```
+
+If your UI displays progress or lets users cancel during the scan, use
+`FileFinder.create({ basePath, waitForScan: false })` to keep the previous
+behavior. Keep `waitForIndexReady()` before changing index layers and
+`waitForWatcher()` before edits that the watcher must observe.
+
+Rebuild the native runtime with `spark build --dev`. Open a workspace and verify
+that the first query finds a known file. If you opted out, check that progress
+appears while a large folder is scanning and that closing it releases the finder.
