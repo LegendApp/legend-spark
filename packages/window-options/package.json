@@ -1,6 +1,6 @@
 {
   "name": "@legendapp/spark-window-options",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "license": "MIT",
   "main": "index.cjs",
   "types": "index.d.ts",

@@ -1,6 +1,6 @@
 {
   "name": "@legendapp/spark-desktop-app",
-  "version": "0.0.8",
+  "version": "0.0.9",
   "license": "MIT",
   "main": "src/index",
   "react-native": "src/index",
