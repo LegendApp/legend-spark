@@ -45,8 +45,8 @@ interface TextInputCommonProps extends Omit<ControlProps, "ref" | "style"> {
   ref?: Ref<TextInputRef> | RefObject<ControlRef | null>;
   /** View styles plus text `color` and `fontSize`. Padding insets the text. */
   style?: StyleProp<ViewStyle & Pick<TextStyle, "color" | "fontSize">>;
-  /** `borderless` drops the native bezel and background, so a `style` border is the only border. Defaults to `default`. */
-  variant?: "default" | "borderless";
+  /** `borderless` drops the native bezel and background, so a `style` border is the only border. `search` is a single-line search field. */
+  variant?: "default" | "borderless" | "search";
   /** Shown while the input is empty. */
   placeholder?: string;
   /** Several lines that wrap and scroll (an NSTextView on macOS, a `textarea` on web); Return inserts a newline. Defaults to one line. */

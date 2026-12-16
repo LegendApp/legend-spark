@@ -13,7 +13,7 @@ export interface NativeProps extends ViewProps {
   eventCount?: Int32;
   handlesSubmit?: WithDefault<boolean, false>;
   showFocusRing?: WithDefault<boolean, true>;
-  variant?: WithDefault<"default" | "borderless", "default">;
+  variant?: WithDefault<"default" | "borderless" | "search", "default">;
   maxLength?: WithDefault<Int32, -1>;
   autoFocus?: WithDefault<boolean, false>;
   // Flattened from `style`.

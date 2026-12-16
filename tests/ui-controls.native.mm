@@ -371,6 +371,20 @@ int main() { @autoreleasepool {
   // Multiline padding moves the text container's origin and narrows it.
   assert(tallTextView.textContainerOrigin.x == 22 && tallTextView.textContainerInset.width == 17);
   [tall blur];
+  auto searchInputProps = std::make_shared<SparkTextInputProps>();
+  searchInputProps->variant = SparkTextInputVariant::Search;
+  searchInputProps->placeholder = "Search";
+  Update(tall, searchInputProps);
+  NSSearchField *nativeSearch = [tall valueForKey:@"field"];
+  assert([nativeSearch isKindOfClass:NSSearchField.class] && [nativeSearch.stringValue isEqual:@"Ask anything"]);
+  assert(fabs(NSMidY(nativeSearch.frame) - 30) <= 1 && NSHeight(nativeSearch.frame) == nativeSearch.intrinsicContentSize.height);
+  [tall focus];
+  NSText *searchEditor = nativeSearch.currentEditor;
+  editing = [tall convertRect:searchEditor.frame fromView:searchEditor.superview];
+  assert(searchEditor && fabs(NSMidY(editing) - 30) <= 2 && "search editor centered in the row");
+  [tall blur];
+  Update(tall, std::make_shared<SparkTextInputProps>());
+  assert(![[tall valueForKey:@"field"] isKindOfClass:NSSearchField.class]);
   // autoFocus focuses once the view joins a window, and only for its first props.
   RNSparkTextInput *autoInput = [RNSparkTextInput new];
   autoInput->_eventEmitter = std::make_shared<SparkTextInputEventEmitter>();

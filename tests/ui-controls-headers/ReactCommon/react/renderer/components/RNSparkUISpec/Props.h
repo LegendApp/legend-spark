@@ -9,7 +9,7 @@ struct SharedColor { NSColor *color; explicit operator bool() const { return col
 inline int channel(SharedColor value, int index) { CGFloat c[4]; [value.color getRed:&c[0] green:&c[1] blue:&c[2] alpha:&c[3]]; return (int)(c[index] * 255); }
 inline int redFromColor(SharedColor value) { return channel(value, 0); } inline int greenFromColor(SharedColor value) { return channel(value, 1); }
 inline int blueFromColor(SharedColor value) { return channel(value, 2); } inline int alphaFromColor(SharedColor value) { return channel(value, 3); }
-enum class SparkTextInputVariant { Default, Borderless };
+enum class SparkTextInputVariant { Default, Borderless, Search };
 struct SparkTextInputProps : Props {
   std::string defaultText, text, testId, accessibilityLabel, placeholder;
   bool controlled = false, disabled = false, multiline = false, handlesSubmit = false, autoFocus = false;

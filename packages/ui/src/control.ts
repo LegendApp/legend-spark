@@ -56,13 +56,14 @@ export function validateRadioGroup(props: RadioGroupProps) {
 }
 export function useTextValue(props: TextInputProps) {
   const { macos, variant, maxLength, autoFocus } = props;
+  if (variant === "search" && props.multiline) throw new SparkError("E_INVALID_ARGUMENT", "Search fields must be single-line");
   if (macos !== undefined) {
     if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "TextInput macos options require macOS");
     if (!macos || typeof macos !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
     for (const key of Object.keys(macos)) if (key !== "showFocusRing") throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown TextInput macos option: ${key}`);
     if (macos.showFocusRing !== undefined && typeof macos.showFocusRing !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput macos options");
   }
-  if ((variant !== undefined && variant !== "default" && variant !== "borderless") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
+  if ((variant !== undefined && variant !== "default" && variant !== "borderless" && variant !== "search") || (maxLength !== undefined && (!Number.isInteger(maxLength) || maxLength < 0 || maxLength > 2147483647)) ||
     (autoFocus !== undefined && typeof autoFocus !== "boolean") || [props.onFocus, props.onBlur, props.onSubmitEditing].some(callback => callback !== undefined && typeof callback !== "function")) {
     throw new SparkError("E_INVALID_ARGUMENT", "Invalid TextInput options");
   }

@@ -40,14 +40,14 @@ test("desktop controlled input acknowledges edits even when its value is unchang
   after.onTextChange(event("bad", NaN)); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
   await act(async () => rendered.unmount()); rendered = undefined; after.onTextChange(event("late", 3)); expect(onChangeText).toHaveBeenCalledTimes(2);
 });
-test("desktop input takes focus, blur and handled single-line Return on its props and ref", async () => {
+test.each(["borderless", "search"] as const)("desktop %s input takes focus, blur and handled single-line Return on its props and ref", async variant => {
   const ref = createRef<TextInputRef>();
   const onFocus = vi.fn(), onBlur = vi.fn(), onSubmitEditing = vi.fn();
   const target = { measureInWindow: vi.fn() };
-  const props = { ref, onFocus, onBlur, onSubmitEditing, maxLength: 4, autoFocus: true, variant: "borderless" as const, macos: { showFocusRing: false } };
+  const props = { ref, onFocus, onBlur, onSubmitEditing, maxLength: 4, autoFocus: true, variant, macos: { showFocusRing: false } };
   await act(async () => { rendered = create(React.createElement(TextInput, props), { createNodeMock: () => target }); });
   const native = rendered.root.findByType("SparkTextInput").props;
-  expect(native).toMatchObject({ handlesSubmit: true, maxLength: 4, autoFocus: true, variant: "borderless", showFocusRing: false });
+  expect(native).toMatchObject({ handlesSubmit: true, maxLength: 4, autoFocus: true, variant, showFocusRing: false });
   ref.current!.focus();
   ref.current!.blur();
   expect(commands.focus).toHaveBeenCalledWith(target);
@@ -61,7 +61,7 @@ test("desktop input takes focus, blur and handled single-line Return on its prop
   expect(onBlur).toHaveBeenCalledTimes(1);
   expect(onSubmitEditing).toHaveBeenCalledTimes(1);
 
-  await act(async () => rendered.update(React.createElement(TextInput, { ...props, multiline: true })));
+  await act(async () => rendered.update(React.createElement(TextInput, { ...props, variant: "default", multiline: true })));
   expect(rendered.root.findByType("SparkTextInput").props.handlesSubmit).toBeUndefined();
   await act(async () => rendered.update(React.createElement(TextInput, { ...props, disabled: true })));
   const disabled = rendered.root.findByType("SparkTextInput").props;
@@ -78,7 +78,7 @@ test("desktop input takes focus, blur and handled single-line Return on its prop
 test.each(["focusRef", "onSubmitEditing", "unknownOption"])("macOS input rejects the %s macos option", async key => {
   await expect(mount(React.createElement(TextInput, { macos: { [key]: vi.fn() } as never }))).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
 });
-test.each([{ variant: "bordered" }, { maxLength: -1 }, { maxLength: 1.5 }, { autoFocus: "yes" }, { onFocus: "focus" }, { macos: { showFocusRing: "no" } }])("input rejects invalid options %o", async options => {
+test.each([{ variant: "search", multiline: true }, { variant: "bordered" }, { maxLength: -1 }, { maxLength: 1.5 }, { autoFocus: "yes" }, { onFocus: "focus" }, { macos: { showFocusRing: "no" } }])("input rejects invalid options %o", async options => {
   await expect(mount(React.createElement(TextInput, options as never))).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
 });
 test("other platforms retain regular text inputs and reject macOS options", async () => {

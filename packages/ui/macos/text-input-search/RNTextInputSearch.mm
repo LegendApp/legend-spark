@@ -24,9 +24,6 @@ static NSAppearance *RNTextInputSearchAppearanceForName(NSString *appearanceName
 
 // On macOS 26 NSSearchField draws its magnifier and cancel button in subviews it creates lazily, and those
 // read their own direction rather than the field's.
-@interface RNTextInputSearchField : NSSearchField
-@end
-
 @implementation RNTextInputSearchField
 - (void)setUserInterfaceLayoutDirection:(NSUserInterfaceLayoutDirection)direction
 {
@@ -68,7 +65,6 @@ static NSAppearance *RNTextInputSearchAppearanceForName(NSString *appearanceName
     _textField = [RNTextInputSearchField new];
     _textField.delegate = self;
     _textField.focusRingType = NSFocusRingTypeNone;
-    _textField.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     [self addSubview:_textField];
 #else
     _textField = [UIView new];
@@ -165,7 +161,11 @@ static NSAppearance *RNTextInputSearchAppearanceForName(NSString *appearanceName
 - (void)layoutSubviews
 {
   [super layoutSubviews];
+#if TARGET_OS_OSX
+  _textField.frame = RNSparkSearchFrame(self.bounds, _textField.intrinsicContentSize.height);
+#else
   _textField.frame = self.bounds;
+#endif
 }
 
 - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics

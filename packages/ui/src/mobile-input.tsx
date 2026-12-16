@@ -13,10 +13,10 @@ export function TextInput(props: TextInputProps) {
   const onSubmit = multiline ? undefined : props.onSubmitEditing;
   return <RNTextInput ref={ref} value={state.controlled ? state.text : undefined} defaultValue={state.defaultText}
     onChangeText={text => { if (control.active()) props.onChangeText?.(text); }} editable={!control.disabled} multiline={multiline} placeholder={props.placeholder}
-    maxLength={props.maxLength} autoFocus={props.autoFocus}
+    returnKeyType={variant === "search" ? "search" : undefined} maxLength={props.maxLength} autoFocus={props.autoFocus}
     onFocus={onFocus && (() => { if (control.active()) onFocus(); })}
     onBlur={onBlur && (() => { if (control.mounted()) onBlur(); })}
     onSubmitEditing={onSubmit && (() => { if (control.active()) onSubmit(); })} submitBehavior={onSubmit ? "submit" : undefined}
     accessibilityLabel={props.accessibilityLabel} accessibilityState={{ disabled: control.disabled }} testID={props.testID}
-    style={[{ width: 240, height: multiline ? 88 : 44, textAlignVertical: multiline ? "top" : "center" }, variant === "default" && bezel, props.style]} />;
+    style={[{ width: 240, height: multiline ? 88 : 44, textAlignVertical: multiline ? "top" : "center" }, variant !== "borderless" && bezel, props.style]} />;
 }

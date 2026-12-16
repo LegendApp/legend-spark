@@ -45,7 +45,7 @@ export function TextInput(props: TextInputProps) {
     // Safari reports isComposing false on the Enter that confirms an IME choice, but keyCode 229.
     onKeyDown: onSubmit && ((event: { key: string; nativeEvent: { isComposing?: boolean; keyCode?: number } }) => { if (event.key === "Enter" && !event.nativeEvent.isComposing && event.nativeEvent.keyCode !== 229 && control.active()) onSubmit(); }) };
   return <View ref={control.ref} style={[{ width: 240, height: multiline ? 80 : 36 }, frame]} testID={props.testID}>
-    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type="text" {...field} />}
+    {multiline ? <textarea ref={input as never} {...field} /> : <input ref={input as never} type={variant === "search" ? "search" : "text"} {...field} />}
   </View>;
 }
 function useSelection(props: SelectProps) {

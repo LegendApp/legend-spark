@@ -1,5 +1,6 @@
 #import "RNSparkTextInput.h"
 #import "RNSparkLayoutDirection.h"
+#import "text-input-search/RNTextInputSearch.h"
 #import <React/RCTConversions.h>
 #import <react/renderer/components/RNSparkUISpec/ComponentDescriptors.h>
 #import <react/renderer/components/RNSparkUISpec/EventEmitters.h>
@@ -12,6 +13,7 @@ using namespace facebook::react;
 // marked text pass. The check runs before NSTextView registers undo, and the part that fits is inserted after AppKit's
 // own edit returns, so undo sees one ordinary edit. Both the field editor and the multiline view use this class.
 @interface RNSparkLimitedTextView : NSTextView
++ (instancetype)fieldEditor;
 @property (nonatomic) NSInteger maxLength;
 @end
 @implementation RNSparkLimitedTextView {
@@ -19,6 +21,13 @@ using namespace facebook::react;
   BOOL _editing;
   NSString *_fit;
   NSRange _fitRange;
+}
++ (instancetype)fieldEditor {
+  RNSparkLimitedTextView *editor = [[self alloc] initWithFrame:NSZeroRect];
+  editor.fieldEditor = YES;
+  editor.allowsUndo = YES;
+  editor.maxLength = -1;
+  return editor;
 }
 - (void)setMarkedText:(id)string selectedRange:(NSRange)selectedRange replacementRange:(NSRange)replacementRange {
   _marking = YES;
@@ -67,10 +76,14 @@ using namespace facebook::react;
 
 static const NSSize RNSparkTextViewInset = {2, 4};
 
-@interface RNSparkTextField : NSTextField
+@protocol RNSparkSingleLineInput <NSObject>
 @property (nonatomic, copy) void (^didFocus)(void);
 @property (nonatomic, readonly) RNSparkLimitedTextView *editor;
 - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view;
+@end
+
+@interface RNSparkTextField : NSTextField <RNSparkSingleLineInput>
+@property (nonatomic, copy) void (^didFocus)(void);
 @end
 
 // AppKit draws one line at the top of a taller field. This cell insets it by the view's padding and border, then centers it.
@@ -107,15 +120,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 // Like AppKit's shared field editor, typing undoes on an undo manager apart from the window's, holding one editing
 // session: the cell clears it as editing begins, so no record outlives the text it was made in.
 - (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
-- (RNSparkLimitedTextView *)editor {
-  if (!_editor) {
-    _editor = [[RNSparkLimitedTextView alloc] initWithFrame:NSZeroRect];
-    _editor.fieldEditor = YES;
-    _editor.allowsUndo = YES;
-    _editor.maxLength = -1;
-  }
-  return _editor;
-}
+- (RNSparkLimitedTextView *)editor { return _editor ?: (_editor = [RNSparkLimitedTextView fieldEditor]); }
 - (void)selectText:(id)sender {
   [super selectText:sender];
   NSText *editor = self.currentEditor;
@@ -125,6 +130,34 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   BOOL focused = [super becomeFirstResponder];
   if (focused && self.didFocus) self.didFocus();
   return focused;
+}
+@end
+
+// Preserve AppKit's search and cancel buttons while using the same length-limited field editor.
+@interface RNSparkSearchCell : NSSearchFieldCell
+@end
+@implementation RNSparkSearchCell
+- (NSTextView *)fieldEditorForView:(NSView *)view { return ((id<RNSparkSingleLineInput>)view).editor; }
+@end
+
+@interface RNSparkSearchField : RNTextInputSearchField <RNSparkSingleLineInput>
+@property (nonatomic, copy) void (^didFocus)(void);
+@end
+@implementation RNSparkSearchField {
+  RNSparkLimitedTextView *_editor;
+  NSUndoManager *_undoManager;
+}
++ (Class)cellClass { return RNSparkSearchCell.class; }
+- (RNSparkLimitedTextView *)editor { return _editor ?: (_editor = [RNSparkLimitedTextView fieldEditor]); }
+- (NSUndoManager *)undoManagerForTextView:(NSTextView *)view { return _undoManager ?: (_undoManager = [NSUndoManager new]); }
+- (BOOL)becomeFirstResponder {
+  BOOL focused = [super becomeFirstResponder];
+  if (focused && self.didFocus) self.didFocus();
+  return focused;
+}
+- (void)selectText:(id)sender {
+  [super selectText:sender];
+  if (self.currentEditor && self.window.firstResponder == self.currentEditor && self.didFocus) self.didFocus();
 }
 @end
 
@@ -166,7 +199,8 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 @end
 
 @implementation RNSparkTextInput {
-  RNSparkTextField *_field;
+  NSTextField<RNSparkSingleLineInput> *_field;
+  NSEdgeInsets _insets;
   NSScrollView *_scrollView;
   RNSparkPlaceholderTextView *_textView;
   NSUndoManager *_undoManager;
@@ -239,6 +273,7 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   else emitter->onInputBlur({});
 }
 - (void)controlTextDidEndEditing:(NSNotification *)notification {
+  if ([_field isKindOfClass:NSSearchField.class]) [[_field undoManagerForTextView:_field.editor] removeAllActions];
   NSText *editor = notification.userInfo[@"NSFieldEditor"];
   if (_focused && editor) _selectionOnBlur = editor.selectedRange;
   [self updateFocus:NO];
@@ -304,15 +339,38 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   [self setCurrentText:text];
   [self layoutSubviews];
 }
+- (void)setSearchField:(BOOL)search {
+  if ([_field isKindOfClass:NSSearchField.class] == search) return;
+  NSString *text = _field.stringValue;
+  [self abortFieldEditing];
+  [self updateFocus:NO];
+  [_field removeFromSuperview];
+  _field = search ? (NSTextField<RNSparkSingleLineInput> *)[RNSparkSearchField new] : [RNSparkTextField textFieldWithString:@""];
+  _field.delegate = self;
+  _field.didFocus = _textView.didFocus;
+  _field.stringValue = text;
+  _field.userInterfaceLayoutDirection = _textView.userInterfaceLayoutDirection;
+  _field.alignment = _textView.alignment;
+  if (!search) {
+    _field.bezelStyle = NSTextFieldRoundedBezel;
+    _field.cell.scrollable = YES;
+    _field.cell.wraps = NO;
+    _field.cell.usesSingleLineMode = YES;
+    ((RNSparkTextFieldCell *)_field.cell).insets = _insets;
+  }
+  if (!_multiline) [self addSubview:_field];
+  [self layoutSubviews];
+}
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps {
   const auto &value = *std::static_pointer_cast<const SparkTextInputProps>(props);
+  [self setSearchField:value.variant == SparkTextInputVariant::Search];
   [self setMultiline:value.multiline];
   _handlesSubmit = value.handlesSubmit;
   const NSFocusRingType focusRingType = value.showFocusRing ? NSFocusRingTypeDefault : NSFocusRingTypeNone;
   if (_field.focusRingType != focusRingType) _field.focusRingType = focusRingType;
   if (!_initialized) { [self setCurrentText:[NSString stringWithUTF8String:value.defaultText.c_str()]]; _autoFocus = value.autoFocus; _initialized = YES; }
   // Borderless leaves the view's own background and border, from style, as the only chrome.
-  const BOOL bezeled = value.variant == SparkTextInputVariant::Default;
+  const BOOL bezeled = value.variant != SparkTextInputVariant::Borderless;
   if (_field.bezeled != bezeled) {
     _field.bezeled = bezeled;
     _scrollView.borderType = bezeled ? NSBezelBorder : NSNoBorder;
@@ -349,7 +407,15 @@ static const NSSize RNSparkTextViewInset = {2, 4};
 }
 - (void)layoutSubviews {
   [super layoutSubviews];
-  _field.frame = self.bounds;
+  // NSSearchField lays out its editor and buttons for its natural height, even in a taller React row.
+  if ([_field isKindOfClass:NSSearchField.class]) {
+    NSRect rect = self.bounds;
+    rect.origin.x += _insets.left;
+    rect.origin.y += _insets.top;
+    rect.size.width = MAX(0, rect.size.width - _insets.left - _insets.right);
+    rect.size.height = MAX(0, rect.size.height - _insets.top - _insets.bottom);
+    _field.frame = RNSparkSearchFrame(rect, _field.intrinsicContentSize.height);
+  } else _field.frame = self.bounds;
   _scrollView.frame = self.bounds;
   _textView.frame = NSMakeRect(0, 0, _scrollView.contentSize.width, MAX(NSHeight(_textView.frame), _scrollView.contentSize.height));
 }
@@ -357,7 +423,8 @@ static const NSSize RNSparkTextViewInset = {2, 4};
   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
   // Padding and border widths inset the text, as in React Native's TextInput.
   const auto insets = layoutMetrics.contentInsets;
-  ((RNSparkTextFieldCell *)_field.cell).insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
+  _insets = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
+  if ([_field.cell isKindOfClass:RNSparkTextFieldCell.class]) ((RNSparkTextFieldCell *)_field.cell).insets = _insets;
   _field.needsDisplay = YES;
   _textView.padding = NSEdgeInsetsMake(insets.top, insets.left, insets.bottom, insets.right);
   NSUserInterfaceLayoutDirection direction = RNSparkLayoutDirection(layoutMetrics);
