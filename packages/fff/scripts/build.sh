@@ -23,7 +23,8 @@ rustup toolchain install "$toolchain" --profile minimal --component llvm-tools-p
 cd "$work"
 export MACOSX_DEPLOYMENT_TARGET=14.0
 export CARGO_TARGET_DIR="$work/target"
-cargo +"$toolchain" build --locked --release -j 6 -p fff-c \
+# Keep upstream fat LTO while optimizing the static library for app size.
+CARGO_PROFILE_RELEASE_OPT_LEVEL=z cargo +"$toolchain" build --locked --release -j 6 -p fff-c \
   --target aarch64-apple-darwin --target x86_64-apple-darwin
 mkdir -p "$root/lib"
 # Share the unwind personality with other Rust libraries linked into the app.
