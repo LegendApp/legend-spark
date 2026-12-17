@@ -422,7 +422,10 @@ static char RNSidebarSplitViewStartupKey;
   _controller.view.frame = self.bounds;
   CGFloat sidebarWidth = MIN(_sidebarWidth,
     MAX(0, NSWidth(self.bounds) - _contentMinWidth - _controller.splitView.dividerThickness));
-  [_controller.splitView setPosition:sidebarWidth ofDividerAtIndex:0];
+  // Setting a positive divider position reopens a collapsed AppKit sidebar.
+  if (!_controller.splitViewItems.firstObject.collapsed) {
+    [_controller.splitView setPosition:sidebarWidth ofDividerAtIndex:0];
+  }
   [_controller.splitView adjustSubviews];
   [_controller.view layoutSubtreeIfNeeded];
   NSRect contentFrame = [_controller.view convertRect:_controller.view.bounds toView:_content];

@@ -111,6 +111,18 @@ static int RNComponentViewUpdateMaskLayoutMetrics=1;
 static void spin(){NSDate *until=[NSDate dateWithTimeIntervalSinceNow:0.06];while(until.timeIntervalSinceNow>0)[[NSRunLoop currentRunLoop]runMode:NSDefaultRunLoopMode beforeDate:until];}
 int main(){@autoreleasepool{
  [NSApplication sharedApplication];
+ for (bool collapsed : {true, false}) {
+   NSDictionary *config = @{@"sidebarWidth": @220, @"sidebarMinWidth": @180, @"contentMinWidth": @320, @"sidebarCollapsed": @(collapsed)};
+   auto *startup = [[RNSidebarSplitViewStartupView alloc] initWithFrame:NSMakeRect(0,0,1000,600) configuration:config];
+   NSView *body = [startup valueForKey:@"content"];
+   for (CGFloat width : {1000., 863.}) {
+     [startup setFrameSize:NSMakeSize(width, 600)];
+     [startup layout];
+     NSRect frame = [startup convertRect:body.bounds fromView:body];
+     assert(fabs(NSMinX(frame) - (collapsed ? 0 : 220)) <= 1);
+     assert(fabs(NSMaxX(frame) - width) <= 1);
+   }
+ }
  RNSidebarSplitViewComponent *v=[[RNSidebarSplitViewComponent alloc]initWithFrame:NSMakeRect(0,0,1000,600)];
  NSWindow *w=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,1000,600) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];w.contentView=v;
  [v updateEventEmitter:std::make_shared<SidebarSplitViewEventEmitter>()];
