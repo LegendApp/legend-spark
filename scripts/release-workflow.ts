@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import ts from "typescript";
@@ -54,6 +54,18 @@ export function signingProject(root: string) {
 }
 
 const releaseVersion = /^(\d+)\.(\d+)\.(\d+)(?:-next\.(\d+))?$/;
+
+export function cleanPublishedRunner(home: string, state: Pick<State, "complete" | "version">) {
+  if (!state.complete || !releaseVersion.test(state.version)) return;
+  const builds = path.join(home, "sdk-builds");
+  const version = path.join(builds, state.version);
+  const runner = path.join(version, "SparkRunner");
+  for (const folder of [builds, version, runner]) {
+    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) return;
+  }
+  rmSync(runner, { recursive: true, force: true });
+}
+
 // X.Y.Z-next.N sorts below X.Y.Z; other prerelease forms are ignored.
 const rank = (version: string) => {
   const match = releaseVersion.exec(version);

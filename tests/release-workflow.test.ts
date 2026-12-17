@@ -1,10 +1,10 @@
 import { test, expect, vi } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { applyVersionEdits, releaseTarget, releaseWorkflow, signingProject, verifyReleaseArchive, versionEdits, type Execute } from "../scripts/release-workflow.ts";
+import { applyVersionEdits, cleanPublishedRunner, releaseTarget, releaseWorkflow, signingProject, verifyReleaseArchive, versionEdits, type Execute } from "../scripts/release-workflow.ts";
 import { alreadyPublished, changelogSection, releaseNotes } from "../scripts/npm-release.ts";
 import { credentials } from "../packages/cli/src/credentials.ts";
 import { loadReleaseEnv } from "../scripts/release-env.ts";
@@ -614,4 +614,23 @@ test("a release never moves its npm channel backwards", async () => {
     expect(existsSync(path.join(f.root, ".spark/release-workflow.json"))).toBe(false);
     expect(JSON.parse(readFileSync(path.join(f.root, "package.json"), "utf8")).version).toBe("0.0.1-next.2");
   } finally { f.cleanup(); }
+});
+
+test("published Runner cleanup preserves resume inputs, sibling builds and the incremental project", () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "spark-clean-"));
+  try {
+    const builds = path.join(home, "sdk-builds");
+    const version = "1.2.3-next.4";
+    const runner = path.join(builds, version, "SparkRunner");
+    const warm = path.join(builds, "release", "SparkRunner");
+    const windows = path.join(builds, version, "windows", "SparkRunner");
+    for (const folder of [runner, warm, windows]) mkdirSync(folder, { recursive: true });
+    symlinkSync("release", path.join(builds, "1.2.2"));
+    cleanPublishedRunner(home, { version, complete: false });
+    expect(existsSync(runner)).toBe(true);
+    for (const target of ["release", "1.2.2", version, version]) cleanPublishedRunner(home, { version: target, complete: true });
+    expect(existsSync(runner)).toBe(false);
+    expect(existsSync(warm)).toBe(true);
+    expect(existsSync(windows)).toBe(true);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

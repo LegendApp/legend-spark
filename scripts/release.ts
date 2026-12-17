@@ -6,7 +6,7 @@ import { credentials } from "../packages/cli/src/credentials.ts";
 import { sparkHome } from "../packages/cli/src/local.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { requireNpmTerminal } from "./npm-release.ts";
-import { releaseWorkflow, signingProject, type Execute } from "./release-workflow.ts";
+import { cleanPublishedRunner, releaseWorkflow, signingProject, type Execute } from "./release-workflow.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 await releaseCommand(root, async () => {
@@ -71,6 +71,13 @@ await releaseCommand(root, async () => {
         process.env.SPARK_NOTARY_KEYCHAIN_PROFILE = signing.keychainProfile;
         if (signing.keychain) process.env.SPARK_SIGNING_KEYCHAIN = signing.keychain;
       }, version => path.join(sparkHome(), "sdk-builds", version, "SparkRunner"));
+      if (process.exitCode === 0) {
+        try {
+          cleanPublishedRunner(sparkHome(), JSON.parse(readFileSync(path.join(root, ".spark/release-workflow.json"), "utf8")));
+        } catch (error) {
+          console.warn("Release complete. Could not clean the published Runner build.", error);
+        }
+      }
     } finally { rmSync(lock, { force: true }); }
   }
 });
