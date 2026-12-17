@@ -153,7 +153,7 @@ export interface MacOSWindowOptions {
   toolbar?: MacOSToolbarOptions;
   /** Optional pre-React shell. Without the native split-view backend, startup uses the ordinary window content. */
   startupSplitView?: MacOSStartupSplitViewOptions | null;
-  /** Secondary windows only; the host always creates the main window. */
+  /** Reopen a secondary window with its saved frame. Supply both position and size to override that frame. */
   restoreOnLaunch?: boolean;
 }
 /** Panel class and startup shell are fixed when the native window is created. */

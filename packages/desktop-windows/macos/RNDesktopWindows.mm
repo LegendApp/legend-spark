@@ -294,7 +294,8 @@ RCT_EXPORT_MODULE(NativeDesktopWindowManager)
       if (args[@"position"] && !screen) { reject(@"E_NOT_FOUND", @"Display is disconnected", nil); return; }
       if (!screen && saved) for (NSScreen *candidate in NSScreen.screens) if ([SparkPersistentScreenId(candidate) isEqual:saved[@"persistentId"]]) { screen = candidate; break; }
       if (!screen) screen = parent ? SparkOwningScreen(parent.frame) : SparkPrimaryScreen();
-      NSDictionary *size = args[@"size"] ?: saved[@"bounds"];
+      // A launch shell already has a frame. Only an explicit position and size replace it together.
+      NSDictionary *size = restoredShell && !args[@"position"] ? saved[@"bounds"] : args[@"size"] ?: saved[@"bounds"];
       CGFloat width = size ? [size[@"width"] doubleValue] : 640, height = size ? [size[@"height"] doubleValue] : 480;
       width = MIN(MAX(width, window.minSize.width), window.maxSize.width); height = MIN(MAX(height, window.minSize.height), window.maxSize.height);
       NSRect frame = NSMakeRect(NSMidX(screen.visibleFrame) - width / 2, NSMidY(screen.visibleFrame) - height / 2, width, height);

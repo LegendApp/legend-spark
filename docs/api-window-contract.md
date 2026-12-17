@@ -126,7 +126,7 @@ getCursorPoint(): Promise<CursorPoint>; // { displayId; x; y }
 
 For a spanning window, the display containing the largest frame area is its owning display; use the primary display to break a tie. Negative local coordinates are allowed. Native adapters convert using the selected display's scale and orientation. Explicit commands targeting a disconnected display reject; restoration may fall back to the primary display and fit the window into its work area. Persisted bounds should record their coordinate format. Development data using the old format can be explicitly reset; no legacy coordinate conversion API is needed.
 
-With no creation position, use the parent display or primary display and center in its work area. Explicit size/position wins over restoration; restoration supplies only omitted geometry. Runtime dimensions support 100–20000 logical units; positions support ±10,000,000. Null constraints reset to that range. Host configuration alignment is tracked as a separate remaining unit.
+With no creation position, use the parent display or primary display and center in its work area. Explicit size and position take priority over `restoreBounds` for a new window. When macOS reopens a window through `macos.restoreOnLaunch`, `size` is the default for first use. Pass both `position` and `size` to replace the restored frame. A position alone moves the window without resizing it. Runtime dimensions support 100–20000 logical units; positions support ±10,000,000. Null constraints reset to that range. Host configuration alignment is tracked as a separate remaining unit.
 
 ### Events and close guards
 

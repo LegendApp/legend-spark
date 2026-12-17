@@ -276,6 +276,21 @@ int main() { @autoreleasepool {
     [probe close];
   }
   testSafeMode = testDriverMode = NO;
+  // A default size applies to new windows, while a precreated shell already has its launch frame.
+  NSWindow *editor = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 200) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+  editor.releasedWhenClosed = NO;
+  LegendWindowRegistry.sharedRegistry.windows[@"editor-frame"] = editor;
+  NSMutableDictionary *open = [@{ @"id": @"editor-frame", @"size": @{ @"width": @600, @"height": @400 }, @"show": @NO } mutableCopy];
+  CallWindow(module, @"completeOpen", open);
+  assert(NSEqualSizes(editor.frame.size, NSMakeSize(600, 400)));
+  [editor setFrame:NSMakeRect(100, 100, 500, 350) display:NO];
+  objc_setAssociatedObject(editor, NSSelectorFromString(@"sparkRestoredShell"), @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  CallWindow(module, @"completeOpen", open);
+  assert(NSEqualSizes(editor.frame.size, NSMakeSize(500, 350)));
+  open[@"position"] = @{ @"displayId": SparkScreenId(SparkPrimaryScreen()), @"x": @60, @"y": @80 };
+  CallWindow(module, @"completeOpen", open);
+  assert(NSEqualSizes(editor.frame.size, NSMakeSize(600, 400)));
+  [editor close];
   RCTUIView *rootView = [[RCTUIView alloc] initWithFrame:window.contentView.bounds];
   window.contentView = rootView;
   LegendApplyWindowOptions(window, @{ @"windowStyle": @{ @"contentLayoutMode": @"fullSize" } });
