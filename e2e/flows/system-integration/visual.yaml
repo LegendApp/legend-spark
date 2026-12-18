@@ -13,4 +13,8 @@ matrix:
 ---
 - launchApp: { openUrl: "spark-ks://system-integration/dock" }
 - assertVisible: { id: system-integration-dock-root }
+# AppKit measures buttons after mount. Wait for the result to clear the native button.
+- assertVisible:
+    id: system-integration-dock-badge-text-result
+    below: { role: button, within: { id: system-integration-dock-badge-text } }
 - assertScreenshot: { golden: system-integration-dock, mask: [{ id: infra-shell-sidebar }] }

@@ -11,11 +11,6 @@ checks:
     platforms: [macos]
     blocking: true
     spec: "vault tasks/spark/desktop-libs/react-native-reanimated.md"
-  COMP-GESTURE-01:
-    title: react-native-gesture-handler's native module and button component are registered on macOS and a GestureDetector handles a tap in a GestureHandlerRootView
-    platforms: [macos]
-    blocking: false
-    spec: "vault tasks/spark/desktop-libs/react-native-gesture-handler.md"
   COMP-NAVIGATION-01:
     title: React Navigation's native stack shows a header and navigates forward and back on macOS, and bottom tabs switch tabs
     platforms: [macos]
@@ -46,8 +41,3 @@ checks:
     platforms: [macos]
     blocking: true
     spec: "vault tasks/spark/desktop-libs/expo-router.md"
-  COMP-POINTER-01:
-    title: React Native Pressable handles successive OS mouse clicks on macOS, pairing each down and up
-    platforms: [macos]
-    blocking: false
-    spec: "docs/test-driver.md#real-pointer-input-macos"

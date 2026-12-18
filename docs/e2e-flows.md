@@ -340,6 +340,8 @@ It uses driver testIDs for lookup and real Quartz mouse events for input; it doe
 an AX tree or other gestures. With `--pointer`, visibility checks use the pointer backend's
 driver queries, with the same white-box testID semantics. The release gate does not accept
 `--pointer`, so flows that need it live in `e2e/pointer/flows/`, outside the gate's `include`.
+Keep checks used only by these flows in `e2e/pointer/checks/`. The full coverage check reads both
+registries. The main gate checks `e2e/checks/` against its own flows.
 `bun run gate:pointer` runs them with `--backend driver --pointer` before a release. See [real pointer input](test-driver.md#real-pointer-input-macos).
 
 | Flow | Driver |
