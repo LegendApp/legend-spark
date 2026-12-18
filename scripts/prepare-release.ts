@@ -85,6 +85,6 @@ await releaseCommand(root, async () => {
     const { renameSync, writeFileSync } = await import("node:fs");
     writeFileSync(path.join(stage, "checksums.txt"), Object.entries(hashes).map(([name, hash]) => `${hash}  ${name}\n`).join(""));
     renameSync(stage, output);
-    console.log(`Release staged: ${output}\nUpload GitHub assets before publishing ${npm} to npm under next.`);
+    console.log(`Release staged: ${output}\nUpload GitHub assets before publishing ${npm} to npm on the selected channel.`);
   } finally { rmSync(stage, { recursive: true, force: true }); }
 });

@@ -13,10 +13,10 @@ and the shipped [upgrade notes](../packages/desktop/skills/spark/UPGRADING.md#00
 
 ## Current decision
 
-The next candidate is `@legendapp/spark@0.0.1-next.5` on the `next` channel. The source
-and package gates below are useful evidence, but this page does not certify a
-production release. Do not promote this version to `latest` or describe all
-exports as supported on every platform. Record new evidence in a completed
+The [release command](releases.md#automated-release) defaults to stable versions
+on npm `latest`. Use `--preview` for an explicit preview. The source and package
+checks below do not certify a production release or establish support for every
+export on every platform. Record new evidence in a completed
 [release dossier](release-test-dossier.md) tied to an immutable source revision
 and exact archive digest.
 

@@ -9,41 +9,43 @@ import { alreadyPublished, changelogSection, releaseNotes } from "../scripts/npm
 import { credentials } from "../packages/cli/src/credentials.ts";
 import { loadReleaseEnv } from "../scripts/release-env.ts";
 
-test("release targets advance published versions and retain unpublished workspace versions", () => {
-  expect(releaseTarget("0.0.1-next.2", ["0.0.1-next.2", "0.0.1-next.4", "0.0.2-next.30"])).toEqual({ version: "0.0.1-next.5", previous: "v0.0.1-next.2" });
-  expect(releaseTarget("0.0.1-next.5", ["0.0.1-next.4", "0.0.1-next.2", "0.0.2-next.30", "0.0.1-next.bad"])).toEqual({ version: "0.0.1-next.5", previous: "v0.0.1-next.4" });
-  expect(releaseTarget("0.0.1-next.12", ["0.0.1-next.9", "0.0.1-next.10"])).toEqual({ version: "0.0.1-next.12", previous: "v0.0.1-next.10" });
-  expect(() => releaseTarget("0.0.1-next.3", ["0.0.1-next.2", "0.0.1-next.4"])).toThrow("higher 0.0.1-next. version is already published");
-  expect(() => releaseTarget("0.0.1-next.3", ["0.0.2-next.2", "0.0.1-next.bad"])).toThrow("No published version below 0.0.1-next.3");
+test("new releases default to the next stable patch or the unpublished workspace version", () => {
+  const published = ["0.0.9", "0.0.10"];
+  const patch = { version: "0.0.11", previous: "v0.0.10" };
+  expect(releaseTarget("0.0.10", published)).toEqual(patch);
+  expect(releaseTarget("0.0.10", published, "stable")).toEqual(patch);
+  expect(releaseTarget("0.0.11", published)).toEqual(patch);
+  expect(releaseTarget("0.1.0", published)).toEqual({ version: "0.1.0", previous: "v0.0.10" });
+  expect(releaseTarget("1.2.9", ["1.2.9"])).toEqual({ version: "1.2.10", previous: "v1.2.9" });
+});
+
+test("stable releases use the latest preview for the target version as the notes baseline", () => {
+  const published = ["0.0.1", "0.0.2-next.9", "0.0.2-next.10", "0.0.3-next.30", "0.0.2-next.bad"];
+  for (const current of ["0.0.1", "0.0.2", "0.0.2-next.10", "0.0.2-next.11"]) {
+    expect(releaseTarget(current, published)).toEqual({ version: "0.0.2", previous: "v0.0.2-next.10" });
+  }
+  expect(() => releaseTarget("0.0.1-next.7", ["0.0.1", "0.0.1-next.7"])).toThrow("Stable version 0.0.1 is already published");
+  expect(() => releaseTarget("0.0.1", ["0.0.2-next.1"])).toThrow("No published version below 0.0.1");
   expect(() => releaseTarget("0.0.1-beta.1", [])).toThrow("Expected a stable or next preview version");
 });
 
-test("stable targets use the latest published preview on their line and never re-release a published stable version", () => {
-  expect(releaseTarget("0.0.1", ["0.0.1-next.9", "0.0.1-next.10", "0.0.2-next.30", "0.0.1-next.bad"])).toEqual({ version: "0.0.1", previous: "v0.0.1-next.10" });
-  expect(() => releaseTarget("0.0.1", ["0.0.1", "0.0.1-next.7"], true)).toThrow("Stable version 0.0.1 is already published");
-  expect(() => releaseTarget("0.0.1", ["0.0.2-next.1"])).toThrow("No published version below 0.0.1");
-  expect(releaseTarget("0.0.1-next.10", ["0.0.1-next.10"], true)).toEqual({ version: "0.0.1", previous: "v0.0.1-next.10" });
+test("explicit previews start or advance the selected patch line", () => {
+  const preview = (current: string, published: string[]) => releaseTarget(current, published, "preview");
+  const first = { version: "0.0.2-next.0", previous: "v0.0.1" };
+  expect(preview("0.0.1", ["0.0.1"])).toEqual(first);
+  expect(preview("0.0.2", ["0.0.1"])).toEqual(first);
+  expect(preview("0.0.1", ["0.0.1", "0.0.2-next.3"])).toEqual({ version: "0.0.2-next.4", previous: "v0.0.2-next.3" });
+  expect(preview("0.0.1-next.2", ["0.0.1-next.2", "0.0.1-next.4", "0.0.2-next.30"])).toEqual({ version: "0.0.1-next.5", previous: "v0.0.1-next.2" });
+  expect(preview("0.0.1-next.12", ["0.0.1-next.9", "0.0.1-next.10"])).toEqual({ version: "0.0.1-next.12", previous: "v0.0.1-next.10" });
+  expect(() => preview("0.0.1-next.3", ["0.0.1-next.2", "0.0.1-next.4"])).toThrow("higher 0.0.1-next. version is already published");
+  expect(() => preview("0.0.1-next.3", ["0.0.2-next.2", "0.0.1-next.bad"])).toThrow("No published version below 0.0.1-next.3");
 });
 
-test("release targets start a new version line from the previous stable release", () => {
-  const published = ["0.0.1-next.2", "0.0.1-next.10", "0.0.1", "0.0.1-beta.40"];
-  // bun run release after a stable release starts the next patch line's previews.
-  expect(releaseTarget("0.0.1", published)).toEqual({ version: "0.0.2-next.0", previous: "v0.0.1" });
-  expect(releaseTarget("0.0.1", [...published, "0.0.2-next.0"])).toEqual({ version: "0.0.2-next.1", previous: "v0.0.2-next.0" });
-  expect(releaseTarget("0.0.2-next.0", published)).toEqual({ version: "0.0.2-next.0", previous: "v0.0.1" });
-  // A workspace already bumped to the stable version, with or without --stable.
-  expect(releaseTarget("0.0.2", published)).toEqual({ version: "0.0.2", previous: "v0.0.1" });
-  expect(releaseTarget("0.0.2", published, true)).toEqual({ version: "0.0.2", previous: "v0.0.1" });
-  expect(releaseTarget("0.1.0", [...published, "0.0.10"])).toEqual({ version: "0.1.0", previous: "v0.0.10" });
-  // A new line whose previews skipped next.0 continues them.
-  expect(releaseTarget("0.0.1", [...published, "0.0.2-next.3"])).toEqual({ version: "0.0.2-next.4", previous: "v0.0.2-next.3" });
-});
-
-test("release targets refuse versions below a published stable", () => {
-  const published = ["0.0.1-next.10", "0.0.1", "0.0.2"];
-  expect(() => releaseTarget("0.0.1", published)).toThrow("npm already has 0.0.2, newer than 0.0.2-next.0. Pull main");
-  expect(() => releaseTarget("0.0.1", [...published, "0.0.2-next.0"])).toThrow("newer than 0.0.2-next.1");
-  expect(() => releaseTarget("0.0.2", ["0.0.1", "0.1.0"], true)).toThrow("npm already has 0.1.0, newer than 0.0.2");
+test("release targets refuse stale checkouts even if the next patch is already published", () => {
+  const published = ["0.0.1", "0.0.2"];
+  expect(() => releaseTarget("0.0.1", published)).toThrow("npm already has 0.0.2");
+  expect(() => releaseTarget("0.0.1", published, "preview")).toThrow("npm already has 0.0.2");
+  expect(() => releaseTarget("0.0.2", ["0.0.1", "0.1.0"])).toThrow("npm already has 0.1.0");
 });
 
 test("version edits rewrite only @legendapp versions and pins, never equal third-party pins", () => {
@@ -161,7 +163,7 @@ function fixture() {
     }
     return { code: 0, output: "" };
   };
-  const release = (resume = false, latest = false, preflight = async () => {}) => releaseWorkflow(root, { resume, latest }, execute, preflight, () => path.join(root, ".spark/runner"));
+  const release = (resume = false, latest = false, preflight = async () => {}) => releaseWorkflow(root, { resume, latest, mode: "preview" }, execute, preflight, () => path.join(root, ".spark/runner"));
   const finish = (runner: Execute = execute, latest = false) => releaseWorkflow(root, { resume: false, latest, finish: true }, runner, async () => { throw new Error("Signing must not run"); }, () => { throw new Error("Runner must not be consulted"); });
   return { root, git, write, commands, versions, tags, createTags, release, finish, execute, setFailures: (test: boolean, runner: boolean, publish: boolean) => { failTest = test; pendingRunner = runner; failPublish = publish; }, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
@@ -172,11 +174,12 @@ test.each(["promote", "workspace"])("stable release versions, resumes and publis
     f.write("packages/desktop/skills/spark/UPGRADING.md", "# Upgrading Spark apps\n\n## 0.0.1\n\nReviewed stable upgrade notes.\n");
     if (mode === "workspace") applyVersionEdits(f.root, versionEdits(f.root, f.git("ls-files").split("\n"), "0.0.1-next.2", "0.0.1", "Reviewed stable release notes."));
     f.git("add", "."); f.git("commit", "-m", "Prepare stable upgrade notes");
-    const release = (resume: boolean) => releaseWorkflow(f.root, { resume, latest: false, stable: mode === "promote" }, f.execute, async () => {}, () => path.join(f.root, ".spark/runner"));
+    const release = (resume: boolean) => releaseWorkflow(f.root, { resume, latest: false, mode: mode === "promote" ? "stable" : undefined }, f.execute, async () => {}, () => path.join(f.root, ".spark/runner"));
     f.setFailures(false, true, false);
     expect(await release(false)).toBe(2);
     const state = JSON.parse(readFileSync(path.join(f.root, ".spark/release-workflow.json"), "utf8"));
     expect(state).toMatchObject({ version: "0.0.1", latest: true });
+    await expect(f.release()).rejects.toThrow("Cannot start a preview during an unfinished stable release");
     expect(await release(true)).toBe(0);
     expect(JSON.parse(readFileSync(path.join(f.root, "packages/create-spark/package.json"), "utf8")).version).toBe("0.0.1");
     expect(readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8")).toContain("\n## 0.0.1\n");
@@ -191,7 +194,7 @@ test("stable promotion refuses to resume an unfinished preview", async () => {
     f.setFailures(false, true, false);
     expect(await f.release()).toBe(2);
     f.commands.length = 0;
-    await expect(releaseWorkflow(f.root, { resume: false, latest: false, stable: true }, f.execute, async () => {}, () => "unused")).rejects.toThrow("Cannot promote an unfinished preview release");
+    await expect(releaseWorkflow(f.root, { resume: false, latest: false, mode: "stable" }, f.execute, async () => {}, () => "unused")).rejects.toThrow("Cannot promote an unfinished preview release");
     expect(f.commands.some(argv => argv.includes("release:publish"))).toBe(false);
   } finally { f.cleanup(); }
 });
@@ -286,7 +289,7 @@ test("stable promotion without new commits notes the promoted preview", async ()
     f.git("add", "."); f.git("commit", "-m", "release: stable upgrade notes");
     f.git("update-ref", "refs/remotes/origin/main", "HEAD");
     f.setFailures(false, true, false);
-    expect(await releaseWorkflow(f.root, { resume: false, latest: false, stable: true }, f.execute, async () => {}, () => path.join(f.root, ".spark/runner"))).toBe(2);
+    expect(await releaseWorkflow(f.root, { resume: false, latest: false, mode: "stable" }, f.execute, async () => {}, () => path.join(f.root, ".spark/runner"))).toBe(2);
     expect(readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8")).toContain("\n## 0.0.1\n\nmacOS 14+ (Apple Silicon) supported; Windows preview, not yet verified\n\n- First stable release, promoting 0.0.1-next.2\n");
   } finally { f.cleanup(); }
 });
@@ -435,7 +438,7 @@ test("automatic continuation preserves a next-only channel selection", async () 
     f.setFailures(false, true, false);
     expect(await f.release()).toBe(2);
     await expect(f.release(false, true)).rejects.toThrow("Retry without --latest");
-    expect(await f.release()).toBe(0);
+    expect(await releaseWorkflow(f.root, { resume: false, latest: false }, f.execute, async () => {}, () => path.join(f.root, ".spark/runner"))).toBe(0);
     expect(f.tags).toEqual({ next: "0.0.1-next.3", latest: "0.0.1-next.2" });
     expect(f.commands.filter(args => args[0] === "git" && args[1] === "commit")).toHaveLength(1);
   } finally { f.cleanup(); }
@@ -584,24 +587,24 @@ test("publish-only resume verifies staged artifacts and never consults signing o
   } finally { f.cleanup(); }
 });
 
-test("a release after a published stable starts the next line without touching third-party lockfile pins", async () => {
+test("the default release publishes a stable patch to latest without touching third-party lockfile pins", async () => {
   const f = fixture();
   try {
-    f.write("packages/desktop/skills/spark/UPGRADING.md", "# Upgrading Spark apps\n\n## 0.0.2-next.0\n\nNext line.\n\n## 0.0.1\n\nStable.\n");
+    f.write("packages/desktop/skills/spark/UPGRADING.md", "# Upgrading Spark apps\n\n## 0.0.2\n\nNext line.\n\n## 0.0.1\n\nStable.\n");
     applyVersionEdits(f.root, versionEdits(f.root, f.git("ls-files").split("\n"), "0.0.1-next.2", "0.0.1", "Stable release."));
     f.write("bun.lock", JSON.stringify({ workspaces: { "": { name: "spark-workspace", devDependencies: { "@legendapp/spark": "0.0.1", "strict-url-sanitise": "0.0.1" } }, "packages/desktop": { name: "@legendapp/spark", version: "0.0.1", dependencies: { "concat-map": "0.0.1" } } }, packages: { "concat-map": ["concat-map@0.0.1", "", {}, "sha512-x"] } }, null, 2) + "\n");
     f.git("add", "."); f.git("commit", "-m", "release: prepare 0.0.1"); f.git("tag", "v0.0.1");
     f.write("next.ts", "export const next = true;\n"); f.git("add", "."); f.git("commit", "-m", "Start the next line");
     f.git("update-ref", "refs/remotes/origin/main", "HEAD");
     f.versions.push("0.0.1");
-    expect(await f.release()).toBe(0);
-    expect(f.git("log", "-1", "--format=%s", "HEAD")).toBe("release: prepare 0.0.2-next.0");
+    expect(await releaseWorkflow(f.root, { resume: false, latest: false }, f.execute, async () => {}, () => path.join(f.root, ".spark/runner"))).toBe(0);
+    expect(f.git("log", "-1", "--format=%s", "HEAD")).toBe("release: prepare 0.0.2");
     const changed = f.git("diff", "HEAD^", "HEAD", "--", "bun.lock").split("\n").filter(line => /^[-+]\s/.test(line));
     expect(changed).toHaveLength(4);
-    for (const line of changed) expect(line).toMatch(/"(?:version|@legendapp\/spark)": "0\.0\.(?:1|2-next\.0)"/);
+    for (const line of changed) expect(line).toMatch(/"(?:version|@legendapp\/spark)": "0\.0\.[12]"/);
     expect(readFileSync(path.join(f.root, "bun.lock"), "utf8").match(/"(?:concat-map|strict-url-sanitise)": "0\.0\.1"/g)).toHaveLength(2);
-    expect(releaseNotes(readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8"), "0.0.2-next.0")).toContain("- Start the next line");
-    expect(f.tags.next).toBe("0.0.2-next.0");
+    expect(releaseNotes(readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8"), "0.0.2")).toContain("- Start the next line");
+    for (const tags of [f.tags, f.createTags]) expect(tags).toEqual({ latest: "0.0.2", next: "0.0.1-next.2" });
   } finally { f.cleanup(); }
 });
 

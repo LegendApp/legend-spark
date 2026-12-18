@@ -124,38 +124,33 @@ and Node 24.19.0 or newer, install dependencies once with `bun install --frozen-
 bun run release
 ```
 
-To release stable **0.0.1** from the current `0.0.1-next.N` line:
+New releases default to **stable** on npm `latest`. You can also request
+`--stable` explicitly. Use `bun run release --preview` to start or continue a
+preview on npm `next`.
 
-```sh
-bun run release --stable
-```
+| Workspace version and npm history | Default | With `--preview` |
+| --- | --- | --- |
+| Published `0.0.10`, no later versions | `0.0.11` | `0.0.11-next.0` |
+| Unpublished `0.1.0`, no previews for it | `0.1.0` | `0.1.0-next.0` |
+| Published `0.0.11-next.2` as the newest preview | `0.0.11` | `0.0.11-next.3` |
 
-`--stable` removes the `-next.N` suffix, uses the latest published preview on
-that version line (or, with none, the highest published version below it) as the
-release-notes baseline, and defaults both npm packages to `latest`. While `0.0.1`
-is unpublished, a checkout already versioned `0.0.1` can use `bun run release`.
-`--stable` rejects an already published stable version. Without it, `bun run release`
-on a published stable `0.0.1` starts the next line at `0.0.2-next.0`, or continues
-that line's published previews. A new version line with no published previews
-(`0.0.2-next.0`, or a checkout already versioned `0.0.2`) uses the highest published
-version below it, such as `v0.0.1`, as its release-notes baseline. The release
-refuses a version below a published stable or below its channel's current npm
-dist-tag; pull main first.
-Add reviewed `UPGRADING.md` notes for the selected version before starting. Finish any unfinished
-preview release before promoting. Stable releases are normal GitHub releases marked
-Latest; preview versions stay GitHub prereleases even with npm `--latest`.
+If previews already exist for the target version, the stable release uses the
+highest published preview as its release notes baseline. Otherwise it uses the
+highest published version below the target. With `--preview`, the command
+keeps an unpublished workspace preview unless a newer preview already exists.
+A stale checkout or a backwards move of the selected npm tag stops the release.
 
-The command releases the checkout's unpublished `-next.N` version, or selects
-the next preview when that version is already published. Each release moves
-exactly one npm dist-tag on both packages: `latest` for a stable version such as
-`0.0.1`, `next` for a prerelease such as `0.0.1-next.8`. Pass `--latest` or
-`--next` to override that channel, for example `--latest` to put a prerelease on
-`latest`. A resumed release keeps its original channel and refuses a conflicting
-flag. When a version bump
-is needed, it updates workspace manifests, `bun.lock`, templates, CLI version,
-and current release documentation. It preserves an existing changelog section
+Add reviewed `UPGRADING.md` notes for the selected version before starting.
+Each release moves one npm dist-tag on both packages. The `--latest` and
+`--next` flags override only that tag. For example, `--preview --latest`
+publishes a preview to npm `latest` and keeps it a GitHub prerelease. Stable
+GitHub releases are marked Latest. Unfinished releases resume automatically
+with their saved version and tag. Conflicting flags stop the command.
+
+When the version changes, the command updates workspace manifests, `bun.lock`,
+templates, the CLI version and current release documentation. It preserves an existing changelog section
 for the selected version, or generates notes from committed changes since the
-previous published preview tag. It checks GitHub/npm authentication,
+previous release tag. It checks GitHub/npm authentication,
 repository identity, Developer ID signing, and notarization credentials before
 changing versions. Signing secrets remain in Keychain; `.env` may select an
 identity and Keychain profile using the existing `SPARK_*` configuration.
@@ -266,9 +261,8 @@ Promoting npm `latest` does not change the platform support listed above.
 
 ## Manual release prerequisites
 
-- Start from the exact reviewed source revision and retain the preview version
-  and intended `next` channel unless a separately approved release decision says
-  otherwise.
+- Start from the exact reviewed source revision and confirm the approved
+  version and npm tag before staging.
 - Run `bun install --frozen-lockfile`, `bun run typecheck`, and the portable test command in
   [release readiness](release-readiness.md).
 - Run `bun tests/packed-consumer.integration.ts` for the actual packed SDK
@@ -338,7 +332,7 @@ tarball, patched dependency tarballs, Runner ZIP, `runner-manifest.json`,
 bytes to recover from a checksum mismatch; investigate and stage a new candidate
 when inputs change.
 
-## Publish a reviewed preview
+## Publish a reviewed release
 
 Publishing is a separate explicit operation. First create the matching local
 `v<version>` tag on the reviewed source. Then run:
@@ -371,12 +365,13 @@ Run from a recipient account that has no checkout, registered SDK, cached Runner
 Bun, or Xcode. The exact manager and host version belong in the dossier:
 
 ```sh
-npm create @legendapp/spark@next MyApp
+npm create @legendapp/spark@latest MyApp
 cd MyApp
 npm run dev
 ```
 
-`npx @legendapp/create-spark@next MyApp` uses the same creator. The installed `spark create` command also remains available.
+For previews, replace `@latest` with `@next`.
+`npx @legendapp/create-spark@latest MyApp` uses the same creator. The installed `spark create` command also remains available.
 
 Press `d` and verify download progress, app launch, native controls, Fast Refresh,
 close/reopen, and offline reuse of the cached Runner. Interrupt a download and

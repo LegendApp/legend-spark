@@ -78,33 +78,32 @@ const below = (a: number[], b: number[]) => {
 const olderThan = (version: string, other: string) => { const r = rank(other); return Boolean(r && below(rank(version)!, r)); };
 const newest = (versions: string[]) => versions.filter(rank).sort((a, b) => olderThan(a, b) ? 1 : -1)[0];
 
-// Never select a version below a published stable: a stale checkout must pull first.
-export function releaseTarget(current: string, published: string[], stable?: boolean) {
-  const target = selectTarget(current, published, stable);
-  const shipped = newest(published.filter(value => !value.includes("-")));
-  if (shipped && olderThan(target.version, shipped)) throw new Error(`npm already has ${shipped}, newer than ${target.version}. Pull main before releasing.`);
-  return target;
-}
+type ReleaseMode = "stable" | "preview";
 
-function selectTarget(current: string, published: string[], stable?: boolean): { version: string; previous: string } {
+export function releaseTarget(current: string, published: string[], mode: ReleaseMode = "stable") {
   const match = releaseVersion.exec(current);
   if (!match) throw new Error(`Expected a stable or next preview version, received ${current}`);
-  const line = `${match[1]}.${match[2]}.${match[3]}`, prefix = `${line}-next.`;
-  const version = stable ? line : current;
-  const numbers = published.filter(value => value.startsWith(prefix) && /^\d+$/.test(value.slice(prefix.length))).map(value => Number(value.slice(prefix.length)));
-  const latest = Math.max(...numbers);
-  if (published.includes(version)) {
-    if (stable) throw new Error(`Stable version ${version} is already published; select a new version`);
-    // After a stable release, the next preview starts the following patch line.
-    if (match[4] === undefined) {
-      const next = `${match[1]}.${match[2]}.${Number(match[3]) + 1}-next.`;
-      return selectTarget(newest([`${next}0`, ...published.filter(value => value.startsWith(next))])!, published);
+  const line = `${match[1]}.${match[2]}.${match[3]}`;
+  // Check the workspace before incrementing so a stale checkout cannot skip a shipped patch.
+  const shipped = newest(published.filter(value => !value.includes("-")));
+  if (shipped && olderThan(line, shipped)) throw new Error(`npm already has ${shipped}, newer than ${line}. Pull main before releasing.`);
+  const publishedStable = published.includes(line);
+  if (match[4] !== undefined && publishedStable) throw new Error(`Stable version ${line} is already published; select a new version`);
+
+  const target = publishedStable ? `${match[1]}.${match[2]}.${Number(match[3]) + 1}` : line;
+  let version = target;
+  if (mode === "preview") {
+    const prefix = `${target}-next.`;
+    const latest = newest(published.filter(value => value.startsWith(prefix)));
+    if (match[4] !== undefined && !published.includes(current)) {
+      if (latest && olderThan(current, latest)) throw new Error(`A higher ${prefix} version is already published; cannot release ${current}`);
+      version = current;
+    } else {
+      version = prefix + (latest ? Number(latest.slice(prefix.length)) + 1 : 0);
+      if (match[4] !== undefined) return { version, previous: `v${current}` };
     }
-    return { version: `${prefix}${latest + 1}`, previous: `v${current}` };
   }
-  if (!stable && match[4] !== undefined && latest > Number(match[4])) throw new Error(`A higher ${prefix} version is already published; cannot release ${current}`);
-  if (numbers.length) return { version, previous: `v${prefix}${latest}` };
-  // A new version line diffs against the highest published version below it.
+
   const previous = newest(published.filter(value => rank(value) && olderThan(value, version)));
   if (!previous) throw new Error(`No published version below ${version}`);
   return { version, previous: `v${previous}` };
@@ -232,7 +231,7 @@ async function finishRelease(root: string, state: State, execute: Execute) {
 // An unfinished release blocks the next one, so name the commands that close it.
 const movedSource = (state: State) => `Source revision changed since release ${state.version} started from ${state.revision!.slice(0, 12)}. If ${state.version} is fully published, push main containing that commit and run bun run release --finish. To continue its publication, check out that commit (git switch --detach ${state.revision}) and run bun run release --resume-from publish. To abandon an unpublished release, remove .spark/release-workflow.json.`;
 
-export async function releaseWorkflow(root: string, options: { resume: boolean; latest: boolean; stable?: boolean; next?: boolean; finish?: boolean; resumeFrom?: "publish"; skipTests?: boolean }, execute: Execute, preflight: () => Promise<void>, runnerProject: (version: string) => string) {
+export async function releaseWorkflow(root: string, options: { resume: boolean; latest: boolean; mode?: ReleaseMode; next?: boolean; finish?: boolean; resumeFrom?: "publish"; skipTests?: boolean }, execute: Execute, preflight: () => Promise<void>, runnerProject: (version: string) => string) {
   const stateFile = path.join(root, ".spark/release-workflow.json");
   const run = async (argv: string[], capture = false) => {
     const result = await execute(argv, capture);
@@ -243,15 +242,16 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
   const clean = async () => { if (await git("status", "--porcelain")) throw new Error("Release requires a clean checkout. Commit or move drafts before retrying; the script never stashes them."); };
   const previous: State | undefined = existsSync(stateFile) ? JSON.parse(readFileSync(stateFile, "utf8")) : undefined;
   if (previous && previous.schema !== 1) throw new Error("Unsupported release workflow state");
-  // A resumed release keeps its saved channel; an override must not contradict it.
-  const sameChannel = (saved: State) => {
-    if (options.stable && saved.version.includes("-")) throw new Error("Cannot promote an unfinished preview release. Finish it before starting a stable release.");
+  // Only explicit flags can conflict with a saved release.
+  const checkResumeOptions = (saved: State) => {
+    if (options.mode === "stable" && saved.version.includes("-")) throw new Error("Cannot promote an unfinished preview release. Finish it before starting a stable release.");
+    if (options.mode === "preview" && !saved.version.includes("-")) throw new Error("Cannot start a preview during an unfinished stable release. Finish it before starting a preview.");
     const flag = options.latest && !saved.latest ? "--latest" : options.next && saved.latest ? "--next" : undefined;
     if (flag) throw new Error(`Resume the original channel selection; this release was started for ${saved.latest ? "latest" : "next"}. Retry without ${flag}.`);
   };
   if (options.resumeFrom === "publish") {
     if (!previous?.revision) throw new Error("No committed release to resume from publish; preserve the workflow state and staged artifacts.");
-    sameChannel(previous);
+    checkResumeOptions(previous);
     if (await git("rev-parse", "HEAD") !== previous.revision) throw new Error(movedSource(previous));
     await clean();
     verifyReleaseArchive(root, previous.version, previous.revision);
@@ -261,7 +261,7 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
     writeJson(stateFile, previous);
   } else if (options.finish) {
     if (!previous) throw new Error("No release to finish. Run bun run release to start a candidate.");
-    sameChannel(previous);
+    checkResumeOptions(previous);
     await finishRelease(root, previous, execute);
   } else {
     const revision = await git("rev-parse", "HEAD");
@@ -270,7 +270,7 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
     if (options.resume && !previous) throw new Error("No release to resume");
     if (await git("branch", "--show-current") !== "main") throw new Error("Run the release from main");
     if (!resume) await clean();
-    if (resume) sameChannel(previous!);
+    if (resume) checkResumeOptions(previous!);
     if (!previous?.publicationReady || !resume) await preflight();
     const remote = await git("remote", "get-url", "origin");
     if (!/^(?:https:\/\/github\.com\/|git@github\.com:|ssh:\/\/git@github\.com\/)LegendApp\/legend-spark(?:\.git)?$/i.test(remote)) throw new Error("origin must be the public LegendApp/legend-spark repository");
@@ -284,7 +284,7 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
     if (!state) {
       const current = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version as string;
       const versions = JSON.parse(await run(["npm", "view", "@legendapp/spark", "versions", "--json"], true));
-      const { version, previous: tag } = releaseTarget(current, Array.isArray(versions) ? versions : [versions], options.stable);
+      const { version, previous: tag } = releaseTarget(current, Array.isArray(versions) ? versions : [versions], options.mode);
       const latest = latestChannel(version, options), channel = latest ? "latest" : "next";
       const tagged = JSON.parse(await run(["npm", "view", "@legendapp/spark", "dist-tags", "--json", "--prefer-online"], true))[channel];
       if (tagged && olderThan(version, tagged)) throw new Error(`npm ${channel} is ${tagged}, newer than ${version}; refusing to move it backwards. Pull main before releasing.`);
