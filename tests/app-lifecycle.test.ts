@@ -135,10 +135,18 @@ test("application window events follow logical IDs across native generations", (
   registration.remove();
 });
 
-test("lifecycle acceptance flows require manual signoff until their black-box backend exists", () => {
-  for (const file of ["second-instance", "relaunch", "relaunch-veto", "safe-mode"]) {
-    const documents = parseAllDocuments(readFileSync(new URL(`../e2e/flows/app-lifecycle/${file}.yaml`, import.meta.url), "utf8"));
-    expect(documents.flatMap(document => document.errors)).toEqual([]);
-    expect(documents[0].toJS()).toMatchObject({ manual: true, platforms: ["macos", "windows"] });
-  }
+function flowHeader(file: string) {
+  const documents = parseAllDocuments(readFileSync(new URL(`../e2e/flows/app-lifecycle/${file}.yaml`, import.meta.url), "utf8"));
+  expect(documents.flatMap(document => document.errors)).toEqual([]);
+  return documents[0].toJS();
+}
+test("the macOS real-process check replaces only the manual relaunch flows", () => {
+  // Shift at launch and forwarding to a visible window still need a person on macOS.
+  for (const file of ["second-instance", "safe-mode"]) expect(flowHeader(file)).toMatchObject({ manual: true, platforms: ["macos", "windows"] });
+  // On macOS the real-process check replaces the manual relaunch flows; Windows keeps them.
+  for (const file of ["relaunch", "relaunch-veto"]) expect(flowHeader(file)).toMatchObject({ manual: true, platforms: ["windows"] });
+  const process = flowHeader("process");
+  expect(process).toMatchObject({ platforms: ["macos"] });
+  expect(process.manual).toBeUndefined();
+  for (const file of ["relaunch", "relaunch-veto"]) expect(process.checks).toEqual(expect.arrayContaining(flowHeader(file).checks));
 });

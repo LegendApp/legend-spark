@@ -6,9 +6,10 @@ intent: >
   After turning the veto off, the app quits normally.
 checks: [LIFE-RELAUNCH-02]
 tags: [app-lifecycle]
-# Requires manual signoff until the black-box lifecycle backend is available.
+# Requires manual signoff until the black-box lifecycle backend is available. On macOS,
+# process.yaml checks this scenario across real process exits.
 manual: true
-platforms: [macos, windows]
+platforms: [windows]
 ---
 - launchApp: { clearState: true, openUrl: "spark-ks://app-lifecycle/launch" }
 - tapOn: { id: app-lifecycle-launch-veto }

@@ -52,12 +52,13 @@ checks:
     blocking: true
     spec: "vault tasks/spark/desktop-libs/expo-splash-screen.md"
   LIFE-PROCESS-01:
-    title: Veto leaves one owner, second launch forwards once, safe relaunch preserves the normal frame and the final process quits
+    title: A vetoed relaunch stops its child and leaves one owner, a second launch forwards once, each approved relaunch replaces the process, safe mode preserves the normal frame and the final process quits
     platforms: [macos]
     blocking: true
     spec: "docs/e2e-flows.md"
     covers:
       - ./app#quit
+      - ./app#getAppContext
       - ./app#finishWindowRestoration
       - ./app#beforeQuit
       - ./app#relaunch
