@@ -192,13 +192,16 @@ export async function prepareCustomizeArtifacts(root: string, runtime: Runtime, 
     if (repositoryDirectory.startsWith('..') || path.isAbsolute(repositoryDirectory)) throw new Error('customize.sourceRoot must stay within the Git repository');
     const trustedFiles = collectTrustedFiles(source);
     const appRequire = createRequire(path.join(root, 'package.json'));
-    await copyDependencies(root, toolkit, { diff: path.dirname(require.resolve('diff/package.json')), 'react-native-macos': path.dirname(appRequire.resolve('react-native-macos/package.json')) });
+    const macos = appRequire.resolve('react-native-macos/package.json');
+    await copyDependencies(root, toolkit, { diff: path.dirname(require.resolve('diff/package.json')), 'react-native-macos': path.dirname(macos) });
     for (const file of ['customize-worker.cjs', 'customize-ai.cjs', 'customize-cli.cjs', 'customize-policy.cjs', 'customize-github.cjs', 'js-runtime.cjs', 'runtime-bootstrap.sh', 'runtime-downloads.tsv']) cpSync(path.join(import.meta.dirname, file), path.join(toolkit, file));
     cpSync(createRequire(appRequire.resolve('@legendapp/spark/ai')).resolve('@legendapp/spark-ai/src/invocation-command.cjs'), path.join(toolkit, 'ai-invocation.cjs'));
     cpSync(require.resolve('@legendapp/spark-desktop-config/customize-provider.cjs'), path.join(toolkit, 'customize-provider.cjs'));
-    const rn = path.dirname(appRequire.resolve('react-native/package.json'));
-    const hermesc = [path.join(root, 'macos/Pods/hermes-engine/destroot/bin/hermesc'), path.join(rn, 'sdks/hermesc/osx-bin/hermesc')].find(existsSync);
-    if (!hermesc) throw new Error('Matching macOS Hermes compiler is missing');
+    // Match the macOS Hermes podspec when the app has no local Pods compiler.
+    const hermesc = [
+      path.join(root, 'macos/Pods/hermes-engine/destroot/bin/hermesc'),
+      path.join(path.dirname(appRequire.resolve('react-native/package.json')), 'sdks/hermesc/osx-bin/hermesc'),
+    ].find(existsSync) ?? createRequire(macos).resolve('hermes-compiler/hermesc/osx-bin/hermesc');
     cpSync(hermesc, path.join(toolkit, 'hermesc'));
     writeJson(path.join(toolkit, 'toolkit.json'), { schema: 1, framework: VERSION, arch: runtime.arch, compiler: fileHash(hermesc) });
     async function archive(name: string, repository: string, tag: string): Promise<CustomizeAsset> {
