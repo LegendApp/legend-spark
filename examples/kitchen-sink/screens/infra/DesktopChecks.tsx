@@ -3,7 +3,7 @@ import { Button } from "../../Controls";
 import { ActionButton } from "../../ActionButton";
 import { EventResults, useEventResults } from "../../EventResults";
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Platform, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as app from "@legendapp/spark/app";
 import * as windows from "@legendapp/spark/windows";
 import * as files from "@legendapp/spark/files";
@@ -26,6 +26,12 @@ import { useRegistrations } from "../../shell/registrations";
 // this screen edits the shared document and shows their activity.
 const ID = "infra-desktop-checks";
 function Card({ title, children }: React.PropsWithChildren<{ title: string }>) { return <View style={styles.card} className="bg-surface"><Text style={styles.heading} className="text-foreground">{title}</Text>{children}</View>; }
+function FocusProbe() {
+  const [count, setCount] = useState(0);
+  windows.useWindowFocusEffect(() => setCount(previous => previous + 1));
+  return <Text className="text-muted" testID="infra-desktop-checks-focus">Main window focus events: {count}</Text>;
+}
+
 export function DesktopChecks() {
   const [log, setLog] = useState<string[]>([]);
   const document = useAppState(state => state.document);
@@ -50,11 +56,24 @@ export function DesktopChecks() {
           report({ windows: openWindows, displays });
           return [`${openWindows.length} ${openWindows.length === 1 ? "window" : "windows"}: ${openWindows.map(window => `${window.title} (${window.id})`).join(", ") || "none"}`, `${displays.length} ${displays.length === 1 ? "display" : "displays"}: ${displays.map(display => display.name).join(", ") || "none"}`].join("\n");
         })}>List windows and displays</ActionButton>
+        <windows.WindowProvider id="main"><FocusProbe /></windows.WindowProvider>
+        <ActionButton testID={`${ID}-hide`} onPress={() => action(async () => {
+          await app.hide();
+          await new Promise(resolve => setTimeout(resolve, 2000));
+          await app.activate();
+        })}>Hide for two seconds</ActionButton>
         <ActionButton onPress={() => action(app.quit)}>Quit (checks unsaved edits)</ActionButton>
       </View><EventResults entries={windowEvents} empty="Open or close a window to see its events here." testID={`${ID}-window-events`} /></Card>
       <Card title="Document, dialogs and filesystem"><Text className="text-muted">{document.path || "Untitled"}{document.text !== document.saved ? " · Unsaved" : ""}</Text>
         <TextInput multiline accessibilityLabel="Document text" testID={`${ID}-document-text`} style={styles.editor} className="border-border bg-surface text-foreground" value={document.text} onChangeText={setDocumentText} />
         <View style={styles.row}><ActionButton onPress={() => action(openDocument)}>Open document</ActionButton><ActionButton onPress={() => action(saveDocument)}>Save document</ActionButton><ActionButton disabled={!document.path} onPress={() => action(() => revealInFileManager(document.path))}>Reveal in Finder</ActionButton><ActionButton onPress={() => action(() => files.getDirectory("data"))}>App data directory</ActionButton></View>
+        {Platform.OS === "macos" && <View style={styles.row}>
+          <ActionButton testID={`${ID}-select`} onPress={() => action(() => documents.openSelectedDocumentPath({
+            allowedFileTypes: ["txt"], isDocumentPath: path => /\.txt$/i.test(path),
+          }))}>Choose a text file</ActionButton>
+          <ActionButton testID={`${ID}-disk-status`} onPress={() => action(files.getFullDiskAccessStatus)}>Check Full Disk Access</ActionButton>
+          <ActionButton testID={`${ID}-disk-settings`} onPress={() => action(files.openFullDiskAccessSettings)}>Open Full Disk Access settings</ActionButton>
+        </View>}
         <EventResults entries={fileEvents} empty="Open, save, or change the open file to see filesystem events here." testID={`${ID}-file-events`} />
       </Card>
       <Card title="Settings"><Text className="text-muted">Persistent counter: {count ?? "Loading…"}</Text><ActionButton disabled={count === null} onPress={() => action(async () => { const value = await settings.update<number>("kitchen-count", count => { if (count !== undefined && typeof count !== "number") throw new Error("Invalid counter setting"); return (count ?? 0) + 1; }); setCount(value); return value; })}>Increment and persist</ActionButton></Card>

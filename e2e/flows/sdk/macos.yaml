@@ -1,6 +1,9 @@
 appId: so.legend.spark.examples.kitchensink
 name: Search, file metadata, PDF export, display information, authentication, offline AI validation and disabled updates
-intent: The macos suite reports success only after every native contract check completes.
+intent: >
+  Verify file cleanup and recovery, HTML pasteboard isolation, hidden toolbar updates and closed-window errors.
+  Reject invalid paths, panel arguments and login-item settings before opening UI. The disabled customization
+  host must reject GitHub operations. Report success only after every native contract check completes.
 checks: [SDK-MACOS-01]
 tags: [sdk]
 platforms: [macos]

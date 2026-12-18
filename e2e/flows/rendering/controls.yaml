@@ -1,0 +1,42 @@
+appId: so.legend.spark.examples.kitchensink
+name: Native and uniwind controls, cn and ProgressIndicator sizing
+intent: >
+  Open the rendering report's controls section. The in-app checks require cn's merged classes and their 96x24 layout,
+  AppKit-sized progress bar and spinner, and rejection of an out-of-range progress value. Click the Switch inside a
+  SettingsRow, the Checkbox and two radio buttons, type into the TextInput, and change the shared Select value from
+  React. Each change must reach React state or the native control's displayed text.
+checks: [RENDER-CONTROLS-01]
+tags: [rendering]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, rendering] }
+- tapOn: { id: render-tab-controls }
+- assertText: { id: render-controls-checks, equals: passed, timeout: 15s }
+- assertText: { id: render-cn, equals: "h-6 py-1 w-24 px-4" }
+- assertVisible: { text: "Render switch row", within: { id: render-settings-row } }
+- assertVisible: { text: "A custom control in a settings row", within: { id: render-settings-row } }
+- assertText: { id: render-switch-value, equals: "off" }
+- tapOn: { id: render-switch }
+- assertText: { id: render-switch-value, equals: "on" }
+- tapOn: { id: render-switch }
+- assertText: { id: render-switch-value, equals: "off" }
+- assertText: { id: render-select, equals: Alpha }
+- assertText: { id: render-styled-select, equals: Alpha }
+- tapOn: { id: render-select-next }
+- assertText: { id: render-select, equals: Beta }
+- assertText: { id: render-styled-select, equals: Beta }
+- tapOn: { id: render-checkbox }
+- assertText: { id: render-checkbox-value, equals: checked }
+- tapOn: { id: render-checkbox }
+- assertText: { id: render-checkbox-value, equals: unchecked }
+- tapOn: { text: Two, within: { id: render-radio } }
+- assertText: { id: render-radio-value, equals: two }
+- tapOn: { text: Three, within: { id: render-radio } }
+- assertText: { id: render-radio-value, equals: three }
+- tapOn: { id: render-text-input }
+- pressKey: h
+- pressKey: i
+- assertText: { id: render-text-value, equals: "text:hi" }
+- tapOn: { id: render-text-set }
+- assertText: { id: render-text-input, equals: "from React" }
+- assertText: { id: render-text-value, equals: "text:from React" }

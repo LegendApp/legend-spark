@@ -84,6 +84,29 @@ checks:
     blocking: true
     spec: "docs/api-contracts.md"
     covers:
+      - ./clipboard#StringFormat
+      - ./clipboard#clearClipboard
+      - ./clipboard#getClipboardFormats
+      - ./customize#beginCustomizeGitHubAuth
+      - ./customize#completeCustomizeGitHubAuth
+      - ./customize#signOutCustomizeGitHub
+      - ./files#FileCleanupError
+      - ./files#revealInFileManager
+      - ./links#openPath
+      - ./links#openURL
+      - ./printing#print
+      - ./printing#showPageSetup
+      - ./system#setLaunchAtLogin
+      - ./windows#centerWindow
+      - ./windows#createWindowsNavigator
+      - ./windows#maximizeWindow
+      - ./windows#minimizeWindow
+      - ./windows#setWindowFullscreen
+      - ./windows#unmaximizeWindow
+      - ./windows/macos#addMacOSWindowListener
+      - ./windows/macos#focusToolbarSearch
+      - ./windows/macos#setToolbarItemText
+      - ./windows/macos#setWindowBlur
       - ./settings#createSettingsStore
       - ./settings/observable#createObservableFile
       - ./settings/observable#createObservableSettings
@@ -235,3 +258,32 @@ checks:
       - ./windows#useWindowId
       - ./windows#createPrimaryWindowLifecycle
       - ./windows#usePrimaryWindowLifecycle
+  SDK-AUDIO-01:
+    title: Both player APIs decode a one-second PCM file and a removed media session rejects updates
+    platforms: [macos]
+    blocking: true
+    spec: docs/api-contracts.md
+    covers: [./audio#createAudioPlayer, ./audio#createMediaSession, ./audio#useAudioPlayer]
+  SDK-FOREGROUND-01:
+    title: Hide and reactivate a real window, select a text document and inspect macOS privacy settings
+    platforms: [macos]
+    blocking: true
+    spec: docs/api-contracts.md
+    covers:
+      - ./app#activate
+      - ./app#hide
+      - ./windows#useWindowFocusEffect
+      - ./app/documents#openSelectedDocumentPath
+      - ./files#getFullDiskAccessStatus
+      - ./files#openFullDiskAccessSettings
+  SDK-NOTIFICATIONS-01:
+    title: Request permission from a user action, deliver and dismiss a notification, then clear project notifications
+    platforms: [macos]
+    blocking: true
+    spec: docs/api-contracts.md
+    covers:
+      - ./notifications#requestNotificationPermission
+      - ./notifications#showNotification
+      - ./notifications#dismissNotification
+      - ./notifications#cancelAllNotifications
+      - ./notifications#dismissAllNotifications

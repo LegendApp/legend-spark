@@ -1,0 +1,18 @@
+appId: so.legend.spark.examples.kitchensink
+name: DragDropView validation and child clicks
+intent: >
+  Open the rendering report's drag-drop section. The in-app checks require an empty source, an unknown payload field,
+  a reserved custom type and duplicate operations to be rejected, and a custom-data source to render. A click without
+  movement on a native button inside a drag source, and on a React button inside a drop target, must reach the child.
+checks: [RENDER-DRAGDROP-01]
+tags: [rendering]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, rendering] }
+- tapOn: { id: render-tab-drag-drop }
+- assertText: { id: render-drag-drop-checks, equals: passed }
+- tapOn: { id: render-drag-source-child }
+- assertText: { id: render-drag-source-child-count, equals: "source child:1" }
+- tapOn: { id: render-drop-target-child }
+- assertText: { id: render-drop-target-child-count, equals: "target child:1" }
+- assertText: { id: render-drag-drop-error, equals: none }

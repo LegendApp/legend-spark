@@ -1,0 +1,11 @@
+appId: so.legend.spark.examples.kitchensink
+name: Native file playback readiness and media session disposal
+intent: >
+  Load silent PCM through the native player and React hook, check duration and volume without playing,
+  then verify that a removed media session refuses new commands.
+checks: [SDK-AUDIO-01]
+tags: [sdk]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, audio] }
+- extendedWaitUntil: { visible: { id: infra-audio-passed }, timeout: 20s }

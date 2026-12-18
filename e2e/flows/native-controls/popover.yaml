@@ -1,0 +1,22 @@
+appId: so.legend.spark.examples.kitchensink
+name: Comment popover layout and dismissal
+intent: >
+  Check the comment form receives a real layout after opening. AppKit needs an
+  on-screen anchor to display the popover, so verify its positioning and input interactively.
+checks: [CTRL-POPOVER-01]
+tags: [native-controls]
+platforms: [macos]
+manual: partial
+---
+- launchApp: { clearState: true, openUrl: "spark-ks://native-controls/popover" }
+- assertText: { id: native-controls-popover-status, equals: Closed }
+- tapOn: { id: native-controls-popover-open }
+- assertText: { id: native-controls-popover-status, equals: Open }
+- manualStep:
+    instruction: In an interactive launch, open Native controls → Popover. Click Add Comment…, type review and click Add to Review.
+    expect: 'The form appears at the button. Submitting closes it and the status reads "Added: review".'
+    signoff: required
+- manualStep:
+    instruction: Open the form again and click outside it.
+    expect: The popover closes and the status reports Closed by AppKit.
+    signoff: required

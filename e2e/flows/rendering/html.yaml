@@ -1,0 +1,41 @@
+appId: so.legend.spark.examples.kitchensink
+name: Html rendering, HtmlInput and EditableHtml editing
+intent: >
+  Open the rendering report's rich-text section. Html must show rendered text without tags and follow a new value.
+  HtmlInput must report focus and blur, deliver typed keys and a Bold formatting button as HTML, and show a value set
+  from React as rendered text. EditableHtml must show its placeholder preview, report typing while focused, and render
+  a React value once blurred.
+checks: [RENDER-HTML-01]
+tags: [rendering]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, rendering] }
+- tapOn: { id: render-tab-rich-text }
+- assertVisible: { text: "/Rendered bold and italic/", within: { id: render-html } }
+- assertNotVisible: { text: "/<b>|<p>|<h1>/", within: { id: render-html } }
+- tapOn: { id: render-html-next }
+- assertVisible: { text: "/Second render of HTML/", within: { id: render-html } }
+- tapOn: { id: render-html-input-focus-action }
+- assertText: { id: render-html-input-focus, equals: focused }
+- pressKey: a
+- pressKey: b
+- pressKey: Shift+Left
+- tapOn: { label: bold, within: { id: render-html-input-box } }
+- assertVisible: { text: "/^value:.*>a<strong>b<.strong>/", within: { id: render-html-input-value } }
+- tapOn: { id: render-html-input-blur-action }
+- assertText: { id: render-html-input-focus, equals: blurred }
+- tapOn: { id: render-html-input-set }
+- assertVisible: { text: "/^value:.*Set <b>from<.b> React/", within: { id: render-html-input-value } }
+- assertVisible: { text: "/Set from React/", within: { id: render-html-input-box } }
+- assertVisible: { text: "Write HTML", within: { id: render-editable-html-box } }
+- tapOn: { id: render-editable-html-focus-action }
+- assertText: { id: render-editable-html-focus, equals: focused }
+- pressKey: h
+- pressKey: i
+- assertVisible: { text: "/^value:.*hi/", within: { id: render-editable-html-value } }
+- tapOn: { id: render-editable-html-blur-action }
+- assertText: { id: render-editable-html-focus, equals: blurred }
+- tapOn: { id: render-editable-html-set }
+- assertVisible: { text: "/Preview from React/", within: { id: render-editable-html-box } }
+- assertNotVisible: { text: "/<b>|<p>/", within: { id: render-editable-html-box } }
+- assertNotVisible: { text: "Write HTML", within: { id: render-editable-html-box } }

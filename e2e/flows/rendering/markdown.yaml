@@ -1,0 +1,41 @@
+appId: so.legend.spark.examples.kitchensink
+name: Markdown rendering, MarkdownInput and EditableMarkdown editing
+intent: >
+  Open the rendering report's rich-text section. Markdown must show rendered text without Markdown syntax and follow a
+  new value. MarkdownInput must report focus and blur, deliver typed keys and a Bold formatting button as Markdown, and
+  show a value set from React as rendered text. EditableMarkdown must show its placeholder preview, report typing
+  while focused, and render a React value once blurred.
+checks: [RENDER-MARKDOWN-01]
+tags: [rendering]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, rendering] }
+- tapOn: { id: render-tab-rich-text }
+- assertVisible: { text: "/Rendered bold and a link/", within: { id: render-markdown } }
+- assertNotVisible: { text: "/\\*\\*|\\]\\(|^#/", within: { id: render-markdown } }
+- tapOn: { id: render-markdown-next }
+- assertVisible: { text: "/Second render of Markdown/", within: { id: render-markdown } }
+- tapOn: { id: render-markdown-input-focus-action }
+- assertText: { id: render-markdown-input-focus, equals: focused }
+- pressKey: a
+- pressKey: b
+- pressKey: Shift+Left
+- tapOn: { label: bold, within: { id: render-markdown-input-box } }
+- assertVisible: { text: "/^value:a\\*\\*b\\*\\*/", within: { id: render-markdown-input-value } }
+- tapOn: { id: render-markdown-input-blur-action }
+- assertText: { id: render-markdown-input-focus, equals: blurred }
+- tapOn: { id: render-markdown-input-set }
+- assertVisible: { text: "/^value:Set \\*\\*from\\*\\* React/", within: { id: render-markdown-input-value } }
+- assertVisible: { text: "/Set from React/", within: { id: render-markdown-input-box } }
+- assertVisible: { text: "Write markdown", within: { id: render-editable-markdown-box } }
+- tapOn: { id: render-editable-markdown-focus-action }
+- assertText: { id: render-editable-markdown-focus, equals: focused }
+- pressKey: h
+- pressKey: i
+- assertVisible: { text: "/^value:hi/", within: { id: render-editable-markdown-value } }
+- tapOn: { id: render-editable-markdown-blur-action }
+- assertText: { id: render-editable-markdown-focus, equals: blurred }
+- tapOn: { id: render-editable-markdown-set }
+- assertVisible: { text: "/Preview from React/", within: { id: render-editable-markdown-box } }
+- assertNotVisible: { text: "/\\*\\*/", within: { id: render-editable-markdown-box } }
+- assertNotVisible: { text: "Write markdown", within: { id: render-editable-markdown-box } }

@@ -15,6 +15,11 @@ import { getStartupTiming } from "@legendapp/spark/diagnostics";
 import { getCursorPoint, getDisplays } from "@legendapp/spark/windows";
 import { getDisplayDetails, addDisplayListener } from "@legendapp/spark/displays";
 import * as printing from "@legendapp/spark/printing";
+import * as links from "@legendapp/spark/links";
+import * as clipboard from "@legendapp/spark/clipboard";
+import * as windows from "@legendapp/spark/windows";
+import * as chrome from "@legendapp/spark/windows/macos";
+import { setLaunchAtLogin } from "@legendapp/spark/system";
 import * as updates from "@legendapp/spark/updates";
 
 function assert(value: unknown, message: string): asserts value {
@@ -125,11 +130,64 @@ export async function runMacChecks(check: (name: string, action: () => Promise<v
         const state = await customize.getCustomizeState();
         assert(!state.enabled && !state.ready && !state.busy, "Unexpected customization host");
         for (const action of [customize.showEditor, customize.getEditReview, customize.prepareEditMigration, customize.previewEdit,
-          customize.applyEdit, customize.restoreOriginal, customize.cancelEdit]) await rejects(action, "E_UNAVAILABLE");
+          customize.applyEdit, customize.restoreOriginal, customize.cancelEdit,
+          customize.beginCustomizeGitHubAuth, customize.completeCustomizeGitHubAuth, customize.signOutCustomizeGitHub]) await rejects(action, "E_UNAVAILABLE");
         await rejects(() => customize.configureCustomize({ kind: "local", model: "", endpoint: "" }));
         await rejects(() => customize.generateEdit(""));
         await rejects(() => customize.submitEditPullRequest({ title: "" }));
       } finally { listener.remove(); }
+    });
+    await check("bad paths and panel arguments are rejected before opening external UI", async () => {
+      await rejects(() => links.openPath("relative.txt"));
+      await rejects(() => links.openURL("missing-scheme"));
+      await rejects(() => files.revealInFileManager("relative.txt"));
+      await rejects(() => printing.print({ type: "text", text: "Test" }, { windowId: "" }));
+      await rejects(() => printing.showPageSetup({ windowId: "" }));
+      await rejects(() => setLaunchAtLogin("false" as unknown as boolean));
+    });
+    await check("cleanup failures retain both causes and the retry operation", async () => {
+      const read = new Error("read"), close = new Error("close");
+      let attempts = 0;
+      const failure = new files.FileCleanupError(true, read, close, async () => { attempts++; });
+      assert(failure instanceof SparkError && failure.code === "E_NATIVE", "Wrong cleanup error");
+      assert(failure.operationFailed && failure.operationError === read && failure.cleanupError === close, "Lost error");
+      await failure.retryCleanup();
+      assert(attempts === 1, "Retry did not invoke cleanup exactly once");
+    });
+    await check("driver pasteboard exposes HTML and clears every representation", async () => {
+      assert(!(await clipboard.getClipboardFormats()).length, "Expected an empty session pasteboard");
+      const html = "<b>gate clipboard</b>";
+      assert(await clipboard.setStringAsync(html, { inputFormat: clipboard.StringFormat.HTML }), "Write declined");
+      assert((await clipboard.getClipboardFormats()).includes("public.html"), "Missing HTML representation");
+      assert((await clipboard.getStringAsync({ preferredFormat: clipboard.StringFormat.HTML })).includes("gate clipboard"), "Missing HTML text");
+      await clipboard.clearClipboard();
+      assert(!(await clipboard.getClipboardFormats()).length && !await clipboard.hasStringAsync(), "Stale clipboard content");
+    });
+    await check("navigator owns native toolbar and rejects operations after close", async () => {
+      const editor = windows.createWindowsNavigator({
+        editor: { id: "gate-editor", component: () => null, options: {
+          show: false, size: { width: 560, height: 360 },
+          macos: { toolbar: { items: [{ type: "label", id: "state", label: "State", text: "Ready" }] } },
+        } },
+      });
+      const id = editor.getId("editor");
+      const opened = await editor.open("editor");
+      try {
+        assert(opened.id === id && !opened.visible, "Unexpected editor identity or visibility");
+        const listener = await chrome.addMacOSWindowListener(id, () => {});
+        try {
+          await windows.centerWindow(id);
+          await windows.setWindowFullscreen(id, false);
+          await chrome.setWindowBlur(id, { radius: 3 });
+          await chrome.setWindowBlur(id, { radius: 0 });
+          await chrome.setToolbarItemText(id, "state", "Saved");
+          await rejects(() => chrome.focusToolbarSearch(id, "state"), "E_NOT_FOUND");
+          assert(!(await windows.getWindow(id)).fullscreen, "Editor entered fullscreen");
+        } finally { await listener.remove(); }
+      } finally { await editor.close("editor"); }
+      for (const operation of [windows.minimizeWindow, windows.maximizeWindow, windows.unmaximizeWindow]) {
+        await rejects(() => operation(id), "E_NOT_FOUND");
+      }
     });
     await check("PDF export preserves the selected paper size", async () => {
       const pageSetup = { ...await printing.getDefaultPageSetup(), paperSize: printing.paperSizes.a4 };

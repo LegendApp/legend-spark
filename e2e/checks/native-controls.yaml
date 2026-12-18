@@ -52,3 +52,9 @@ checks:
       - ./ui/settings#SettingsSwitchRow
       - ./ui/settings#SettingsSegmentedRow
       - ./ui/settings#SettingsSelectRow
+  CTRL-POPOVER-01:
+    title: Popover lays out a comment form and handles submission and outside dismissal
+    platforms: [macos]
+    blocking: true
+    spec: packages/desktop/skills/spark/ui.md
+    covers: [./ui/popover#Popover]

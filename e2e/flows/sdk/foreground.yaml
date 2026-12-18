@@ -1,0 +1,28 @@
+appId: so.legend.spark.examples.kitchensink
+name: Visible window, file picker and privacy pane
+intent: >
+  In a normal interactive build, verify real focus transitions and the system file and privacy panels.
+  Use a disposable text file. Leave Full Disk Access unchanged.
+checks: [SDK-FOREGROUND-01]
+tags: [sdk]
+platforms: [macos]
+manual: partial
+---
+- launchApp: { clearState: true, openUrl: "spark-ks://infra/desktop-checks" }
+- assertVisible: { id: infra-desktop-checks-hide }
+- assertVisible: { id: infra-desktop-checks-select }
+- assertVisible: { id: infra-desktop-checks-disk-status }
+- assertVisible: { id: infra-desktop-checks-disk-settings }
+- assertVisible: { id: infra-desktop-checks-focus }
+- manualStep:
+    instruction: In an interactive launch, open Gate infrastructure → Desktop checks. Under App and windows, note the focus count and click Hide for two seconds.
+    expect: The app hides, returns to the foreground after two seconds and increments the focus count once.
+    signoff: required
+- manualStep:
+    instruction: Click Choose a text file, cancel, then repeat with a known .txt fixture.
+    expect: Cancel shows No result. The second selection reports the exact fixture path without opening it.
+    signoff: required
+- manualStep:
+    instruction: Check Full Disk Access and open its settings. Compare the result with the current permission and close System Settings without changing it.
+    expect: The Full Disk Access pane opens and the status agrees with the current setting, or reports indeterminate in a sandbox.
+    signoff: required

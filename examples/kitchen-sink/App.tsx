@@ -23,6 +23,14 @@ type Props = Partial<app.AppContext> & { windowId?: string; settingsPageId?: "ed
 const reports: Record<ReportFlag, (report: string, args: readonly string[]) => ReactElement> = {
   "--spark-lifecycle-report": stage => <LifecycleChecks stage={stage} />,
   "--spark-gate-report": suite => {
+    if (suite === "audio") {
+      const { GateAudio } = require("./GateAudio");
+      return <GateAudio />;
+    }
+    if (suite === "rendering") {
+      const { RenderChecks } = require("./RenderChecks");
+      return <RenderChecks />;
+    }
     if (suite === "documents") {
       const { DocumentChecks } = require("./DocumentChecks");
       return <DocumentChecks />;

@@ -1,0 +1,24 @@
+appId: so.legend.spark.examples.kitchensink
+name: Sheet content and SwipeActions rows
+intent: >
+  Click a React button inside the AppKit sheet and require its content to unmount after dismissal.
+  Click a closed SwipeActions row. The in-app checks require SwipeActions to reject a non-hex
+  color and duplicate action IDs, and no component may report an error.
+checks: [RENDER-OVERLAYS-01]
+tags: [rendering]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, rendering] }
+- tapOn: { id: render-tab-overlays }
+- assertText: { id: render-overlays-checks, equals: passed }
+- assertText: { id: render-sheet-content-state, equals: none }
+- tapOn: { id: render-sheet-open }
+- assertText: { id: render-sheet-content-state, equals: mounted }
+- assertVisible: { text: "Sheet content", within: { id: render-sheet-content } }
+- tapOn: { id: render-sheet-done }
+- assertText: { id: render-sheet-status, equals: "done in sheet" }
+- assertText: { id: render-sheet-content-state, equals: unmounted }
+- assertNotVisible: { id: render-sheet-content }
+- tapOn: { id: render-swipe-row }
+- assertText: { id: render-swipe-status, equals: "row pressed" }
+- assertText: { id: render-overlays-error, equals: none }

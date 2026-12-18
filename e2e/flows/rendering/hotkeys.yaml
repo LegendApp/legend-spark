@@ -1,0 +1,58 @@
+appId: so.legend.spark.examples.kitchensink
+name: Routed hotkeys, suspension, capture and binding settings
+intent: >
+  Open the rendering report's hotkeys section. useRoutedHotkeys must register through a real router, disable,
+  re-register with a new binding while staying disabled, and unregister on unmount. Invalid definitions must give an
+  error state. useHotkeySuspension must suspend and resume its window scope. HotkeyCapture must start capturing on a
+  click and cancel when disabled. The bindings settings content must show and clear a conflict, add and cancel a
+  capture row and reset all. The single-binding page must clear and restore its default.
+checks: [RENDER-HOTKEYS-01]
+tags: [rendering]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, rendering] }
+- tapOn: { id: render-tab-hotkeys }
+- assertText: { id: render-hotkeys-state, equals: ready }
+- assertText: { id: render-hotkeys-invalid, equals: "error E_INVALID_ARGUMENT" }
+- assertText: { id: render-hotkeys-log, equals: "register default enabled=true" }
+- tapOn: { id: render-hotkeys-disable }
+- assertText: { id: render-hotkeys-log, equals: "register default enabled=true | enabled false" }
+- tapOn: { id: render-hotkeys-rebind }
+- assertText: { id: render-hotkeys-log, equals: "register default enabled=true | enabled false | remove | register Cmd+Shift+D enabled=false" }
+- assertText: { id: render-hotkeys-state, equals: ready }
+- tapOn: { id: render-hotkeys-unmount }
+- assertText: { id: render-hotkeys-log, equals: "register default enabled=true | enabled false | remove | register Cmd+Shift+D enabled=false | remove" }
+- tapOn: { id: render-hotkeys-suspend }
+- assertText: { id: render-hotkeys-log, equals: "register default enabled=true | enabled false | remove | register Cmd+Shift+D enabled=false | remove | suspend window:main" }
+- tapOn: { id: render-hotkeys-suspend }
+- assertText: { id: render-hotkeys-log, equals: "register default enabled=true | enabled false | remove | register Cmd+Shift+D enabled=false | remove | suspend window:main | resume window:main" }
+- assertText: { id: render-hotkeys-captured, equals: "captured:Cmd+K" }
+- assertVisible: { text: "⌘ + K", within: { id: render-hotkeys-capture } }
+- tapOn: { id: render-hotkeys-capture }
+- assertText: { id: render-hotkeys-capture-state, equals: capturing }
+- assertVisible: { text: "Press keys...", within: { id: render-hotkeys-capture } }
+- tapOn: { id: render-hotkeys-capture-disable }
+- assertText: { id: render-hotkeys-capture-state, equals: idle }
+- assertVisible: { text: "⌘ + K", within: { id: render-hotkeys-capture } }
+- assertText: { id: render-hotkeys-values, equals: "save=Cmd+S open=Cmd+O find=Cmd+S" }
+- assertVisible: { text: "⌘ + S also triggers Find.", within: { id: render-hotkeys-content } }
+- assertVisible: { text: "⌘ + S also triggers Save.", within: { id: render-hotkeys-content } }
+- tapOn: { label: "Remove Find shortcut ⌘ + S", within: { id: render-hotkeys-content } }
+- assertText: { id: render-hotkeys-values, equals: "save=Cmd+S open=Cmd+O find=" }
+- assertNotVisible: { text: "⌘ + S also triggers Find.", within: { id: render-hotkeys-content } }
+- tapOn: { text: "Add Shortcut", within: { id: render-hotkeys-content }, index: 0 }
+- assertVisible: { text: "Click to record", within: { id: render-hotkeys-content } }
+- tapOn: { text: "Cancel", within: { id: render-hotkeys-content } }
+- assertNotVisible: { text: "Click to record", within: { id: render-hotkeys-content } }
+- tapOn: { text: "Reset All", within: { id: render-hotkeys-content } }
+- assertText: { id: render-hotkeys-values, equals: "save=Cmd+S open=Cmd+O find=Cmd+S" }
+- assertVisible: { text: "⌘ + S also triggers Find.", within: { id: render-hotkeys-content } }
+- assertText: { id: render-hotkeys-page-values, equals: "sidebar=Cmd+T" }
+- assertVisible: { text: "⌘ + T", within: { id: render-hotkeys-page } }
+- scroll: { on: { id: render-scroll }, direction: down, amount: 2000 }
+- tapOn: { label: "Clear Toggle sidebar shortcut ⌘ + T", within: { id: render-hotkeys-page } }
+- assertText: { id: render-hotkeys-page-values, equals: "sidebar=" }
+- assertVisible: { text: "Click to record", within: { id: render-hotkeys-page } }
+- tapOn: { label: "Restore Toggle sidebar default shortcut", within: { id: render-hotkeys-page } }
+- assertText: { id: render-hotkeys-page-values, equals: "sidebar=Cmd+T" }
+- assertVisible: { text: "⌘ + T", within: { id: render-hotkeys-page } }

@@ -1,0 +1,69 @@
+area: rendering
+prefix: RENDER
+checks:
+  RENDER-CONTROLS-01:
+    title: Switch, Select and uniwind controls follow clicks, keys and React values. The cn helper merges classes and ProgressIndicator takes AppKit's size
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/ui.md"
+    covers:
+      - ./ui#Switch
+      - ./ui#Select
+      - ./ui/uniwind#Checkbox
+      - ./ui/uniwind#RadioGroup
+      - ./ui/uniwind#Select
+      - ./ui/uniwind#TextInput
+      - ./ui/classnames#cn
+      - ./ui/progress#ProgressIndicator
+      - ./ui/settings#SettingsRow
+  RENDER-MARKDOWN-01:
+    title: Markdown renders without syntax. MarkdownInput and EditableMarkdown report focus, typed and formatted text, and take React values
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/ui.md"
+    covers:
+      - ./markdown#Markdown
+      - ./markdown#MarkdownInput
+      - ./markdown#EditableMarkdown
+  RENDER-HTML-01:
+    title: Html renders without tags. HtmlInput and EditableHtml report focus, typed and formatted text, and take React values
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/ui.md"
+    covers:
+      - ./html#Html
+      - ./html#HtmlInput
+      - ./html#EditableHtml
+  RENDER-WEBVIEW-01:
+    title: WebView loads inline HTML, runs injected scripts, vetoes a navigation and round-trips messages with React
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/ui.md"
+    covers:
+      - ./webview#WebView
+  RENDER-OVERLAYS-01:
+    title: A Sheet hosts clickable React content until dismissal and SwipeActions passes clicks to its row and validates actions
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/ui.md"
+    covers:
+      - ./ui/sheet#Sheet
+      - ./ui/swipe#SwipeActions
+  RENDER-DRAGDROP-01:
+    title: Drag sources and drop targets render, validate payloads and options, and pass clicks to their child controls
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/files.md"
+    covers:
+      - ./drag-drop#DragDropView
+  RENDER-HOTKEYS-01:
+    title: Routed hotkeys register, disable, rebind, suspend and unregister. Capture cancels and settings update bindings
+    platforms: [macos]
+    blocking: true
+    spec: "packages/desktop/skills/spark/keyboard.md"
+    covers:
+      - ./shortcuts/commands#useRoutedHotkeys
+      - ./shortcuts/commands#useHotkeySuspension
+      - ./shortcuts/commands#HotkeyCapture
+      - ./shortcuts/commands#HotkeyBindingsSettingsContent
+      - ./shortcuts/commands#HotkeyBindingsSettingsPage

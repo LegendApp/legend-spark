@@ -1,0 +1,27 @@
+appId: so.legend.spark.examples.kitchensink
+name: Notification consent, delivery and cleanup
+intent: >
+  In an isolated interactive test installation with permission to test notifications, exercise
+  the real system consent and Notification Center UI without affecting other projects.
+checks: [SDK-NOTIFICATIONS-01]
+tags: [sdk]
+platforms: [macos]
+manual: partial
+---
+- launchApp: { clearState: true, openUrl: "spark-ks://infra/desktop-checks" }
+- assertVisible: { id: infra-desktop-checks-notification-permission }
+- assertVisible: { id: infra-desktop-checks-notification-send }
+- assertVisible: { id: infra-desktop-checks-notification-dismiss }
+- assertVisible: { id: infra-desktop-checks-notification-clear }
+- manualStep:
+    instruction: Open Gate infrastructure → Desktop checks in an interactive launch. Under Notifications, click Enable notifications on a fresh test install and allow delivery.
+    expect: The permission prompt follows the click and the permission label updates.
+    signoff: required
+- manualStep:
+    instruction: Send a test notification. Once visible in Notification Center, click Dismiss test notification.
+    expect: Hello from the kitchen sink appears and only that test notification disappears.
+    signoff: required
+- manualStep:
+    instruction: Send another test notification, wait for delivery, then click Clear project notifications.
+    expect: The notification disappears and the reported pending and delivered lists are empty.
+    signoff: required
