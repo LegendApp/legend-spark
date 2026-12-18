@@ -6,7 +6,7 @@ intent: >
   running app forward and lists that launch's arguments, file and URL under Second launches.
 checks: [LIFE-INSTANCE-01, LIFE-INSTANCE-02]
 tags: [app-lifecycle]
-# Requires manual signoff until the black-box lifecycle backend is available.
+# The visible macOS gate checks this in a normal launch. Other runs require sign-off.
 manual: true
 platforms: [macos, windows]
 ---

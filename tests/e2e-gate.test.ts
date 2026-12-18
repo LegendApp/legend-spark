@@ -348,3 +348,81 @@ describe("Kitchen Sink gate files", () => {
     ]);
   });
 });
+
+describe("visible Kitchen Sink checks", () => {
+  function visibleFixture() {
+    const dir = repo();
+    const flow = (name: string) => readFileSync(path.join(dir, "e2e/flows/app", name + ".yaml"), "utf8");
+    const add = (name: string, content: string) => {
+      const file = path.join(dir, "e2e/flows", name + ".yaml");
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, content);
+    };
+    add("app-lifecycle/second-instance", flow("ime"));
+    add("native-controls/popover", flow("theme").replace("matrix: { appearance: [light, dark] }", "manual: partial"));
+    return dir;
+  }
+
+  test("the GUI flag requires live results and never generates a sign-off", async () => {
+    const dir = visibleFixture(), calls: string[] = [];
+    const { env: host, out } = env({ gui: async (file, check) => {
+      expect(file).toBe(path.join(dir, "build/macos-arm64/KitchenSink.app"));
+      calls.push(check);
+      return "observed " + check;
+    } });
+    const root = path.join(dir, "e2e"), planned = plan(root, host.host());
+    expect(await gateCommand(["--gui", "--dry-run"], root, host)).toBe(0);
+    expect(out.join("\n")).toContain("run + GUI");
+    expect((await runGate(planned, host)).verdict).toBe("FAIL");
+    expect(calls).toEqual([]);
+    const report = await runGate(planned, host, true);
+    expect(report.reasons).toEqual([]);
+    expect(calls.sort()).toEqual(["popover", "second-instance"]);
+    expect(report.flows.filter(flow => flow.signoff).map(flow => flow.id)).toEqual(["flows/app/ime"]);
+    expect(report.flows.filter(flow => flow.gui).map(flow => flow.status)).toEqual(["passed", "passed"]);
+  });
+
+  test("both menu appearances require evidence and a human failure still blocks the gate", async () => {
+    const dir = visibleFixture();
+    const menus = path.join(dir, "e2e/flows/menus");
+    mkdirSync(menus);
+    const theme = readFileSync(path.join(dir, "e2e/flows/app/theme.yaml"), "utf8");
+    writeFileSync(path.join(menus, "macos-items.yaml"), "manual: partial\n" + theme);
+    edit(dir, "signoffs/release.yaml", /\s*$/, `\n  - { flow: flows/native-controls/popover, target: macos-14/arm64@air-m1, commit: ${COMMIT}, verdict: fail, by: QA, at: "2026-10-10T12:00:00Z" }\n`);
+    const { env: host } = env({ gui: async (_, check) => "observed " + check });
+    const report = await runGate(plan(path.join(dir, "e2e"), host.host()), host, true);
+    expect(report.flows.filter(flow => flow.id.startsWith("flows/menus/")).map(flow => flow.gui?.check).sort()).toEqual(["menu-dark", "menu-light"]);
+    expect(reasons(report)).toEqual(["signoffs: flows/native-controls/popover: signed off as failed by QA (2026-10-10T12:00:00Z)"]);
+    expect(report.verdict).toBe("FAIL");
+
+    for (const appearance of ["dark", "light"] as const) {
+      const { env: actual, out } = env({ gui: host.gui, menuAppearance: () => appearance });
+      const root = path.join(dir, "e2e");
+      expect(await gateCommand(["--gui", "--dry-run"], root, actual)).toBe(0);
+      const other = appearance === "dark" ? "light" : "dark";
+      const remaining = `flows/menus/macos-items[appearance=${other}]`;
+      expect(out.join("\n")).toContain("run + sign-off blocking      " + remaining);
+      const result = await runGate(plan(root, actual.host()), actual, true);
+      expect(result.flows.filter(flow => flow.id.startsWith("flows/menus/") && flow.gui).map(flow => flow.gui?.check)).toEqual(["menu-" + appearance]);
+      expect(reasons(result).some(reason => reason.includes(remaining + ": no sign-off"))).toBe(true);
+    }
+  });
+
+  test("empty evidence, failed GUI checks and failed partial automation block the gate", async () => {
+    const dir = visibleFixture();
+    const { env: host } = env({ gui: async (_, check) => {
+      if (check === "popover") throw new Error("lost focus");
+      return "";
+    } });
+    const planned = plan(path.join(dir, "e2e"), host.host());
+    const report = await runGate(planned, host, true);
+    expect(report.flows.filter(flow => flow.status === "failed").map(flow => flow.failure).sort()).toEqual(["lost focus", "no GUI evidence"]);
+    expect(report.verdict).toBe("FAIL");
+    const calls: string[] = [];
+    const broken = env({ elements: [], gui: async (_, check) => { calls.push(check); return "ok"; } });
+    const result = await runGate(planned, broken.env, true);
+    expect(calls).toEqual(["second-instance"]);
+    expect(result.flows.find(flow => flow.id === "flows/native-controls/popover")?.status).toBe("failed");
+    expect(result.verdict).toBe("FAIL");
+  });
+});

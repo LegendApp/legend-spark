@@ -4,6 +4,7 @@ import { machine, release } from "node:os";
 import path from "node:path";
 import { macOSArchitecture, windowsArchitecture } from "../../../packages/cli/src/platform.ts";
 import { readSdkSurface } from "../../api-surface.ts";
+import { checkGUI } from "../gui.ts";
 import { BACKENDS } from "../runner/run.ts";
 import type { GateEnv } from "./gate.ts";
 import type { Host } from "./plan.ts";
@@ -35,6 +36,8 @@ function verifySignature(artifact: string): string | undefined {
 export const hostEnv = (): GateEnv => ({
   backends: BACKENDS,
   host: detectHost,
+  gui: checkGUI,
+  menuAppearance: () => spawnSync("/usr/bin/defaults", ["read", "-g", "AppleInterfaceStyle"], { encoding: "utf8" }).stdout?.trim() === "Dark" ? "dark" : "light",
   async build() {
     const arch = macOSArchitecture(machine(), {});
     execFileSync(process.execPath, ["run", "build", "--platform", "macos"], {

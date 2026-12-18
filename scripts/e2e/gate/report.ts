@@ -5,10 +5,10 @@ import { escape } from "../runner/report.ts";
 import type { GateReport } from "./gate.ts";
 import type { GatePlan, Reason } from "./plan.ts";
 
-const flowKind = (manual: boolean | "partial") => manual === true ? "manual" : manual === "partial" ? "run + sign-off" : "run";
+const flowKind = (manual: boolean | "partial", gui = false) => gui ? manual === true ? "GUI" : "run + GUI" : manual === true ? "manual" : manual === "partial" ? "run + sign-off" : "run";
 
 /** What `--dry-run` prints: the target, the checks, the flows and the budgets this run would use. */
-export function planText(plan: GatePlan, backends: string[]): string {
+export function planText(plan: GatePlan, backends: string[], gui?: ReadonlyMap<string, string>): string {
   const { manifest, target, machine } = plan;
   const lines = [
     `Gate plan: ${manifest.suite} (${manifest.appId})`,
@@ -22,7 +22,11 @@ export function planText(plan: GatePlan, backends: string[]): string {
     `  sign-offs: ${manifest.signoffs}`,
     `  report: ${manifest.report.json}, ${manifest.report.html}`,
     `Flows for ${target?.id ?? "no target"}: ${plan.flows.length}`,
-    ...plan.flows.map(flow => `  ${flowKind(flow.manual).padEnd(15)}${(flow.blocking ? "blocking" : "non-blocking").padEnd(14)}${flow.path}${flow.ids.length > 1 ? ` (${flow.ids.length} matrix runs)` : ""}`),
+    ...plan.flows.flatMap(flow => {
+      const row = (label: string, visible: boolean) => `  ${flowKind(flow.manual, visible).padEnd(15)}${(flow.blocking ? "blocking" : "non-blocking").padEnd(14)}${label}`;
+      if (gui && flow.manual && flow.ids.length > 1) return flow.ids.map(id => row(id, gui.has(id)));
+      return row(flow.path + (flow.ids.length > 1 ? ` (${flow.ids.length} matrix runs)` : ""), !!gui && !!flow.manual && gui.has(flow.ids[0]!));
+    }),
     ...(plan.excluded.length ? [`Not for this target: ${plan.excluded.length}`, ...plan.excluded.map(flow => `  ${flow.path} (${flow.reason})`)] : []),
     machine ? `Budgets on ${machine.id} (${machine.name}): ${plan.budgets.length}` : "Budgets: none (this target has no reference machine)",
     ...plan.budgets.map(budget => `  ${budget.metric.padEnd(24)}${budget.better} is better, tolerance ${budget.tolerance}, baseline ${budget.baseline}${budget.baseline === "not-measured" && budget.blocking !== false ? " (fails until measured)" : ""}${budget.blocking === false ? " (non-blocking)" : ""}`),
@@ -63,9 +67,9 @@ ${report.warnings.length ? `<h2>Warnings (${report.warnings.length})</h2>${pre(r
 <h2>Coverage</h2>
 <p>${report.coverage ? `${report.coverage.covered} of ${report.coverage.required} required items covered; ${report.coverage.problems} problems` : "not run"}</p>
 <h2>Flows (${report.flows.length})</h2>
-${table(["Run", "Kind", "Blocking", "Status", "Time", "Failure or sign-off"], report.flows.map(flow => [
-    escape(flow.id), flowKind(flow.manual), flow.blocking ? "yes" : "no", `<b>${flow.status}</b>`, flow.durationMs === undefined ? "" : `${flow.durationMs}ms`,
-    escape(flow.failure ?? (flow.signoff ? `${flow.signoff.verdict} by ${flow.signoff.by}, ${flow.signoff.at}` : "")),
+${table(["Run", "Kind", "Blocking", "Status", "Time", "Failure, GUI evidence or sign-off"], report.flows.map(flow => [
+    escape(flow.id), flowKind(flow.manual, !!flow.gui), flow.blocking ? "yes" : "no", `<b>${flow.status}</b>`, flow.durationMs === undefined ? "" : `${flow.durationMs}ms`,
+    escape(flow.failure ?? flow.gui?.evidence ?? (flow.signoff ? `${flow.signoff.verdict} by ${flow.signoff.by}, ${flow.signoff.at}` : "")),
   ]))}
 ${report.excluded.length ? `<h2>Not for this target (${report.excluded.length})</h2>${table(["Flow", "Why"], report.excluded.map(flow => [escape(flow.path), escape(flow.reason)]))}` : ""}
 <h2>Budgets${report.machine ? ` on ${escape(report.machine)}` : ""}</h2>

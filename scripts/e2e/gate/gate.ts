@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { SdkSurface } from "../../api-surface.ts";
 import { checkCoverage } from "../coverage.ts";
+import { guiChecks } from "../gui.ts";
 import { collect } from "../files.ts";
 import { checkFile } from "../format/lint.ts";
 import { checkSignoffs, FlowFormatError, formatDiagnostic, type Signoff } from "../format/parser.ts";
@@ -18,6 +19,8 @@ export type GateEnv = {
   backends: Readonly<Record<string, BackendFactory>>;
   host(): Host;
   build?(): Promise<void>;
+  menuAppearance?(): "dark" | "light";
+  gui?(artifact: string, check: string): Promise<string>;
   source(): { commit: string; dirty: boolean };
   /** Why the artifact's code signature does not verify, or undefined when it does. */
   verifySignature(artifact: string): string | undefined;
@@ -29,7 +32,7 @@ export type GateEnv = {
 };
 
 export type FlowStatus = "passed" | "failed" | "skipped" | "not-run" | "signed-off" | "unsigned";
-export type GateFlowEntry = { id: string; path: string; blocking: boolean; manual: boolean | "partial"; status: FlowStatus; durationMs?: number; failure?: string; signoff?: Signoff };
+export type GateFlowEntry = { id: string; path: string; blocking: boolean; manual: boolean | "partial"; status: FlowStatus; durationMs?: number; failure?: string; gui?: { check: string; evidence?: string }; signoff?: Signoff };
 export type BudgetEntry = {
   metric: string; flow?: string; machine: string; better: "lower" | "higher"; baseline: number | "not-measured"; limit?: number; value?: number;
   blocking: boolean; status: "pass" | "fail";
@@ -135,24 +138,28 @@ function judgeBudgets(plan: GatePlan, results: FlowResult[], reasons: Reason[], 
 
 /** Manual flows need a passing sign-off for this target and commit, per run ID. */
 function judgeSignoffs(plan: GatePlan, commit: string, entries: GateFlowEntry[], reasons: Reason[]) {
-  const needed = entries.filter(entry => entry.manual);
-  if (!needed.length) return;
+  const manual = entries.filter(entry => entry.manual);
+  if (!manual.length) return;
   const file = path.join(plan.repo, plan.manifest.signoffs);
   if (!existsSync(file)) {
+    const needed = manual.filter(entry => !entry.gui);
+    if (!needed.length) return;
     reasons.push({ check: "signoffs", message: `${plan.manifest.signoffs} does not exist; ${plural(needed.length, "manual flow run")} need a sign-off: ${needed.map(entry => entry.id).join(", ")}` });
     for (const entry of needed) if (entry.manual === true) entry.status = "unsigned";
     return;
   }
   const checked = checkSignoffs(readFileSync(file, "utf8"), path.relative(process.cwd(), file));
   if (!checked.value) { reasons.push({ check: "signoffs", message: `${plan.manifest.signoffs} is invalid:\n${checked.diagnostics.map(formatDiagnostic).join("\n")}` }); return; }
-  for (const entry of needed) {
+  for (const entry of manual) {
     const matches = checked.value.signoffs.filter(signoff => signoff.flow === entry.id && signoff.target === plan.target!.id && signoff.commit === commit);
+    // A successful GUI run can supply missing evidence, never override a recorded failure.
+    if (entry.gui && !matches.length) continue;
     const problem = !matches.length ? `no sign-off for ${plan.target!.id} at commit ${commit.slice(0, 12)}`
       : matches.length > 1 ? `${matches.length} sign-offs for ${plan.target!.id} at commit ${commit.slice(0, 12)}; keep one`
       : matches[0]!.verdict === "fail" ? `signed off as failed by ${matches[0]!.by} (${matches[0]!.at})${matches[0]!.note ? `: ${matches[0]!.note}` : ""}`
       : matches[0]!.evidence?.filter(evidence => !existsSync(path.join(plan.repo, evidence))).map(evidence => `evidence ${evidence} does not exist`).join("; ") || undefined;
     if (matches.length === 1) entry.signoff = matches[0];
-    if (entry.manual === true) entry.status = problem ? "unsigned" : "signed-off";
+    if (entry.manual === true && !entry.gui) entry.status = problem ? "unsigned" : "signed-off";
     if (problem) reasons.push({ check: "signoffs", message: `${entry.id}: ${problem}` });
   }
 }
@@ -165,7 +172,7 @@ function gateBackends(plan: GatePlan, env: GateEnv) {
 }
 
 /** Runs every gate check and returns the report. It never passes vacuously: no target, backend, build or flow is a failure. */
-export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport> {
+export async function runGate(plan: GatePlan, env: GateEnv, gui = false): Promise<GateReport> {
   const clock = env.clock ?? realClock, began = clock.now(), startedAt = new Date();
   const timeBudgetMs = ms(plan.manifest.timeBudget);
   const reasons: Reason[] = [...plan.problems], warnings: string[] = [];
@@ -206,6 +213,28 @@ export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport>
     }));
   } else if (automated.length) env.stdout("flows not run: see the reasons below");
   const flows = judgeFlows(plan, results, reasons, warnings);
+  if (gui && results && target?.platform === "macos" && env.gui) {
+    const checks = guiChecks(env.menuAppearance?.());
+    for (const entry of flows) {
+      const check = checks.get(entry.id);
+      if (!entry.manual || !check || (entry.manual === "partial" && entry.status !== "passed")) continue;
+      if (env.signal?.aborted || clock.now() >= began + timeBudgetMs) break;
+      env.stdout(`Checking ${entry.id} in a visible Kitchen Sink clone…`);
+      const started = clock.now();
+      entry.gui = { check };
+      try {
+        const evidence = await env.gui(plan.artifact!, check);
+        if (!evidence.trim()) throw new Error("no GUI evidence");
+        entry.gui.evidence = evidence;
+        entry.status = "passed";
+      } catch (error) {
+        entry.failure = (error as Error).message;
+        entry.status = "failed";
+        reasons.push({ check: "flows", message: `${entry.id}: GUI check failed: ${entry.failure}` });
+      }
+      entry.durationMs = (entry.durationMs ?? 0) + Math.round(clock.now() - started);
+    }
+  }
   judgeSignoffs(plan, commit, flows, reasons);
 
   const budgets = plan.machine && results ? judgeBudgets(plan, results, reasons, warnings) : [];
@@ -224,13 +253,14 @@ export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport>
   };
 }
 
-const USAGE = "usage: bun run gate [--build] [--target <os>/<arch>[@machine]] [--dry-run]";
+const USAGE = "usage: bun run gate [--build] [--gui] [--target <os>/<arch>[@machine]] [--dry-run]";
 
 /** `bun run gate`: exit 0 on PASS, 1 on FAIL (or an invalid manifest), 2 on a usage error. `root` is the e2e/ directory. */
 export async function gateCommand(args: string[], root: string, env: GateEnv): Promise<number> {
-  let target: string | undefined, dryRun = false, build = false;
+  let target: string | undefined, dryRun = false, build = false, gui = false;
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index]!.split(/=(.*)/s, 2) as [string, string | undefined];
+    if (flag === "--gui" && inline === undefined) { gui = true; continue; }
     if (flag === "--build" && inline === undefined) { build = true; continue; }
     if (flag === "--dry-run" && inline === undefined) { dryRun = true; continue; }
     const value = inline ?? args[index + 1];
@@ -244,8 +274,12 @@ export async function gateCommand(args: string[], root: string, env: GateEnv): P
     if (error instanceof FlowFormatError) { env.stderr(`gate.yaml is invalid:\n${error.message}`); return 1; }
     throw error;
   }
+  if (gui && (!env.gui || gatePlan.target?.platform !== "macos")) {
+    env.stderr("--gui requires a local macOS GUI runner");
+    return 2;
+  }
   if (dryRun) {
-    env.stdout(planText(gatePlan, gateBackends(gatePlan, env).map(backend => backend.name)));
+    env.stdout(planText(gatePlan, gateBackends(gatePlan, env).map(backend => backend.name), gui ? guiChecks(env.menuAppearance?.()) : undefined));
     return 0;
   }
   if (build) {
@@ -262,7 +296,7 @@ export async function gateCommand(args: string[], root: string, env: GateEnv): P
       return 1;
     }
   }
-  const report = await runGate(gatePlan, env);
+  const report = await runGate(gatePlan, env, gui);
   const files = { json: path.join(gatePlan.repo, gatePlan.manifest.report.json), html: path.join(gatePlan.repo, gatePlan.manifest.report.html) };
   writeGateReport(report, files, gatePlan.repo);
   env.stdout(verdictText(report, files));

@@ -658,7 +658,10 @@ The gate attaches the macOS native interaction backend to the driver for in-proc
 clicks, keyboard input, scrolling and menu checks. The process flow always uses a
 fresh clone for normal launches. Driver mode bypasses
 single-instance forwarding and frame restoration. The clone exercises both across
-real process exits. This supplements the manual platform checks.
+real process exits. The macOS process check observes the waiting child before a
+veto, its removal after the veto, and a single new owner after each approved
+relaunch. It verifies that a default relaunch drops the safe-mode flag and
+restores the saved frame. Windows keeps the two manual relaunch flows.
 
 The release scripts do not run the gate yet ([#55](https://github.com/LegendApp/legend-spark/issues/55)).
 SDK coverage, platform sign-offs and reference-machine measurements remain prerequisites.
@@ -699,10 +702,10 @@ the run fails without running flows; use `--dry-run` to plan other targets.
 4. **Build:** the target's artifact exists and, if asked, its signature verifies.
 5. **Flows:** the gate flows whose `platforms` include the target's platform, every
    matrix combination, run through the runner with every registered backend for that
-   platform. Flows with `manual: true` are not run; `manual: partial` flows are run and
-   signed off. Any failed or skipped blocking run fails the gate.
+   platform. The runner skips `manual: true` flows and runs the automated steps of
+   `manual: partial` flows. Any failed or skipped blocking run fails the gate.
 6. **Budgets** on a machine-bound target (see [Budgets](#budgets)).
-7. **Sign-offs** for every manual run (see [Manual sign-offs](#manual-sign-offs)).
+7. **Sign-offs** for manual runs without a successful [GUI check](#visible-macos-checks) (see [Manual sign-offs](#manual-sign-offs)).
 8. **Time budget** for the whole run.
 
 The gate runs every check even after one fails, so one report lists every reason.
@@ -716,7 +719,7 @@ reason for FAIL), `warnings` (non-blocking failures), `suite`, `appId`, `started
 `durationMs`, `timeBudgetMs`, `host`, `target`, `machine`, `commit`, `dirty`, `build`
 (`artifact`, `exists`, `signature`), `backends`, `coverage` (`required`, `covered`,
 `problems`), `flows` (one per run ID: `status` is `passed`, `failed`, `skipped`,
-`not-run`, `signed-off` or `unsigned`, plus `blocking`, `manual`, `failure`, `signoff`),
+`not-run`, `signed-off` or `unsigned`, plus `blocking`, `manual`, `failure`, `gui`, `signoff`),
 `excluded` (flows for other platforms), `budgets` (one entry per measurement:
 `metric`, `flow`, `value`, `baseline`, `limit`, `status`) and `run` (the runner's report
 directory). `check` is one of `manifest`, `target`, `source`, `lint`, `coverage`,
@@ -775,12 +778,56 @@ these names, so backends use them for the performance commands (the driver backe
 | `assertIdleCpu` | `cpu.idlePercent` |
 | `measure` | `measure.<name>` (milliseconds) |
 
+### Visible macOS checks
+
+Use `bun run gate --gui --dry-run` to see which manual runs have a GUI check.
+The default gate stays headless. With `--gui`, the gate runs each matching check
+in a visible, ad hoc signed clone of the verified Kitchen Sink Release app. Run
+this on a logged-in Mac with Accessibility already granted to the runner. It takes
+focus. Never share the session with another foreground test. The menu checks
+also require Screen Recording permission. The runner checks for existing
+permissions and stops if they are missing.
+
+| GUI check | What a pass proves |
+| --- | --- |
+| `second-instance` | A second launch exits, activates the original process and forwards the file, URL and argument once. |
+| `popover` | The form opens at the button, accepts a comment and dismisses on an outside click. |
+| `picker` | Cancelling the real open panel returns no assets. Selecting the disposable file copies its bytes into the clone's cache. |
+| `menu-light`, `menu-dark` | The open Menu Audit popup has the requested brightness, a dash and a filled star with visible titles. Hidden sample is absent. |
+
+AppKit draws menu bar popups in the login's appearance. The gate runs the matching
+menu check and keeps the other appearance pending. Run the other probe in a login
+with that appearance and verify the result before signing off that run. The checks
+never change the system appearance or credit one measurement to both runs.
+
+The menu probe measures just the clone's popup with ScreenCaptureKit and records
+the dimensions and brightness in the gate report. It saves no screen images.
+In a driver build, private test clones can set the initial folder of the real
+open panel to a disposable directory. The runner selects a unique file there.
+
+Shift at launch, the SDK foreground and privacy flow, Dock attention and
+notification consent and delivery still need a person.
+
+The GUI runner looks up the complete run ID, including any appearance. In partial
+flows it also requires the normal automated steps to pass. The gate records the
+observations in `flows[].gui`. A GUI failure blocks the gate even if a sign-off
+exists. A recorded human failure for the same target and commit still blocks
+the gate. The runner never writes a human signature.
+
+To diagnose individual checks without running the gate, pass the app bundle and
+check names to `bun scripts/e2e/gui.ts`. For example, run
+`bun scripts/e2e/gui.ts "$APP" second-instance popover safe-flag`. The diagnostic
+checks `safe-flag` and `focus` leave Shift and System Settings alone and never
+satisfy a sign-off. The forwarding check uses two real processes. Since private clones have no file or URL registrations,
+a test-build hook delivers the inputs to the app delegate before launch completes.
+The test verifies forwarding and activation, leaving Launch Services associations alone.
+
 ### Manual sign-offs
 
-Flows with `manual: true` or `manual: partial` need one passing sign-off per run ID, for
+Without a passing GUI check, flows with `manual: true` or `manual: partial` need one sign-off per run ID for
 this target and the commit under test. In a partial flow the runner records each
 `manualStep` and any requested screenshot, then continues the automated checks.
-A passing automated run still requires human sign-off. Record the result in
+Record the human result in
 the manifest's `signoffs` file (schema
 `e2e/schema/signoffs.schema.json`):
 

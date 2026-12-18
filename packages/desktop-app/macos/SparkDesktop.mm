@@ -244,6 +244,19 @@ BOOL SparkAcquireInstance(void) {
   instanceOwner = SparkInstanceAcquire(NSTemporaryDirectory(), SparkInstanceNamespace(), ^(NSDictionary *launch) { SparkReceiveLaunch(launch); }, &error);
   if (error) SparkLaunchFailed(@"Unable to establish the app instance lock", error);
   if (!instanceOwner) SparkForwardLaunch();
+#if SPARK_TEST_DRIVER
+  // Isolated GUI clones have no Launch Services registrations. Deliver their launch
+  // inputs before didFinishLaunching, including in the short-lived forwarding process.
+  NSString *input = NSProcessInfo.processInfo.environment[@"SPARK_TEST_OPEN_URLS"];
+  if (input && [NSBundle.mainBundle.bundleIdentifier hasPrefix:@"so.legend.spark.driver."]) {
+    NSMutableArray<NSURL *> *urls = [NSMutableArray new];
+    for (NSString *value in [input componentsSeparatedByString:@"\n"]) {
+      NSURL *url = [NSURL URLWithString:value];
+      if (url.scheme.length) [urls addObject:url];
+    }
+    [NSApp.delegate application:NSApp openURLs:urls];
+  }
+#endif
   return instanceOwner;
 }
 static pid_t relaunchChild = 0;

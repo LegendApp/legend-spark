@@ -29,7 +29,7 @@ function Card({ title, children }: React.PropsWithChildren<{ title: string }>) {
 function FocusProbe() {
   const [count, setCount] = useState(0);
   windows.useWindowFocusEffect(() => setCount(previous => previous + 1));
-  return <Text className="text-muted" testID="infra-desktop-checks-focus">Main window focus events: {count}</Text>;
+  return <Text selectable className="text-muted" testID="infra-desktop-checks-focus">Main window focus events: {count}</Text>;
 }
 
 export function DesktopChecks() {

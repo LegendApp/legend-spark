@@ -2,8 +2,8 @@ appId: so.legend.spark.examples.kitchensink
 name: expo-document-picker original import on macOS
 intent: >
   The original expo-document-picker import exposes getDocumentAsync, finds the native file-dialog backend,
-  and rejects an unsupported MIME filter rather than silently permitting every file. Accepting or cancelling
-  the open panel is manual; focused tests cover returned assets, cancellation and copying into app caches.
+  and rejects an unsupported MIME filter rather than silently permitting every file. The visible macOS gate checks cancellation
+  and verifies the selected file in the app cache. Headless runs require sign-off.
 checks: [DLG-EXPODOCUMENT-01]
 tags: [dialogs]
 platforms: [macos]
