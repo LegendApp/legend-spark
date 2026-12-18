@@ -11,18 +11,24 @@ function runtimePlan(root, env = process.env) {
   if (env.SPARK_RUNTIME_DISCOVERY === "1") return { enabled: false, roots: [] };
   if (env.SPARK_RUNTIME_SOURCES) {
     const sources = JSON.parse(fs.readFileSync(env.SPARK_RUNTIME_SOURCES, "utf8"));
-    return { enabled: sources.enabled, roots: sources.roots, production: true };
+    return { enabled: sources.enabled, roots: sources.roots, production: true, excludeWorklets: sources.excludeWorklets === true };
   }
   return { enabled: true, roots: fs.readdirSync(root, { withFileTypes: true })
     .filter(e => e.isFile() && /\.[jt]sx?$/.test(e.name) && !/^(metro|babel|react-native)\.config\./.test(e.name))
     .map(e => e.name).concat(["src"]) };
 }
 // Resolves the managed entry on every desktop path, including runtimes: false.
-function withAppEntry(config, root) {
+function withAppEntry(config, root, excludeWorklets) {
   const macOS = entries[appEntryPlan(root)];
   const resolveRequest = config.resolver?.resolveRequest;
   config = { ...config, resolver: { ...config.resolver, resolveRequest(context, name, platform) {
     if (name === APP_ENTRY) return { type: "sourceFile", filePath: platform === "macos" ? macOS : entries.expo };
+    // Nitro 0.37 probes for Worklets even in apps that never use them. Leave
+    // all actual Worklets imports visible to the production native check.
+    if (excludeWorklets && platform === "macos" && name === "./worklets/installWorkletsSupport" &&
+        /\/node_modules\/react-native-nitro-modules\/(?:src\/index\.ts|lib\/(?:commonjs|module)\/index\.js)$/.test(context.originModulePath)) {
+      return { type: "sourceFile", filePath: path.join(__dirname, "no-worklets.cjs") };
+    }
     return resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
   } } };
   const graphFile = process.env.SPARK_APP_ENTRY_GRAPH;
@@ -73,7 +79,8 @@ function withDesktop(config, options = {}) {
       return rewrite ? rewrite(value) : value;
     },
   } };
-  config = withAppEntry(config, root);
+  const productionPlan = process.env.SPARK_RUNTIME_SOURCES ? runtimePlan(root) : undefined;
+  config = withAppEntry(config, root, productionPlan?.excludeWorklets);
   let core;
   try { core = require.resolve("@react-native-runtimes/core/metro", { paths: [root] }); } catch {}
   if (!core || options.runtimes === false) {
@@ -83,7 +90,7 @@ function withDesktop(config, options = {}) {
     } } };
   }
   const { withThreadedRuntime, generateThreadedRuntimeEntry } = require(core);
-  const plan = runtimePlan(root);
+  const plan = productionPlan ?? runtimePlan(root);
   const generatedEntry = path.join(root, ".threaded-runtime/entry.js");
   if (plan.enabled) {
     config = withThreadedRuntime(config, { roots: plan.roots, watch: plan.production ? false : options.watch });

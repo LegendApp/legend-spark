@@ -10,6 +10,7 @@ import { macOSXcodeArchitecture, projectPlatform } from "./platform.ts";
 import { isUniversal, isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
 import { buildWindows } from "./windows.ts";
 import { copyHelpers } from "./helpers.ts";
+import { expoNativePlan } from "./expo-native-modules.ts";
 import { selectAppEntry } from "./app-entry-selection.cjs";
 import { lacksMacOSPod, readAppConfig } from "./project.ts";
 import {
@@ -48,7 +49,7 @@ import {
   type Runtime,
 } from "./project.ts";
 
-export async function analyze(root: string) {
+export async function analyze(root: string, mode: "release" | "preview" = "release") {
   await ensurePatchRegistry(root);
   assertNativePatchPreflight(root);
   if (projectPlatform(root) === "windows") throw new Error("Windows production analysis is not implemented; use spark build --dev.");
@@ -98,11 +99,17 @@ export async function analyze(root: string) {
     throw new Error("Runtimes requires withDesktop in metro.config.js and the worker-aware index.ts. See docs/runtimes.md migration instructions.");
   }
   const runtimeSources = path.join(dir, "runtime-sources.json");
-  writeJson(runtimeSources, { enabled, roots: roots.filter(source =>
-    /\.[jt]sx?$/.test(source) && !source.endsWith(".d.ts") &&
-    !source.includes("/node_modules/@react-native-runtimes/core/") &&
-    (!source.includes("/node_modules/") || /["']@react-native-runtimes\/core["']/.test(readFileSync(source, "utf8")))
-  ), appEntry: appEntry.entry });
+  const explicitExcluded: string[] = config.expo?.autolinking?.exclude ?? [];
+  writeJson(runtimeSources, {
+    enabled,
+    appEntry: appEntry.entry,
+    excludeWorklets: explicitExcluded.includes("react-native-worklets"),
+    roots: roots.filter(source =>
+      /\.[jt]sx?$/.test(source) && !source.endsWith(".d.ts") &&
+      !source.includes("/node_modules/@react-native-runtimes/core/") &&
+      (!source.includes("/node_modules/") || /["']@react-native-runtimes\/core["']/.test(readFileSync(source, "utf8")))
+    ),
+  });
   await exportBundle({ SPARK_RUNTIME_SOURCES: runtimeSources });
   const map = readJson(path.join(dir, "app.map"));
   // Paths are absolute, or relative to the app or to Metro's server root, which can be a workspace above the app.
@@ -128,14 +135,19 @@ export async function analyze(root: string) {
         used.add(pkg.name);
     }
   }
-  const explicitExcluded: string[] = config.expo?.autolinking?.exclude ?? [];
   const include: string[] = config.expo?.extra?.spark?.include ?? [];
-  const result = selection(
-    packages,
-    used,
-    include,
-    explicitExcluded,
-  );
+  const selected = selection(packages, used, include, explicitExcluded);
+  const expoNative = expoNativePlan({
+    mode, appEntry, included: selected.included, include,
+    customize: !!config.expo?.extra?.spark?.customize,
+  });
+  // Feed the same selection to the runtime receipt, CocoaPods, codegen and cache.
+  // The JS prelude still comes from expo, so only user exclusions are violations.
+  const result = expoNative.omitted.length
+    ? selection(packages, used, include, [...explicitExcluded, ...expoNative.omitted])
+    : selected;
+  if (expoNative.omitted.length) console.log(`Omitting Expo native modules: ${expoNative.omitted.join(", ")}.`);
+  else if (appEntry.expoModules === false) console.log(`Keeping Expo native modules: ${expoNative.reason}.`);
   const violations = packages.filter(pkg => explicitExcluded.includes(pkg.name)).flatMap(pkg => {
     const reasons: string[] = [];
     if (used.has(pkg.name)) reasons.push("used by the production bundle");
@@ -163,6 +175,7 @@ export async function analyze(root: string) {
     reasons: result.reasons,
     sources: map.sources,
     nativeCheck: { violations },
+    expoNative,
     appEntry,
   });
   if (violations.length) throw new Error([
@@ -175,7 +188,7 @@ export async function analyze(root: string) {
     "Fix: stop excluding it, or remove the import. In legend-apps, add the package (or its @legendapp/spark/<subpath>) to apps/<app>/app.manifest.ts nativeModules.macos.",
     "Details: .spark/selection-report.json (nativeCheck)",
   ].join("\n"));
-  return result;
+  return { ...result, omitExpoModules: expoNative.omitted.length > 0 };
 }
 
 export function warnExampleBundleId(config: any) {
@@ -258,7 +271,7 @@ async function buildUnlocked(
   await doctor(root);
   const productionGraph = mode === "release" || mode === "preview";
   const chosen = productionGraph
-    ? await analyze(root)
+    ? await analyze(root, mode)
     : { included: nativePackages(root), excluded: [] as NativePackage[] };
   validateBuildModules(mode, chosen.included);
   const runtime = runtimeFor(root, chosen.included, mode);
@@ -408,7 +421,7 @@ function releaseArtifactsMatch({ app, releaseArtifacts }: BuildResult): boolean 
   return !!map && byteHash(map) === releaseArtifacts.mapHash && artifactHash(app) === releaseArtifacts.appHash;
 }
 
-async function prepareMacOS(root: string, chosen: { included: NativePackage[]; excluded: NativePackage[] }, force: boolean) {
+async function prepareMacOS(root: string, chosen: { included: NativePackage[]; excluded: NativePackage[]; omitExpoModules?: boolean }, force: boolean) {
   // RNW's CLI config probes for PowerShell when Expo autolinking loads it on macOS.
   const excludedNames = [...new Set<string>([
     "react-native-windows",
@@ -420,6 +433,7 @@ async function prepareMacOS(root: string, chosen: { included: NativePackage[]; e
   writeJson(stateFile(root, "native-selection.json"), {
     excluded: [...excludedNames, ...withoutMacOSPod],
     withoutMacOSPod,
+    omitExpoModules: chosen.omitExpoModules === true,
     included: chosen.included.map((p) => ({ name: p.name, root: p.root })),
   });
   const rnConfig = path.join(root, "react-native.config.js");

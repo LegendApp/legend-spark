@@ -55,6 +55,12 @@ test("autolinking resolves symlinked podspec files without modifying the package
 });
 test("the macOS Podfile passes the native selection's exclusions to Expo's React Native autolinker", async () => {
   const template = readFileSync(require.resolve("expo-desktop-template-bare-minimum/macos/Podfile"), "utf8");
+  const pruned = excludeNativeModules(template, ["expo", "expo-modules-core"], true);
+  expect(pruned).not.toContain("use_expo_modules!");
+  expect(pruned).toContain('use_native_modules!(config_command + ["--source-dir", __dir__] + ["--exclude","expo","--exclude","expo-modules-core"])');
+  expect(excludeNativeModules(pruned, ["expo", "expo-modules-core"], true)).toBe(pruned);
+  expect(excludeNativeModules(pruned, [])).toBe(excludeNativeModules(template, []));
+  expect(() => excludeNativeModules(template.replace("use_expo_modules!", ""), [], true)).toThrow("use_expo_modules!");
   const podfile = excludeNativeModules(template, ["@legendapp/spark-codex", "react-native-nitro-modules"]);
   expect(podfile).toContain('use_native_modules!(config_command + ["--source-dir", __dir__] + ["--exclude","@legendapp/spark-codex","--exclude","react-native-nitro-modules"])');
   expect(excludeNativeModules(podfile, [])).toContain('use_native_modules!(config_command + ["--source-dir", __dir__] + [])');

@@ -1,9 +1,44 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { selection, type NativePackage } from "../packages/cli/src/project.ts";
-const { runtimePlan } = require("../packages/cli/src/metro.cjs");
+const { runtimePlan, withDesktop } = require("../packages/cli/src/metro.cjs");
+
+test("only an explicit macOS production exclusion bypasses Nitro's optional Worklets adapter", () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), "spark-nitro-"));
+  try {
+    const sources = path.join(root, "sources.json");
+    const adapter = "./worklets/installWorkletsSupport";
+    const resolve = () => {
+      const { resolver } = withDesktop({ projectRoot: root }, { runtimes: false });
+      return (from: string, name = adapter, platform = "macos") => resolver.resolveRequest({
+        originModulePath: path.join(root, "node_modules", from),
+        resolveRequest: () => "original",
+      }, name, platform);
+    };
+    const nitro = "react-native-nitro-modules/src/index.ts";
+    expect(resolve()(nitro)).toBe("original");
+    vi.stubEnv("SPARK_RUNTIME_SOURCES", sources);
+    writeFileSync(sources, JSON.stringify({ enabled: false, roots: [], excludeWorklets: false }));
+    expect(resolve()(nitro)).toBe("original");
+    writeFileSync(sources, JSON.stringify({ enabled: false, roots: [], excludeWorklets: true }));
+    const production = resolve();
+    for (const entry of [nitro, "react-native-nitro-modules/lib/module/index.js", "react-native-nitro-modules/lib/commonjs/index.js"]) {
+      const result = production(entry);
+      expect(result.type).toBe("sourceFile");
+      expect(require(result.filePath).installWorkletsSupport()).toBeUndefined();
+    }
+    expect(production(nitro, adapter, "ios")).toBe("original");
+    expect(production("other/src/index.ts")).toBe("original");
+    expect(production("react-native-reanimated/src/index.ts", "react-native-worklets")).toBe("original");
+    expect(production(nitro, "react-native-worklets")).toBe("original");
+  } finally {
+    vi.unstubAllEnvs();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("production prunes Runtimes and Nitro, retaining Nitro for other native consumers", () => {
   const pkg = (name: string, deps = {}, sdk = true): NativePackage => ({ name, sdk, root: name, requires: [], signature: name, json: { dependencies: deps } });
   const core = pkg("@react-native-runtimes/core", { "react-native-nitro-modules": "0.37.0" });

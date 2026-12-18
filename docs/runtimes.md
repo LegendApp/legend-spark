@@ -47,6 +47,7 @@ New projects have the required Metro wrapper and worker-aware entry. No app conf
 - prebuilt and custom dev builds include the SDK's patched Runtimes and Nitro native code. Workers start lazily.
 - `spark build` / `spark package` first bundle the actual application with worker registrations suppressed. They then generate registrations from reachable source files, rebundle, and select native modules from that graph.
 - If the app does not import Runtimes, production excludes its JS, native pod and native startup hook. Nitro is also excluded unless another retained native package requires it.
+- Nitro optionally registers hybrid objects with Worklets. If another workspace installs `react-native-worklets` but your macOS app does not use it, add it to `expo.autolinking.exclude` in `desktop.config.json`. Spark then skips Nitro's optional registration in production. A direct Worklets import or a required peer such as Reanimated's still fails the native dependency check. Development bundles are unchanged.
 - Files left in `src/` or `tasks.ts`, installed SDK packages and development-generated registrations do not by themselves retain Runtimes in production. Imports used only inside reachable worker functions retain their native dependencies.
 - This is module reachability, not per-function dead-code elimination. An imported module that imports Runtimes retains it even if one exported function is never called. An explicit native `include` override remains authoritative.
 - Main-app reload clears workers before React Native reloads the application. Fast Refresh is not a worker-state migration mechanism; perform a full reload after changing task registrations or when a clean worker heap is needed.
@@ -109,8 +110,8 @@ prelude is excluded from detection. Spark's
 Spark captures the graph through Expo's Metro serializer. If the graph is not captured, for example because the
 configuration has no Expo serializer, `"auto"` keeps Expo registration. `false` fails the build because Spark cannot verify the imports.
 `.spark/selection-report.json` records the decision under `appEntry`: the registration, mode, reason and any
-reachable Expo packages. The build log prints it when the app uses the managed entry. Native module selection is
-unchanged: installed Expo native packages remain in the app.
+reachable Expo packages. The build log prints it when the app uses the managed entry. With `"auto"` or `true`,
+installed Expo native packages remain in the app. `false` can also omit them, as described below.
 
 Development bundles use Expo registration unless `macos.expoModules` is `false`. Windows, iOS, Android and web
 always use Expo's registration. The entry resolves through every `withDesktop` composition, including
@@ -118,6 +119,21 @@ always use Expo's registration. The entry resolves through every `withDesktop` c
 `@legendapp/spark/app-entry` are left alone. This includes custom, Expo, Expo Router and mobile entries, and the
 earlier worker-aware template. The selection applies only to `spark build` and `spark package`. A customized build
 in a shipped app keeps Expo registration unless `macos.expoModules` is `false`.
+
+### Expo native modules
+
+A macOS Release build can skip Expo's native pods when `macos.expoModules` is `false` and Spark verifies that
+the managed entry registers directly with React Native. The generated Podfile skips `use_expo_modules!` and
+excludes the same packages from React Native autolinking. The JavaScript prelude, React Native codegen and
+desktop stubs remain available.
+
+Spark keeps Expo for custom entries, customizable builds, explicit native includes of Expo packages, and
+retained packages that declare a required Expo dependency, peer, `spark.requires` entry or podspec dependency.
+Third-party modules with an Apple Expo module configuration outside Expo's package namespaces also keep Expo.
+Development, Spark Runner, preview and `spark prebuild` keep the full Expo installation.
+
+`spark analyze` reports the Release selection. Check `expoNative` in `.spark/selection-report.json` for the
+omitted package names and the reason. Switching selections regenerates the native project and reinstalls pods.
 
 ## Pinned source and local distribution
 

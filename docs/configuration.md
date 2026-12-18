@@ -50,7 +50,9 @@ keys explicitly set to `undefined` in JavaScript configuration.
 
 `macos.expoModules` (`"auto"`, `true` or `false`) controls how a production entry using
 `@legendapp/spark/app-entry` registers the app on macOS. The default `"auto"` uses React Native's `AppRegistry`
-when the production graph reaches no Expo package. See [App entry](runtimes.md#app-entry).
+when the production graph reaches no Expo package. `false` also omits Expo's native modules from macOS release
+builds when nothing retained needs them. See [App entry](runtimes.md#app-entry) and
+[Expo native modules](runtimes.md#expo-native-modules).
 
 `macos.lifecycle.mainWindow.glass` uses the plain React content view before macOS 26;
 on macOS 26 and later it wraps content in the public `NSGlassEffectView`. Similarly,

@@ -200,7 +200,11 @@ async function build(directory, candidate = 'work') {
   const sources = read(path.join(output, 'app.map')).sources;
   const roots = sources.map(source => fs.existsSync(path.resolve(project, source)) ? path.resolve(project, source) : path.resolve(project, source.replace(/^\//, ''))).filter(file => fs.existsSync(file) && /\.[jt]sx?$/.test(file) && !file.endsWith('.d.ts'));
   const runtimeSources = path.join(output, 'runtime-sources.json');
-  write(runtimeSources, { enabled: sources.some(source => source.includes('@react-native-runtimes/core/') && !source.endsWith('secondary-runtime-polyfill.js')), roots });
+  write(runtimeSources, {
+    enabled: sources.some(source => source.includes('@react-native-runtimes/core/') && !source.endsWith('secondary-runtime-polyfill.js')),
+    excludeWorklets: !manifest.runtime.modules['react-native-worklets'],
+    roots,
+  });
   await execute(process.execPath, [bin, ...args], { cwd: project, env: { ...env, SPARK_RUNTIME_SOURCES: runtimeSources } });
   // A production edit may only import native modules present in the frozen shell.
   const selected = manifest.runtime.modules;
