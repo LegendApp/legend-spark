@@ -48,6 +48,10 @@ Those objects retain Expo's model rather than a renamed Spark facade. Direct Exp
 `extra.spark` settings use the same Spark validation; unknown keys reject, including
 keys explicitly set to `undefined` in JavaScript configuration.
 
+`macos.expoModules` (`"auto"`, `true` or `false`) controls how a production entry using
+`@legendapp/spark/app-entry` registers the app on macOS. The default `"auto"` uses React Native's `AppRegistry`
+when the production graph reaches no Expo package. See [App entry](runtimes.md#app-entry).
+
 `macos.lifecycle.mainWindow.glass` uses the plain React content view before macOS 26;
 on macOS 26 and later it wraps content in the public `NSGlassEffectView`. Similarly,
 the optional runtime `macos.startupSplitView` placeholder falls back to ordinary

@@ -16,10 +16,11 @@ function validatePlatforms(value) {
 }
 function validateOwned(value) {
   if (value.macos !== undefined) {
-    object(value.macos, "macos", ["bundleIdentifier", "buildNumber", "entitlements", "infoPlist", "testDriverInRelease", "lifecycle"]);
+    object(value.macos, "macos", ["bundleIdentifier", "buildNumber", "entitlements", "infoPlist", "testDriverInRelease", "expoModules", "lifecycle"]);
     if (typeof value.macos.bundleIdentifier !== "string" || !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value.macos.bundleIdentifier)) throw new SparkError("macos.bundleIdentifier must be a reverse-DNS identifier");
     if (value.macos.buildNumber !== undefined && typeof value.macos.buildNumber !== "string") throw new SparkError("macos.buildNumber must be a string");
     if (value.macos.testDriverInRelease !== undefined && typeof value.macos.testDriverInRelease !== "boolean") throw new SparkError("macos.testDriverInRelease must be a boolean");
+    if (![undefined, "auto", true, false].includes(value.macos.expoModules)) throw new SparkError('macos.expoModules must be "auto", true or false');
     for (const key of ["entitlements", "infoPlist"]) if (value.macos[key] !== undefined) object(value.macos[key], `macos.${key}`);
     require("./lifecycle.cjs").validateLifecycle(value.macos.lifecycle);
   }

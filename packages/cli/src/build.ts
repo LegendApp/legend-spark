@@ -10,6 +10,7 @@ import { macOSXcodeArchitecture, projectPlatform } from "./platform.ts";
 import { isUniversal, isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
 import { buildWindows } from "./windows.ts";
 import { copyHelpers } from "./helpers.ts";
+import { selectAppEntry } from "./app-entry-selection.cjs";
 import { lacksMacOSPod, readAppConfig } from "./project.ts";
 import {
   cpSync,
@@ -79,7 +80,12 @@ export async function analyze(root: string) {
     ],
     { env: { CI: "1", ...env }, label: "Analyzing production JavaScript" },
   );
-  await exportBundle({ SPARK_RUNTIME_DISCOVERY: "1" });
+  const entryGraph = path.join(dir, "app-entry-graph.json");
+  rmSync(entryGraph, { force: true });
+  await exportBundle({ SPARK_RUNTIME_DISCOVERY: "1", SPARK_APP_ENTRY_GRAPH: entryGraph });
+  const config = readAppConfig(root);
+  const appEntry = selectAppEntry(config.expo?.macos?.expoModules, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
+  if (appEntry.managed) console.log(`App entry: ${appEntry.entry === "direct" ? "React Native AppRegistry" : "Expo"} registration (${appEntry.reason}).`);
   const discovery = readJson(path.join(dir, "app.map"));
   const runtimeCore = packages.find(pkg => pkg.name === "@react-native-runtimes/core");
   const roots = (discovery.sources as string[]).filter(source => !source.includes("\0")).map(source => {
@@ -96,7 +102,7 @@ export async function analyze(root: string) {
     /\.[jt]sx?$/.test(source) && !source.endsWith(".d.ts") &&
     !source.includes("/node_modules/@react-native-runtimes/core/") &&
     (!source.includes("/node_modules/") || /["']@react-native-runtimes\/core["']/.test(readFileSync(source, "utf8")))
-  ) });
+  ), appEntry: appEntry.entry });
   await exportBundle({ SPARK_RUNTIME_SOURCES: runtimeSources });
   const map = readJson(path.join(dir, "app.map"));
   // Paths are absolute, or relative to the app or to Metro's server root, which can be a workspace above the app.
@@ -122,7 +128,6 @@ export async function analyze(root: string) {
         used.add(pkg.name);
     }
   }
-  const config = readAppConfig(root);
   const explicitExcluded: string[] = config.expo?.autolinking?.exclude ?? [];
   const include: string[] = config.expo?.extra?.spark?.include ?? [];
   const result = selection(
@@ -158,6 +163,7 @@ export async function analyze(root: string) {
     reasons: result.reasons,
     sources: map.sources,
     nativeCheck: { violations },
+    appEntry,
   });
   if (violations.length) throw new Error([
     `Release native-module check failed: ${violations.length} excluded native package${violations.length === 1 ? " is" : "s are"} required.`,

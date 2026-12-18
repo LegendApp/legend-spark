@@ -192,6 +192,15 @@
           "type": "boolean",
           "description": "Compile the in-app test driver into release builds too; Debug builds always have it. For apps the release gate drives: keep it off for apps you distribute (docs/test-driver.md#builds)."
         },
+        "expoModules": {
+          "enum": [
+            "auto",
+            true,
+            false
+          ],
+          "default": "auto",
+          "description": "How @legendapp/spark/app-entry registers a production app: \"auto\" uses React Native's AppRegistry when no Expo package is reachable and Expo otherwise; true always uses Expo; false never does and fails the build when Expo is reachable (docs/runtimes.md#app-entry)."
+        },
         "lifecycle": {
           "type": "object",
           "additionalProperties": false,

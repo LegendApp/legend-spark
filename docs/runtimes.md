@@ -67,15 +67,56 @@ module.exports = withDesktop(makeMetroConfig(__dirname));
 ```
 
 ```ts
-// index.ts — do not eagerly import your main App in secondary runtimes.
-require("@legendapp/spark/runtime-entry");
-if (!(globalThis as any).__THREADED_RUNTIME_ENV__) {
-  const { registerRootComponent } = require("expo");
-  registerRootComponent(require("./App").default);
-}
+// index.ts — see "App entry" below.
+require("@legendapp/spark/app-entry").registerApp(() => require("./App").default);
 ```
 
+The earlier explicit form remains supported unchanged: require `@legendapp/spark/runtime-entry`, then register
+with Expo only when `globalThis.__THREADED_RUNTIME_ENV__` is unset.
+
 Ignore `.threaded-runtime/` in Git. Remove the prototype's `runtimes.plugin.cjs` from the config plugins list. Rebuild the Spark Runner or your custom dev binary after updating the SDK; reloading Metro cannot add native code to an older binary.
+
+## App entry
+
+`@legendapp/spark/app-entry` is the managed entry for new projects. Its only export is `registerApp(load)`:
+
+```ts
+require("@legendapp/spark/app-entry").registerApp(() => require("./App").default);
+```
+
+- It loads the app's worker registry first. Secondary runtimes evaluate the same bundle, so `registerApp` returns
+  there without calling `load`. Pass a function, never the component itself, so workers never import the app.
+- It registers the root component as `main`, the name the macOS host runs.
+- When Expo registers the app, `expo` loads before `load()` evaluates the app, as with Expo's own entry.
+
+On macOS, `spark build` and `spark package` choose the registration from the discovery bundle described above.
+That bundle resolves the managed entry to its direct form, so only the app's own imports can reach Expo. Spark
+walks Metro's actual module graph from the entry file, including indirect and lazy imports. It stops at the first
+module from an installed `expo`, `expo-*` or `@expo/*` package and records the shortest import chain. Polyfills
+and serializer pre-modules are not dependencies of the entry, so they are ignored. These include Expo's require
+runtime, `expo/virtual/streams` and the `expo/src/winter` runtime that Expo runs before the main module. Spark's
+`expo-clipboard` and `expo-document-picker` redirects resolve to Spark packages and are not Expo usage.
+
+`macos.expoModules` in `desktop.config.json` controls the result:
+
+| Value | Production registration |
+| --- | --- |
+| `"auto"` (default) | React Native's `AppRegistry` when no Expo package is reachable; Expo's `registerRootComponent` otherwise |
+| `true` | Always Expo |
+| `false` | Always `AppRegistry`. The build fails if an Expo package is reachable and lists each import chain |
+
+Spark captures the graph through Expo's Metro serializer. If the graph is not captured, for example because the
+configuration has no Expo serializer, `"auto"` keeps Expo registration. `false` still registers directly, without checking for Expo imports.
+`.spark/selection-report.json` records the decision under `appEntry`: the registration, mode, reason and any
+reachable Expo packages. The build log prints it when the app uses the managed entry. Native module selection is
+unchanged: installed Expo native packages remain in the app.
+
+Development bundles use Expo registration unless `macos.expoModules` is `false`. Windows, iOS, Android and web
+always use Expo's registration. The entry resolves through every `withDesktop` composition, including
+`withDesktop(config, { runtimes: false })` and `withSparkMetro`. Entries that do not import
+`@legendapp/spark/app-entry` are left alone. This includes custom, Expo, Expo Router and mobile entries, and the
+earlier worker-aware template. The selection applies only to `spark build` and `spark package`. A customized build
+in a shipped app keeps Expo registration unless `macos.expoModules` is `false`.
 
 ## Pinned source and local distribution
 

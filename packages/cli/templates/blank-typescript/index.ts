@@ -1,5 +1,2 @@
-require("@legendapp/spark/runtime-entry");
-if (!(globalThis as any).__THREADED_RUNTIME_ENV__) {
-  const { registerRootComponent } = require("expo");
-  registerRootComponent(require("./App").default);
-}
+// Background runtimes evaluate this file too; the function keeps them from loading App.
+require("@legendapp/spark/app-entry").registerApp(() => require("./App").default);

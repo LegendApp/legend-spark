@@ -48,6 +48,6 @@ module.exports = config;
     writeFileSync(path.join(root, "index.ts"), entry);
     upgradeManagedEntry(root);
     expect(readFileSync(path.join(root, "metro.config.js"), "utf8")).toContain("withDesktop");
-    expect(readFileSync(path.join(root, "index.ts"), "utf8")).toContain("__THREADED_RUNTIME_ENV__");
+    expect(readFileSync(path.join(root, "index.ts"), "utf8")).toContain("@legendapp/spark/app-entry");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

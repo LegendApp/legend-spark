@@ -2221,6 +2221,98 @@
       }
     },
     {
+      "path": "./app-entry",
+      "sourceTarget": "./app-entry.cjs",
+      "kind": "tooling",
+      "scope": "build-and-configuration",
+      "provider": "@legendapp/spark-cli",
+      "intendedTargets": [],
+      "relatedCatalogCases": [],
+      "verification": {
+        "unitTests": [
+          "tests/app-entry.test.ts"
+        ],
+        "portableCommand": "bun run typecheck && bun run test",
+        "platformAcceptance": {
+          "macos-arm64": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          },
+          "macos-x64": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          },
+          "windows-x64": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          },
+          "windows-arm64": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          },
+          "ios": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          },
+          "android": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          },
+          "web": {
+            "status": "not-applicable",
+            "reason": "This export describes packaging metadata or build tooling, not a runtime capability."
+          }
+        },
+        "workflowAcceptance": {
+          "macos-arm64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform macos"
+          },
+          "macos-x64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
+          },
+          "windows-x64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
+          },
+          "windows-arm64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
+          },
+          "ios": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform ios --device <simulator-UDID>"
+          },
+          "android": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform android --device <adb-serial>"
+          },
+          "web": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform web --no-open"
+          }
+        }
+      },
+      "workflowTargets": [
+        "macos",
+        "windows",
+        "ios",
+        "android",
+        "web"
+      ],
+      "providerSources": [
+        "packages/cli/package.json"
+      ],
+      "platformSourceEvidence": {
+        "macos": [],
+        "windows": [],
+        "ios": [],
+        "android": [],
+        "web": []
+      }
+    },
+    {
       "path": "./metro-gate",
       "sourceTarget": "./metro-gate.cjs",
       "kind": "tooling",

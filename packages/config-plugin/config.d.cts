@@ -18,6 +18,13 @@ export interface MacOSConfiguration {
    * the Kitchen Sink; never for apps you distribute (docs/test-driver.md#builds).
    */
   testDriverInRelease?: boolean;
+  /**
+   * How a production entry that uses `@legendapp/spark/app-entry` registers the app. `"auto"` (default) uses React
+   * Native's AppRegistry when the production graph reaches no Expo package, and Expo's registerRootComponent otherwise.
+   * `true` always uses Expo. `false` never does, and the build fails when an Expo package is reachable. Native modules
+   * are selected as before either way (docs/runtimes.md#app-entry).
+   */
+  expoModules?: "auto" | boolean;
   lifecycle?: MacOSLifecycle;
 }
 export interface SigningConfiguration {

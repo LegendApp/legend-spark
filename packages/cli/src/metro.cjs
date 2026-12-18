@@ -1,7 +1,9 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { gate } = require("./metro-gate.cjs");
+const { entries, analyzeEntryGraph, appEntryPlan } = require("./app-entry-selection.cjs");
 const ENTRY = "@legendapp/spark/runtime-entry";
+const APP_ENTRY = "@legendapp/spark/app-entry";
 
 // Production discovery omits the registry: otherwise scanning an unused task
 // would itself make that task (and all its native dependencies) reachable.
@@ -14,6 +16,25 @@ function runtimePlan(root, env = process.env) {
   return { enabled: true, roots: fs.readdirSync(root, { withFileTypes: true })
     .filter(e => e.isFile() && /\.[jt]sx?$/.test(e.name) && !/^(metro|babel|react-native)\.config\./.test(e.name))
     .map(e => e.name).concat(["src"]) };
+}
+// Resolves the managed entry on every desktop path, including runtimes: false.
+function withAppEntry(config, root) {
+  const macOS = entries[appEntryPlan(root)];
+  const resolveRequest = config.resolver?.resolveRequest;
+  config = { ...config, resolver: { ...config.resolver, resolveRequest(context, name, platform) {
+    if (name === APP_ENTRY) return { type: "sourceFile", filePath: platform === "macos" ? macOS : entries.expo };
+    return resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
+  } } };
+  const graphFile = process.env.SPARK_APP_ENTRY_GRAPH;
+  const serialize = config.serializer?.customSerializer;
+  // spark build's discovery bundle records the module graph through Expo's serializer.
+  // Without one the graph stays uncaptured and selection falls back conservatively.
+  if (!graphFile || !serialize) return config;
+  return { ...config, serializer: { ...config.serializer, customSerializer(entryPoint, preModules, graph, serializerOptions) {
+    fs.mkdirSync(path.dirname(graphFile), { recursive: true });
+    fs.writeFileSync(graphFile, JSON.stringify(analyzeEntryGraph(entryPoint, graph, root)));
+    return serialize(entryPoint, preModules, graph, serializerOptions);
+  } } };
 }
 function withDesktop(config, options = {}) {
   if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error("Expected desktop Metro options");
@@ -52,6 +73,7 @@ function withDesktop(config, options = {}) {
       return rewrite ? rewrite(value) : value;
     },
   } };
+  config = withAppEntry(config, root);
   let core;
   try { core = require.resolve("@react-native-runtimes/core/metro", { paths: [root] }); } catch {}
   if (!core || options.runtimes === false) {
@@ -76,7 +98,8 @@ function withDesktop(config, options = {}) {
   const enhanceMiddleware = config.server?.enhanceMiddleware;
   return { ...config,
     resolver: { ...config.resolver, resolveRequest(context, name, platform) {
-      if (name === ENTRY || name === "@legendapp/spark-cli/src/runtime-entry.cjs") return { type: "sourceFile", filePath: plan.enabled ? generatedEntry : path.join(__dirname, "runtime-entry.cjs") };
+      if (name === ENTRY || name === "@legendapp/spark-cli/src/runtime-entry.cjs" ||
+          (name === "./runtime-entry.cjs" && [entries.expo, entries.direct].includes(context.originModulePath))) return { type: "sourceFile", filePath: plan.enabled ? generatedEntry : path.join(__dirname, "runtime-entry.cjs") };
       return resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
     } },
     server: { ...config.server, enhanceMiddleware(middleware, server) {

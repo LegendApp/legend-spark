@@ -50,6 +50,7 @@
     "./expo-config": "./expo-config.cjs",
     "./metro": "./metro.cjs",
     "./runtime-entry": "./runtime-entry.cjs",
+    "./app-entry": "./app-entry.cjs",
     "./metro-gate": "./metro-gate.cjs",
     "./init-template": "./init-template.cjs",
     "./native": "./native.cjs",
