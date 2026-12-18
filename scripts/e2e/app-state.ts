@@ -19,7 +19,7 @@ export type StateHost = {
   deleteDefaults(domain: string): boolean;
 };
 
-type DriverState = { executable: string; clear(): string[]; close(): void };
+type DriverState = { executable: string; isolatedTemp?: string; clear(): string[]; close(): void };
 type DriverSource = AppIdentity & { app: string; executable: string; entitlements: string };
 
 const BUNDLE_ID = /^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+){2,}$/;
@@ -117,6 +117,7 @@ export function prepareDriverState(source: DriverSource, exactAppId: string | un
   const clear = () => clearAppState(identity, bundleId, host);
   return {
     executable: path.join(clone, path.relative(source.app, source.executable)),
+    isolatedTemp: path.join(host.temp, bundleId, "Spark"),
     clear,
     close() {
       clear();

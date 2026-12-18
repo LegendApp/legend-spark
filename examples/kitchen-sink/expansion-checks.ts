@@ -66,7 +66,8 @@ export async function runExpansionChecks(check: (name: string, action: () => Pro
   });
   await check("system state, startup availability and sleep assertion disposal", async () => {
     const state = await system.getSystemInfo(); assert(Number.isFinite(state.idleSeconds) && typeof state.dark === "boolean", "Invalid system state");
-    assert((await system.getLoginItemStatus()) === "unavailable", "Development runtime could change login startup");
+    const login = await system.getLoginItemStatus();
+    assert(context.runtime.mode === "release" ? login !== "unavailable" : login === "unavailable", `Unexpected login status for ${context.runtime.mode}: ${login}`);
     const events = await system.onSystemEvent(() => {}); const blocker = await system.preventSleep({ reason: "Automated integration test" }); await blocker.remove(); await blocker.remove(); await events.remove();
   });
   await check("SQLite persistence, parameters and transaction rollback", async () => {

@@ -1,0 +1,13 @@
+appId: so.legend.spark.examples.kitchensink
+name: React document controller and watched file
+intent: >
+  Verify initial open, transition veto and approval, window context and disabled customization.
+  Change the document on disk and require the watcher to deliver its new contents to React.
+checks: [SDK-DOCUMENTS-01]
+tags: [sdk]
+platforms: [macos]
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, documents] }
+- assertText: { id: infra-document-contents, equals: waiting }
+- tapOn: { id: infra-document-write }
+- assertText: { id: infra-document-contents, equals: changed }

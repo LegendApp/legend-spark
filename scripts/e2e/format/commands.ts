@@ -45,6 +45,8 @@ export const COMMANDS: Readonly<Record<string, CommandSpec>> = {
   // Lifecycle
   launchApp: spec("lifecycle", "Launch the app. Restarts it first when running unless stopApp is false.", { appId: str, clearState: bool, stopApp: bool, ...launch, from: via("finder", "dock", "cli") }, { maestro: true }),
   launchSecondInstance: spec("lifecycle", "Launch a second instance; pair with assertSingleInstance.", launch),
+  assertTooling: spec("lifecycle", "Check public Spark tooling from the Kitchen Sink consumer under Node.", {}, { driver: true }),
+  assertLifecycle: spec("lifecycle", "Exercise quit veto, second launch, safe relaunch and frame restoration in an isolated macOS Release clone.", {}, { driver: true }),
   assertSingleInstance: spec("lifecycle", "Assert exactly one app process is running."),
   stopApp: spec("lifecycle", "Stop the app.", {}, { maestro: true }),
   killApp: spec("lifecycle", "Kill the app process.", {}, { maestro: true }),

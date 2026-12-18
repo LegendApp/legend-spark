@@ -1,15 +1,20 @@
 // The Spark in-app driver (docs/test-driver.md) as a runner backend: white-box, in-process, macOS
 // (docs/e2e-flows.md#the-driver-backend). Commands it cannot serve are missing from `commands`, so the runner fails
-// them as unsupported; OS input and the accessibility tree belong to the black-box backend (#50).
+// them as unsupported unless a companion backend handles them.
+import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { processLog, type ProcessLog } from "../../../packages/cli/src/process.ts";
+import { KITCHEN_SINK } from "../kitchen-sink.ts";
+import { checkLifecycle } from "../lifecycle.ts";
 import { DriverError, type Capture as DriverCapture, type DriverWindow, type Frame, type PointerEvents } from "../driver.ts";
 import { Failure, type Artifact, type Atom, type AtomKey, type Backend, type Capture, type CommandHandler, type Element, type QueryScope, type Session } from "./backend.ts";
 
 /** What the backend uses of a driver session (`Driver` in scripts/e2e/driver.ts). Tests pass a double. */
 export type DriverClient = {
   readonly running: boolean;
+  /** One protocol request; resolves with its successful reply (`Driver.request` in scripts/e2e/driver.ts). */
+  request(message: Record<string, unknown>, limitMs: number): Promise<Record<string, unknown>>;
   restorePointer(): Promise<void>;
   pointerEvents(window: DriverWindow, point: { x: number; y: number }, timeoutMs?: number): Promise<PointerEvents>;
   navigate(url: string): Promise<void>;
@@ -44,6 +49,15 @@ export class DriverBackend implements Backend {
   readonly matrix: ReadonlySet<string> = new Set(["appearance", "locale"]);
   readonly queryKeys: ReadonlySet<AtomKey> = new Set(["id"]);
   readonly commands: Readonly<Record<string, CommandHandler>> = {
+    assertTooling: async (_, context) => {
+      execFileSync("node", [path.join(import.meta.dirname, "../check-tooling.cjs")], {
+        cwd: KITCHEN_SINK, timeout: context.timeoutMs, env: { ...process.env, SPARK_PLATFORM: "macos", SPARK_DEV_SESSION: "0" },
+      });
+    },
+    assertLifecycle: async (_, context) => {
+      if (!this.session?.app) throw new Failure("invalid", "assertLifecycle needs a Release --app");
+      await checkLifecycle(this.session.app, context.timeoutMs);
+    },
     launchApp: args => this.launchApp(args),
     stopApp: () => this.quit(),
     setAppAppearance: async args => { await this.client().setAppAppearance(args.appearance as "light" | "dark"); },
@@ -60,6 +74,11 @@ export class DriverBackend implements Backend {
   pointerEvents(window: DriverWindow, point: { x: number; y: number }, timeoutMs?: number) { return this.client().pointerEvents(window, point, timeoutMs); }
 
   async restorePointer() { if (this.driver?.running) await this.driver.restorePointer(); }
+
+  /** Used only by the native interaction backend (scripts/e2e/runner/native-backend.ts): one driver command on the running app. */
+  interact(command: string, fields: Record<string, unknown> = {}, limitMs = 15000) { return this.client().request({ command, ...fields }, limitMs); }
+  /** Whether a launched app is still running. */
+  get running() { return !!this.driver?.running; }
 
   async start(session: Session) {
     this.session = session;

@@ -1,0 +1,12 @@
+appId: so.legend.spark.examples.kitchensink
+name: Real launch, forwarding, veto and relaunch
+intent: >
+  A normal macOS process owns the single-instance lock. A veto keeps the owner alive,
+  a second launch forwards its arguments and exits, and a safe-mode relaunch temporarily
+  skips the saved window frame. A normal relaunch restores that frame and quits.
+checks: [LIFE-PROCESS-01]
+tags: [app-lifecycle]
+platforms: [macos]
+timeout: 90s
+---
+- assertLifecycle: { timeout: 75s }

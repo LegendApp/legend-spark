@@ -24,3 +24,31 @@ checks:
     platforms: [macos]
     blocking: true
     spec: "vault tasks/spark/desktop-libs/datetimepicker.md"
+  CTRL-INTERACTION-01:
+    title: Native buttons and checkbox update React state, disclosure toggles details, and the table and nested panes mount
+    platforms: [macos]
+    blocking: true
+    spec: "docs/e2e-flows.md"
+    covers:
+      - ./ui#Button
+      - ./ui#Checkbox
+      - ./ui#RadioGroup
+      - ./ui#SegmentedControl
+      - ./ui/table#Table
+      - ./ui/split-view#SplitView
+      - ./ui#TextInput
+  CTRL-SETTINGS-01:
+    title: Opening the settings window selects the editor page and renders its layout, switches, spacing and save options
+    platforms: [macos]
+    blocking: true
+    spec: docs/api-contracts.md
+    covers:
+      - ./ui/settings#SettingsWindow
+      - ./ui/settings#VirtualizedSettingsWindow
+      - ./ui/settings#createSettingsWindowOptions
+      - ./ui/settings#SettingsPage
+      - ./ui/settings#SettingsSection
+      - ./ui/settings#SettingsImageChoiceRow
+      - ./ui/settings#SettingsSwitchRow
+      - ./ui/settings#SettingsSegmentedRow
+      - ./ui/settings#SettingsSelectRow

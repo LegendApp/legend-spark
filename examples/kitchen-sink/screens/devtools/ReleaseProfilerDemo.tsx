@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text } from "react-native";
 import { startProfiling, stopProfiling } from "react-native-release-profiler";
-import { getDirectory, readText, remove } from "@legendapp/spark/files";
+import { readText, remove } from "@legendapp/spark/files";
+import { appCache } from "../appCache";
 
 // Test IDs: devtools-release-profiler-passed, or -failed with the failing cases.
 const ID = "devtools-release-profiler";
@@ -22,7 +23,7 @@ async function check() {
     return {
       file,
       failures: [
-        !file.startsWith(`${await getDirectory("cache")}/`) && "cache folder",
+        !file.startsWith(`${await appCache()}/`) && "cache folder",
         !(trace.traceEvents?.length) && "trace events",
       ].filter(Boolean),
     };

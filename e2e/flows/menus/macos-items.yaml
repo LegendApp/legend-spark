@@ -22,9 +22,8 @@ matrix:
 - assertVisible: Mixed selection
 - assertVisible: Starred sample
 - assertNotVisible: Hidden sample
-- takeScreenshot: menus-audit-open
 - manualStep:
-    instruction: Look at the open Menu Audit menu in the screenshot.
+    instruction: Open Kitchen Sink normally in this appearance, go to Menus > Application menu audit and capture the open Menu Audit menu. The automated screenshot shows only the app window.
     expect: Mixed selection shows a dash, not a checkmark. Starred sample shows a filled star. Hidden sample is absent. Text and marks are legible in this appearance.
     evidence: screenshot
     signoff: required

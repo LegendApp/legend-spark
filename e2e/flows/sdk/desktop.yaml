@@ -1,0 +1,11 @@
+appId: so.legend.spark.examples.kitchensink
+name: Child and modal windows, process I/O and cancellation, global shortcuts, sleep assertions and SQLite rollback
+intent: The desktop suite reports success only after every native contract check completes.
+checks: [SDK-DESKTOP-01]
+tags: [sdk]
+platforms: [macos]
+timeout: 120s
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, desktop] }
+- extendedWaitUntil: { visible: { id: infra-desktop-finished }, timeout: 110s }
+- assertVisible: { id: infra-desktop-passed }

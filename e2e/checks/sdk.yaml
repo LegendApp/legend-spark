@@ -1,0 +1,237 @@
+area: sdk
+prefix: SDK
+checks:
+  SDK-CORE-01:
+    title: Native file, window, settings, keychain, link and notification round trips, close guards and cleanup
+    platforms: [macos]
+    blocking: true
+    spec: "docs/api-contracts.md"
+    covers:
+      - ./files#getDirectory
+      - ./files#mkdir
+      - ./files#readText
+      - ./files#writeText
+      - ./files#stat
+      - ./files#readBytes
+      - ./files#writeBytes
+      - ./files#copy
+      - ./files#move
+      - ./files#exists
+      - ./files#list
+      - ./files#remove
+      - ./files#watch
+      - ./files#writeTextIfUnchanged
+      - ./settings#settings
+      - ./windows#openWindow
+      - ./windows#addWindowListener
+      - ./windows#listWindows
+      - ./windows#setWindowOptions
+      - ./windows#getWindow
+      - ./windows#setWindowBounds
+      - ./windows#getDisplays
+      - ./windows#hideWindow
+      - ./windows#showWindow
+      - ./windows#beforeWindowClose
+      - ./windows#closeWindow
+      - ./secure-storage#isAvailableAsync
+      - ./secure-storage#setItemAsync
+      - ./secure-storage#getItemAsync
+      - ./secure-storage#deleteItemAsync
+      - ./app/documents#clearRecentDocuments
+      - ./app/documents#noteRecentDocument
+      - ./app/documents#getRecentDocuments
+      - ./links#canOpenURL
+      - ./links#getInitialURL
+      - ./shortcuts#registerShortcut
+      - ./context-menu#showContextMenu
+      - ./tray#createTray
+      - ./notifications#getNotificationPermission
+      - ./notifications#getPendingNotifications
+      - ./notifications#getDeliveredNotifications
+      - ./notifications#onNotificationResponse
+      - ./notifications#scheduleNotification
+      - ./notifications#cancelNotification
+      - ./updates#getUpdateStatus
+      - ./updates#checkForUpdates
+      - ./updates#startUpdates
+  SDK-DESKTOP-01:
+    title: Child and modal windows, process I/O and cancellation, global shortcuts, sleep assertions and SQLite rollback
+    platforms: [macos]
+    blocking: true
+    spec: "docs/api-contracts.md"
+    covers:
+      - ./processes#runCommand
+      - ./processes#spawn
+      - ./global-shortcuts#registerGlobalShortcut
+      - ./system#getLoginItemStatus
+      - ./system#getSystemInfo
+      - ./system#onSystemEvent
+      - ./system#preventSleep
+      - ./sqlite#openDatabase
+  SDK-FILES-01:
+    title: Stream byte integrity, abort, closed handles, exclusive creation and moving a temporary file to Trash
+    platforms: [macos]
+    blocking: true
+    spec: "docs/api-contracts.md"
+    covers:
+      - ./files#readChunks
+      - ./files#writeChunks
+      - ./files#openFile
+      - ./files#trash
+  SDK-MACOS-01:
+    title: Search, file metadata, PDF export, display information, authentication, offline AI validation and disabled updates
+    platforms: [macos]
+    blocking: true
+    spec: "docs/api-contracts.md"
+    covers:
+      - ./settings#createSettingsStore
+      - ./settings/observable#createObservableFile
+      - ./settings/observable#createObservableSettings
+      - ./shortcuts#parseAccelerator
+      - ./shortcuts/commands#createHotkeyRouter
+      - ./shortcuts/commands#createHotkeyStore
+      - ./shortcuts/commands#formatHotkey
+      - ./shortcuts/commands#getDefaultHotkeyBindings
+      - ./shortcuts/commands#getHotkeyBindingConflicts
+      - ./shortcuts/commands#hotkeyBindingListsEqual
+      - ./shortcuts/commands#hotkeyFileVersion
+      - ./shortcuts/commands#matchesHotkey
+      - ./shortcuts/commands#normalizeHotkeyBindings
+      - ./shortcuts/commands#normalizeHotkeyFile
+      - ./shortcuts/commands#serializeHotkeyFile
+      - ./shortcuts/keyboard#KeyCodes
+      - ./shortcuts/keyboard#KeyText
+      - ./shortcuts/keyboard#addKeyboardListener
+      - ./shortcuts/keyboard#createModifierMask
+      - ./shortcuts/keyboard#hasModifier
+      - ./customize#getCustomizeState
+      - ./customize#onCustomizeState
+      - ./customize#showEditor
+      - ./customize#getEditReview
+      - ./customize#prepareEditMigration
+      - ./customize#previewEdit
+      - ./customize#applyEdit
+      - ./customize#restoreOriginal
+      - ./customize#cancelEdit
+      - ./customize#configureCustomize
+      - ./customize#generateEdit
+      - ./customize#submitEditPullRequest
+      - ./files#getQuarantine
+      - ./files#setQuarantine
+      - ./files#clearQuarantine
+      - ./files#scanFiles
+      - ./files#createBookmark
+      - ./files#accessBookmark
+      - ./files#withBookmarkAccess
+      - ./files#setExtendedAttribute
+      - ./files#listExtendedAttributes
+      - ./files#getExtendedAttribute
+      - ./files#removeExtendedAttribute
+      - ./files#getDiskSpace
+      - ./files#getFileIcon
+      - ./files#getApplicationsForFile
+      - ./files#getThumbnail
+      - ./files#showQuickLook
+      - ./files#openWithApplication
+      - ./fff#FileFinder
+      - ./printing#paperSizes
+      - ./printing#exportPDF
+      - ./printing#getDefaultPageSetup
+      - ./diagnostics#getStartupTiming
+      - ./displays#getDisplayDetails
+      - ./displays#addDisplayListener
+      - ./windows#getCursorPoint
+      - ./auth-session#getRandomBytesAsync
+      - ./auth-session#digestStringAsync
+      - ./auth-session#createAuthSession
+      - ./auth-session#maybeCompleteAuthSession
+      - ./contracts#SparkError
+      - ./ai#getAICommandAvailability().claude
+      - ./ai#getAICommandAvailability().codex
+      - ./ai#buildAIInvocation
+      - ./ai#extractJsonCandidate
+      - ./ai#parseAIJson
+      - ./ai#formatAIErrorOutput
+      - ./ai#runAITool
+      - ./ai#selectPreferredAITool
+      - ./processes#resolveCommand
+      - ./ai/codex#getCodexAvailability().available
+      - ./ai/codex#cancelActiveCodexRuns
+      - ./ai/codex#shutdownCodex
+      - ./ai/codex#runCodexPrompt
+      - ./updates#getUpdateAvailability().available
+      - ./updates#onUpdateEvent
+      - ./updates#configureUpdates
+      - ./updates#MINIMUM_UPDATE_CHECK_INTERVAL_SECONDS
+      - ./updates#clearSkippedUpdate
+  SDK-AVAILABILITY-01:
+    title: All required native modules and controls are available, including glass on macOS 26 and newer
+    platforms: [macos]
+    blocking: true
+    spec: "docs/api-contracts.md"
+    covers:
+      - ./files#getFileCoordinationAvailability().available
+      - ./files#getFileSystemAvailability().available
+      - ./files#getFileScanAvailability().available
+      - ./files#getBookmarkAvailability().available
+      - ./files#getFullDiskAccessAvailability().available
+      - ./files#getOpenWithAvailability().available
+      - ./files#getFileIconAvailability().available
+      - ./files#getThumbnailAvailability().available
+      - ./files#getQuickLookAvailability().available
+      - ./files#getExtendedAttributeAvailability().available
+      - ./files#getQuarantineAvailability().available
+      - ./files#getDiskSpaceAvailability().available
+      - ./clipboard#getRichClipboardAvailability().available
+      - ./context-menu#getContextMenuAvailability().available
+      - ./displays#getDisplayAvailability().available
+      - ./drag-drop#getDragDropAvailability().available
+      - ./global-shortcuts#getGlobalShortcutAvailability().available
+      - ./notifications#getNotificationAvailability().available
+      - ./printing#getPrintingAvailability().available
+      - ./processes#getProcessAvailability().available
+      - ./shortcuts#getShortcutAvailability().available
+      - ./shortcuts/keyboard#getKeyboardAvailability().available
+      - ./tray#getTrayAvailability().available
+      - ./windows#getWindowAvailability().available
+      - ./ui/popover#getPopoverAvailability().available
+      - ./ui/progress#getProgressIndicatorAvailability().available
+      - ./ui/search#getSearchAvailability().available
+      - ./ui/sheet#getSheetAvailability().available
+      - ./ui/sidebar#getSidebarAvailability().available
+      - ./ui/split-view#getSplitViewAvailability().available
+      - ./ui/swipe#getSwipeActionsAvailability().available
+      - ./ui/symbol#getSFSymbolAvailability().available
+      - ./ui/table#getTableAvailability().available
+      - ./ui#getControlAvailability(checkbox).available
+      - ./ui#getControlAvailability(button).available
+      - ./ui#getControlAvailability(text-input).available
+      - ./ui#getControlAvailability(select).available
+      - ./ui#getControlAvailability(segmented-control).available
+      - ./ui#getControlAvailability(radio-group).available
+      - ./ui#getControlAvailability(switch).available
+      - ./ui/glass#getGlassAvailability().available
+  SDK-TOOLING-01:
+    title: Kitchen Sink resolves the public CLI, template, configuration, Metro and runtime entry points
+    platforms: [macos]
+    blocking: true
+    spec: "docs/api-contracts.md"
+    covers: [./app-entry, ./cli, ./config, ./config-plugin, ./expo-config, ./init-template, ./metro, ./metro-gate, ./native, ./runtime-entry, ./schema.json]
+  SDK-DOCUMENTS-01:
+    title: An initial document opens only after transition approval and its React window reloads the changed file
+    platforms: [macos]
+    blocking: true
+    spec: docs/api-contracts.md
+    covers:
+      - ./app/documents#createDocumentAppController
+      - ./app/documents#useDocumentAppController
+      - ./app/documents#createDocumentTransitionGuard
+      - ./app/documents#getLaunchDocumentPath
+      - ./app/documents#watchDocumentReload
+      - ./app/documents#useWatchedDocumentReload
+      - ./customize#useCustomizeState
+      - ./windows#WindowProvider
+      - ./windows#withWindowProvider
+      - ./windows#useWindowId
+      - ./windows#createPrimaryWindowLifecycle
+      - ./windows#usePrimaryWindowLifecycle

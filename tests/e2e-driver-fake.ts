@@ -7,13 +7,23 @@ import { DriverError, type DriverWindow, type Frame } from "../scripts/e2e/drive
 import type { DriverApp, DriverClient } from "../scripts/e2e/runner/driver-backend.ts";
 
 export const FRAME: Frame = { x: 10, y: 20, width: 100, height: 40 };
+/** Answers the driver's interaction commands (`request`); throw a DriverError to fail one. */
+export type Interact = (message: Record<string, unknown>) => Record<string, unknown>;
 
 /** A driver session. `views` maps testIDs to the waitFor call (1-based) from which they are found. */
 export class FakeDriver implements DriverClient {
   running = true;
   private waits = 0;
   private readonly directory = mkdtempSync(path.join(tmpdir(), "fake-driver-"));
-  constructor(private readonly log: string[], private readonly views: Record<string, number>) {}
+  constructor(private readonly log: string[], private readonly views: Record<string, number>, private readonly interact?: Interact) {}
+
+  /** Interaction commands; `elements` snapshots are not logged. */
+  async request(message: Record<string, unknown>, _limitMs: number) {
+    const { command, ...fields } = message;
+    if (command !== "elements") this.log.push(`${command} ${JSON.stringify(fields)}`);
+    if (!this.interact) throw new DriverError("E_UNKNOWN_COMMAND", `Unknown command ${command}`);
+    return { ok: true, ...this.interact(message) };
+  }
 
   async restorePointer() { this.log.push("restorePointer"); }
   async navigate(url: string) { this.log.push(`navigate ${url}`); }
@@ -43,7 +53,7 @@ export class FakeDriver implements DriverClient {
 export class FakeApp implements DriverApp {
   readonly log: string[] = [];
   readonly drivers: FakeDriver[] = [];
-  constructor(private readonly views: Record<string, number> = {}, private readonly bundleId = "so.legend.spark.examples.kitchensink") {}
+  constructor(private readonly views: Record<string, number> = {}, private readonly bundleId = "so.legend.spark.examples.kitchensink", private readonly interact?: Interact) {}
 
   readonly reserved = { arguments: ["-RCT_jsLocation"], env: ["SPARK_TEST_DRIVER_DIR", "SPARK_BUNDLE_URL"], locale: ["-AppleLanguages", "-AppleLocale"] };
 
@@ -53,7 +63,7 @@ export class FakeApp implements DriverApp {
     const extra = [...(options.arguments.length ? [`args=${options.arguments.join(" ")}`] : []), ...(Object.keys(options.env).length ? [`env=${JSON.stringify(options.env)}`] : [])];
     this.log.push([`launch locale=${options.locale ?? "-"}`, ...extra, `log=${path.basename(options.log.file)}`].join(" "));
     writeFileSync(options.log.file, "app log");
-    const driver = new FakeDriver(this.log, this.views);
+    const driver = new FakeDriver(this.log, this.views, this.interact);
     this.drivers.push(driver);
     return driver;
   }

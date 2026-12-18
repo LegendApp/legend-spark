@@ -42,9 +42,12 @@ export function readSdkSurface(): SdkSurface {
   for (const [subpath, file] of entries) {
     const source = program.getSourceFile(path.join(sdk, file))!;
     const entry = surface[subpath]!;
-    for (const symbol of checker.getExportsOfModule(checker.getSymbolAtLocation(source)!)) {
+    const module = checker.getSymbolAtLocation(source)!;
+    const namespace = checker.getTypeOfSymbolAtLocation(module, source);
+    for (const symbol of checker.getExportsOfModule(module)) {
       const target = symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol;
-      if (!(target.flags & ts.SymbolFlags.Value)) { entry.types.push(symbol.name); continue; }
+      // `export type *` retains the original symbol's Value flag but excludes it from runtime property lookup.
+      if (!(target.flags & ts.SymbolFlags.Value) || !checker.getPropertyOfType(namespace, symbol.name)) { entry.types.push(symbol.name); continue; }
       entry.values.push(symbol.name);
       if (AVAILABILITY.test(symbol.name)) entry.flags[symbol.name] = availabilityFlags(checker, target, source);
     }

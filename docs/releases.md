@@ -272,8 +272,8 @@ Promoting npm `latest` does not change the platform support listed above.
 - Complete the dossier for the exact source and archive. Resolve platform gates
   for every platform advertised by the candidate.
 - Run the Kitchen Sink release gate, `bun run gate`, on each target in
-  `e2e/gate.yaml` (see [Release gate](e2e-flows.md#release-gate)). It fails today:
-  no e2e backend exists yet and coverage is incomplete. `bun run release` does not
+  `e2e/gate.yaml` (see [Release gate](e2e-flows.md#release-gate)). On macOS, use
+  `bun run gate --build` to rebuild first. `bun run release` does not
   run it yet ([#55](https://github.com/LegendApp/legend-spark/issues/55)).
 - On macOS, also run the pointer flows the gate leaves out:
   `bun run gate:pointer --app <KitchenSink.app>` (needs Accessibility access).

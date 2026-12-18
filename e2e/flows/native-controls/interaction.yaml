@@ -1,0 +1,27 @@
+appId: so.legend.spark.examples.kitchensink
+name: Native controls update React state and mount nested layouts
+intent: >
+  Send events to real AppKit controls and verify the resulting status and disclosure state.
+  Open a native table and confirm that both orientations of the nested split view render.
+checks: [CTRL-INTERACTION-01]
+tags: [native-controls]
+platforms: [macos]
+---
+- launchApp: { openUrl: "spark-ks://native-controls/common-controls" }
+- tapOn: { id: native-controls-common-intrinsic-short }
+- tapOn: { id: native-controls-common-amend }
+- assertVisible: { text: "/Presses: 1 .*Amend: true/", within: { id: native-controls-common-status } }
+- assertNotVisible: { id: native-controls-common-details }
+- tapOn: { id: native-controls-common-disclosure }
+- assertVisible: { id: native-controls-common-details }
+- tapOn: { id: native-controls-common-disclosure }
+- assertNotVisible: { id: native-controls-common-details }
+- assertVisible: { id: native-controls-common-radio }
+- assertVisible: { id: native-controls-common-summary }
+- assertVisible: { id: native-controls-common-segmented-small }
+- launchApp: { stopApp: false, openUrl: "spark-ks://native-controls/table" }
+- assertVisible: { id: native-controls-table }
+- launchApp: { stopApp: false, openUrl: "spark-ks://native-controls/pane-split-view" }
+- assertVisible: { id: pane-split-view-files }
+- assertVisible: { id: pane-split-view-preview }
+- assertVisible: { id: pane-split-view-output }

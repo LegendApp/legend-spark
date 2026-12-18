@@ -100,7 +100,7 @@ describe("release gate", () => {
     const dir = repo();
     const report = await gate(dir, { backends: BACKENDS });
     expect(Object.keys(BACKENDS)).toEqual(["driver"]);
-    expect(report.backends).toEqual(["driver"]);
+    expect(report.backends).toEqual(["driver", "native"]);
     expect(reasons(report).filter(reason => reason.startsWith("backend:"))).toEqual([]);
     // The fixture's build is an empty directory, so the driver cannot launch it.
     expect(report.flows.filter(flow => !flow.manual).map(flow => [flow.status, flow.failure])).toEqual(Array(3).fill(["failed", expect.stringMatching(/KitchenSink\.app is not a macOS app bundle \[error\]$/)]));
@@ -139,8 +139,9 @@ describe("release gate", () => {
   test("a missing release build or a bad signature fails", async () => {
     expect(reasons(await gate(repo({}, { build: false })))).toContain("build: the release build build/macos-arm64/KitchenSink.app does not exist");
     const report = await gate(repo(), { verifySignature: () => "a sealed resource is missing or invalid" });
-    expect(reasons(report)).toEqual(["build: build/macos-arm64/KitchenSink.app: code signature does not verify: a sealed resource is missing or invalid"]);
+    expect(reasons(report)).toContain("build: build/macos-arm64/KitchenSink.app: code signature does not verify: a sealed resource is missing or invalid");
     expect(report.build.signature).toBe("failed");
+    expect(report.flows.filter(flow => !flow.manual).every(flow => flow.status === "not-run")).toBe(true);
   });
 
   test("uncommitted changes fail: the gate certifies a commit", async () => {
@@ -285,6 +286,23 @@ describe("gate command", () => {
     expect(text).toContain("Backends: none for windows: the gate will fail");
     expect(text).toContain("  [build] gate.yaml has no windows build to test");
     expect(text).toContain("  [target] --target windows-11/x64 needs windows-11/x64; this machine is macos-27/arm64, Mac16,5 with 128 GB.");
+  });
+
+  test("--build never builds during planning, and a failed build cannot reuse an old app", async () => {
+    const root = path.join(repo(), "e2e");
+    let builds = 0;
+    const { env: gateEnv, err } = env({ build: async () => { builds++; throw new Error("failed compilation"); } });
+    expect(await gateCommand(["--build", "--dry-run"], root, gateEnv)).toBe(0);
+    expect(builds).toBe(0);
+    expect(await gateCommand(["--build"], root, gateEnv)).toBe(1);
+    expect(builds).toBe(1);
+    expect(err.join(" ")).toContain("failed compilation");
+    gateEnv.build = async () => { builds++; };
+    expect(await gateCommand(["--build"], root, gateEnv)).toBe(0);
+    expect(builds).toBe(2);
+    gateEnv.build = async () => { gateEnv.source = () => ({ commit: "another", dirty: false }); };
+    expect(await gateCommand(["--build"], root, gateEnv)).toBe(1);
+    expect(err.join(" ")).toContain("Source changed");
   });
 
   test("usage errors exit 2", async () => {

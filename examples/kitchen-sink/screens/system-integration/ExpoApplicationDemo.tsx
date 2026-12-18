@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text } from "react-native";
+import { getAppContext } from "@legendapp/spark/app";
 import * as Application from "expo-application";
 
 // Test IDs: system-integration-expo-application-passed, or -failed with the failing cases.
 const ID = "system-integration-expo-application";
 
 async function check() {
+  const { projectId, launch } = await getAppContext();
+  const id = launch.instance === "test-driver" && projectId.startsWith("so.legend.spark.driver.") ? projectId : "so.legend.spark.examples.kitchensink";
   const installed = await Application.getInstallationTimeAsync();
   const releaseType = await Application.getIosApplicationReleaseTypeAsync();
   return {
     summary: `${Application.applicationName} ${Application.applicationId} ${Application.nativeApplicationVersion} (${Application.nativeBuildVersion}), installed ${installed.toISOString()}`,
     failures: [
-      Application.applicationId !== "so.legend.spark.examples.kitchensink" && `id (${Application.applicationId})`,
+      Application.applicationId !== id && `id (${Application.applicationId})`,
       !Application.nativeApplicationVersion && "version",
       !(installed.getTime() > Date.UTC(2020, 0) && installed.getTime() <= Date.now()) && "installation time",
       await Application.getIosIdForVendorAsync() !== null && "vendor id should be null",

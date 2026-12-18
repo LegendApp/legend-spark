@@ -35,6 +35,44 @@ static const char *token = "0123456789abcdef0123456789abcdef0123456789abcdef0123
 - (void)drawRect:(NSRect)rect { [NSColor.greenColor setFill]; NSRectFill(self.bounds); }
 @end
 
+// Interaction mode: an RN-like touch handler (a gesture recognizer on a view that does not accept first mouse unless told
+// to), a paragraph with its own text view, a key-handling first responder, and a menu bar with a lifecycle delegate.
+@interface Counter : NSObject <NSMenuDelegate>
+@property NSMutableArray<NSString *> *log;
+@end
+@implementation Counter
+- (void)act:(id)sender { [self.log addObject:[@"action " stringByAppendingString:[sender respondsToSelector:@selector(title)] ? [sender title] : @"?"]]; }
+- (void)menuNeedsUpdate:(NSMenu *)menu { [self.log addObject:[@"update " stringByAppendingString:menu.title]]; }
+- (void)menuWillOpen:(NSMenu *)menu { [self.log addObject:[@"open " stringByAppendingString:menu.title]]; }
+- (void)menuDidClose:(NSMenu *)menu { [self.log addObject:[@"close " stringByAppendingString:menu.title]]; }
+@end
+@interface TouchRecognizer : NSGestureRecognizer
+@property NSInteger downs, ups;
+@end
+@implementation TouchRecognizer
+- (void)mouseDown:(NSEvent *)event { [super mouseDown:event]; self.downs++; self.state = NSGestureRecognizerStateBegan; }
+- (void)mouseUp:(NSEvent *)event { [super mouseUp:event]; self.ups++; self.state = NSGestureRecognizerStateEnded; }
+@end
+@interface TouchView : NSView
+@property BOOL acceptsFirstMouse;
+@property NSInteger keys;
+@end
+@implementation TouchView
+- (BOOL)acceptsFirstMouse:(NSEvent *)event { return self.acceptsFirstMouse; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (void)keyDown:(NSEvent *)event { self.keys++; }
+@end
+@interface FlippedView : NSView
+@end
+@implementation FlippedView
+- (BOOL)isFlipped { return YES; }
+@end
+@interface ParagraphView : NSView
+@property NSAttributedString *attributedText;
+@end
+@implementation ParagraphView
+@end
+
 static void Check(BOOL condition, NSString *message) {
   if (!condition) { fprintf(stderr, "FAILED: %s\n", message.UTF8String); exit(1); }
 }
@@ -263,6 +301,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     mounting = false;
     NSDictionary *capture = Request(fd, @{ @"command": @"capture", @"window": @"main", @"name": @"cache" });
     Check([capture[@"ok"] boolValue] && [capture[@"file"] isEqual:@"cache.png"], [NSString stringWithFormat:@"capture %@", capture]);
+    Check([capture[@"scale"] doubleValue] == 2, @"captures use the golden scale on every display");
     Check([capture[@"width"] doubleValue] == window.frame.size.width * [capture[@"scale"] doubleValue], @"capture covers the window frame including the title bar");
     struct stat file;
     Check(stat([directory stringByAppendingPathComponent:@"cache.png"].fileSystemRepresentation, &file) == 0 && (file.st_mode & 0777) == 0600, @"capture is private");
@@ -326,6 +365,151 @@ int main(int argc, char **argv) { @autoreleasepool {
     Check(Receive(fd) == nil, @"quit ends the session");
     finished = YES;
   });
+  else if ([mode isEqual:@"interaction"]) {
+    Counter *counter = [Counter new];
+    counter.log = [NSMutableArray new];
+    NSButton *button = nil;
+    for (NSView *view in window.contentView.subviews) if ([view isKindOfClass:NSButton.class]) button = (NSButton *)view;
+    // A Spark Button: the React Native view and its NSButton carry the same testID.
+    NSView *wrapper = [[NSView alloc] initWithFrame:button.frame];
+    wrapper.accessibilityIdentifier = @"native-button";
+    [button removeFromSuperview];
+    button.frame = wrapper.bounds;
+    [wrapper addSubview:button];
+    [window.contentView addSubview:wrapper];
+    button.target = counter; button.action = @selector(act:); button.accessibilityIdentifier = @"native-button";
+    TouchView *touch = [[TouchView alloc] initWithFrame:NSMakeRect(20, 20, 160, 60)];
+    touch.accessibilityIdentifier = @"touch";
+    TouchRecognizer *recognizer = [TouchRecognizer new];
+    [touch addGestureRecognizer:recognizer];
+    ParagraphView *paragraph = [[ParagraphView alloc] initWithFrame:NSMakeRect(220, 20, 160, 30)];
+    paragraph.accessibilityIdentifier = @"paragraph";
+    paragraph.attributedText = [[NSAttributedString alloc] initWithString:@"Menu ready"];
+    NSTextView *selectable = [[NSTextView alloc] initWithFrame:paragraph.bounds];
+    selectable.string = @"Menu ready";
+    [paragraph addSubview:selectable];
+    NSScrollView *scroller = [[NSScrollView alloc] initWithFrame:NSMakeRect(220, 55, 160, 40)];
+    scroller.accessibilityIdentifier = @"scroller";
+    NSView *document = [[FlippedView alloc] initWithFrame:NSMakeRect(0, 0, 160, 2000)]; // React Native content is flipped.
+    scroller.documentView = document;
+    NSButton *deep = [NSButton buttonWithTitle:@"Deep" target:counter action:@selector(act:)];
+    deep.frame = NSMakeRect(10, 1500, 100, 24);
+    deep.accessibilityIdentifier = @"deep-button";
+    [document addSubview:deep];
+    for (NSView *view in @[touch, paragraph, scroller]) [window.contentView addSubview:view];
+    [window makeFirstResponder:touch];
+
+    NSMenu *bar = [[NSMenu alloc] initWithTitle:@"Main"], *app = [[NSMenu alloc] initWithTitle:@"Probe"], *audit = [[NSMenu alloc] initWithTitle:@"Audit"], *help = [[NSMenu alloc] initWithTitle:@"Help"];
+    audit.delegate = counter;
+    [bar addItemWithTitle:@"Probe" action:nil keyEquivalent:@""].submenu = app;
+    [bar addItemWithTitle:@"Audit" action:nil keyEquivalent:@""].submenu = audit;
+    [bar addItemWithTitle:@"Help" action:nil keyEquivalent:@""].submenu = help;
+    NSMenuItem *closeItem = [audit addItemWithTitle:@"Close Sample" action:@selector(act:) keyEquivalent:@"J"];
+    closeItem.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    NSMenuItem *all = [audit addItemWithTitle:@"Close All Samples" action:@selector(act:) keyEquivalent:@"J"];
+    all.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption; all.alternate = YES;
+    [audit addItemWithTitle:@"Mixed selection" action:@selector(act:) keyEquivalent:@""].state = NSControlStateValueMixed;
+    [audit addItemWithTitle:@"Hidden sample" action:@selector(act:) keyEquivalent:@""].hidden = YES;
+    [audit addItemWithTitle:@"Disabled sample" action:@selector(missing:) keyEquivalent:@""];
+    [help addItemWithTitle:@"Menu Audit Guide" action:@selector(act:) keyEquivalent:@""];
+    for (NSMenu *menu in @[audit, help]) for (NSMenuItem *item in menu.itemArray) item.target = item.action == @selector(act:) ? counter : nil;
+    NSApp.mainMenu = bar;
+    NSApp.helpMenu = help;
+
+    Client(^{
+      int fd = Connect();
+      SendRaw(fd, [NSString stringWithFormat:@"{\"token\":\"%s\"}\n", token]);
+      Check([Receive(fd)[@"ok"] boolValue], @"authenticated");
+      NSDictionary *(^find)(NSArray *, NSString *, id) = ^NSDictionary *(NSArray *elements, NSString *key, id value) {
+        for (NSDictionary *element in elements) if ([element[key] isEqual:value]) return element;
+        return nil;
+      };
+      NSDictionary *snapshot = Request(fd, @{ @"command": @"elements" });
+      NSArray *elements = snapshot[@"elements"];
+      NSDictionary *main = snapshot[@"windows"][0];
+      Check([main[@"id"] isEqual:@"spark.main"] && [main[@"main"] boolValue] && ![main[@"visible"] boolValue] && ![main[@"key"] boolValue], [NSString stringWithFormat:@"the hidden main window is listed: %@", snapshot[@"windows"]]);
+      NSDictionary *paragraphElement = find(elements, @"id", @"paragraph");
+      Check([paragraphElement[@"text"] isEqual:@"Menu ready"], @"a paragraph's attributed text is its text");
+      NSUInteger readies = 0;
+      for (NSDictionary *element in elements) if ([element[@"text"] isEqual:@"Menu ready"]) readies++;
+      Check(readies == 1, @"a paragraph's own text view does not repeat its text");
+      NSDictionary *buttonElement = find(elements, @"id", @"native-button");
+      NSArray *ids = [elements filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"id == 'native-button'"]];
+      NSDictionary *control = find(elements, @"text", @"Native button");
+      Check(ids.count == 1 && !buttonElement[@"text"], [NSString stringWithFormat:@"a testID repeated inside its view is one element: %@", ids]);
+      Check([control[@"role"] isEqual:@"button"] && [control[@"parent"] isEqual:buttonElement[@"key"]], [NSString stringWithFormat:@"native controls have roles and titles under their testID: %@", control]);
+      NSDictionary *auditBar = find(elements, @"label", @"Audit");
+      Check([auditBar[@"role"] isEqual:@"menuBarItem"] && [auditBar[@"path"] isEqual:@[@"Audit"]], @"menu bar items are elements with their path");
+      Check(!find(elements, @"role", @"menuItem"), @"closed menus list no items");
+      NSDictionary *(^at)(NSDictionary *, NSString *, NSDictionary *) = ^NSDictionary *(NSDictionary *element, NSString *command, NSDictionary *extra) {
+        NSDictionary *frame = element[@"frame"];
+        NSMutableDictionary *request = [@{ @"command": command, @"window": element[@"window"],
+          @"x": @([frame[@"x"] doubleValue] + [frame[@"width"] doubleValue] / 2), @"y": @([frame[@"y"] doubleValue] + [frame[@"height"] doubleValue] / 2) } mutableCopy];
+        [request addEntriesFromDictionary:extra];
+        return Request(fd, request);
+      };
+      Check([Request(fd, @{ @"command": @"settle", @"timeoutMs": @1000 })[@"settled"] boolValue], @"settle waits for mounts");
+      if (NSScreen.screens.count) {
+        NSDictionary *pressed = at(buttonElement, @"press", @{});
+        Check([pressed[@"ok"] boolValue], [NSString stringWithFormat:@"press a native button: %@", pressed]);
+        dispatch_sync(dispatch_get_main_queue(), ^{
+          Check([counter.log containsObject:@"action Native button"], [NSString stringWithFormat:@"a press runs the button's tracking and action: %@", counter.log]);
+          Check(!window.isVisible && !NSApp.isActive && !NSApp.keyWindow && NSApp.activationPolicy == NSApplicationActivationPolicyProhibited, @"a press never shows, activates or keys the app");
+          Check(window.alphaValue == 1 && !window.ignoresMouseEvents, @"a press restores the window");
+        });
+        Check([at(find(elements, @"id", @"touch"), @"press", @{})[@"ok"] boolValue], @"press a gesture view");
+        dispatch_sync(dispatch_get_main_queue(), ^{
+          Check(recognizer.downs == 1 && recognizer.ups == 1, [NSString stringWithFormat:@"the gesture recognizer gets one down and up (%ld, %ld)", (long)recognizer.downs, (long)recognizer.ups]);
+          Check(!touch.acceptsFirstMouse, @"first-mouse acceptance is restored");
+        });
+      } else puts("press skipped: no display");
+      for (id x in @[@-1, @"bad", @100000])
+        Check([Code(Request(fd, @{ @"command": @"press", @"window": @"spark.main", @"x": x, @"y": @20 })) isEqual:@"E_INVALID_ARGUMENT"], @"press points must be inside the window");
+      Check([Code(Request(fd, @{ @"command": @"press", @"window": @"nope", @"x": @1, @"y": @1 })) isEqual:@"E_NO_WINDOW"], @"press needs a listed window");
+      __block CGFloat before = 0, after = 0;
+      dispatch_sync(dispatch_get_main_queue(), ^{ before = scroller.contentView.bounds.origin.y; });
+      Check([at(find(elements, @"id", @"scroller"), @"scroll", @{ @"dx": @0, @"dy": @-500 })[@"ok"] boolValue], @"scroll");
+      dispatch_sync(dispatch_get_main_queue(), ^{ after = scroller.contentView.bounds.origin.y; });
+      Check(fabs(fabs(after - before) - 500) < 1, [NSString stringWithFormat:@"a scroll wheel delta moves the scroll view at once (%.0f to %.0f)", before, after]);
+      if (NSScreen.screens.count) {
+        NSDictionary *hidden = find(Request(fd, @{ @"command": @"elements" })[@"elements"], @"id", @"deep-button");
+        Check([Code(at(hidden, @"press", @{})) isEqual:@"E_INVALID_ARGUMENT"], @"a view scrolled out of its window cannot be pressed");
+        Check([Request(fd, @{ @"command": @"reveal", @"window": hidden[@"window"], @"key": hidden[@"key"] })[@"scrolled"] boolValue], @"reveal scrolls the view into its scroll view");
+        Check(![Request(fd, @{ @"command": @"reveal", @"window": hidden[@"window"], @"key": hidden[@"key"] })[@"scrolled"] boolValue], @"revealing a visible view changes nothing");
+        Check([at(find(Request(fd, @{ @"command": @"elements" })[@"elements"], @"id", @"deep-button"), @"press", @{})[@"ok"] boolValue], @"press the revealed view");
+        dispatch_sync(dispatch_get_main_queue(), ^{ Check([counter.log containsObject:@"action Deep"], @"the revealed button acts"); });
+      }
+      Check([Code(Request(fd, @{ @"command": @"reveal", @"window": @"spark.main", @"key": @"view:0x1" })) isEqual:@"E_NOT_FOUND"], @"reveal needs a live view");
+      NSDictionary *escape = Request(fd, @{ @"command": @"key", @"key": @"\u001b", @"modifiers": @0 });
+      Check([escape[@"handledBy"] isEqual:@"responder"], @"keys go to the first responder");
+      dispatch_sync(dispatch_get_main_queue(), ^{ Check(touch.keys == 1, @"the first responder gets the key"); });
+      NSDictionary *chord = Request(fd, @{ @"command": @"key", @"key": @"j", @"modifiers": @(NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagOption) });
+      Check([chord[@"handledBy"] isEqual:@"menu"], [NSString stringWithFormat:@"command chords are menu key equivalents: %@", chord]);
+      NSDictionary *item = Request(fd, @{ @"command": @"menuItem", @"path": @[@"Audit", @"Close Sample"] });
+      Check([item[@"keyEquivalent"] isEqual:@"J"] && [item[@"modifiers"] unsignedIntegerValue] == (NSEventModifierFlagCommand | NSEventModifierFlagShift) && [item[@"enabled"] boolValue], [NSString stringWithFormat:@"menu item state: %@", item]);
+      Check([item[@"alternates"] count] == 1 && [item[@"alternates"][0][@"title"] isEqual:@"Close All Samples"], @"the Option alternate follows its primary");
+      Check(![Request(fd, @{ @"command": @"menuItem", @"path": @[@"Audit", @"Disabled sample"] })[@"enabled"] boolValue], @"validation disables an item nobody handles");
+      Check([Code(Request(fd, @{ @"command": @"menuItem", @"path": @[@"Audit", @"Nope"] })) isEqual:@"E_NOT_FOUND"], @"unknown items are not found");
+      Check([Request(fd, @{ @"command": @"menuOpen", @"path": @[@"Audit"] })[@"ok"] boolValue], @"open a menu");
+      NSArray *open = Request(fd, @{ @"command": @"elements" })[@"elements"];
+      Check(find(open, @"text", @"Mixed selection") && !find(open, @"text", @"Hidden sample") && !find(open, @"text", @"Close All Samples"), @"an open menu lists its visible primary items");
+      Check([Code(Request(fd, @{ @"command": @"key", @"key": @"a", @"modifiers": @0 })) isEqual:@"E_UNSUPPORTED"], @"only Escape works in an open menu");
+      Check([Request(fd, @{ @"command": @"key", @"key": @"\u001b", @"modifiers": @0 })[@"handledBy"] isEqual:@"menu"], @"Escape closes the menu");
+      Check([Request(fd, @{ @"command": @"menuSelect", @"path": @[@"Audit", @"Close Sample"] })[@"ok"] boolValue], @"choose an item");
+      Check([Code(Request(fd, @{ @"command": @"menuSelect", @"path": @[@"Audit", @"Disabled sample"] })) isEqual:@"E_DISABLED"], @"disabled items are not chosen");
+      Check([Code(Request(fd, @{ @"command": @"menuSelect", @"path": @[@"Audit", @"Hidden sample"] })) isEqual:@"E_INVALID_ARGUMENT"], @"hidden items are not chosen");
+      NSDictionary *search = Request(fd, @{ @"command": @"helpSearch", @"query": @"audit guide" });
+      Check([search[@"helpMenu"] isEqual:@"Help"] && [search[@"results"] isEqual:@[@[@"Help", @"Menu Audit Guide"]]], [NSString stringWithFormat:@"Help search: %@", search]);
+      Check([Request(fd, @{ @"command": @"menuClose" })[@"closed"] boolValue], @"Help search left the Help menu open");
+      dispatch_sync(dispatch_get_main_queue(), ^{
+        NSArray *menuLog = [counter.log filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"NOT (SELF BEGINSWITH 'action Native') AND NOT (SELF BEGINSWITH 'action Deep') AND NOT (SELF BEGINSWITH 'update Audit')"]];
+        Check([menuLog isEqual:@[@"action Close All Samples", @"open Audit", @"close Audit", @"action Close Sample"]], [NSString stringWithFormat:@"menu lifecycle and actions: %@ (all: %@)", menuLog, counter.log]);
+      });
+      Check([Request(fd, @{ @"command": @"quit" })[@"ok"] boolValue], @"quit");
+      finished = YES;
+      close(fd);
+    });
+  }
   else Check(NO, [@"unknown mode " stringByAppendingString:mode]);
 
   Pump(^{ return (BOOL)(finished && terminateRequested); }, 20);

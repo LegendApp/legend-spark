@@ -9,7 +9,7 @@ import { checkSignoffs, FlowFormatError, formatDiagnostic, type Signoff } from "
 import type { BackendFactory } from "../runner/backend.ts";
 import { ms, realClock, type Clock, type FlowResult } from "../runner/executor.ts";
 import { failureText } from "../runner/report.ts";
-import { NO_BACKENDS, printer, runSuite } from "../runner/run.ts";
+import { attachNative, NO_BACKENDS, printer, runSuite } from "../runner/run.ts";
 import { gateFlows, matchesAny, plan, UsageError, type GatePlan, type Host, type PlannedBudget, type Reason } from "./plan.ts";
 import { planText, verdictText, writeGateReport } from "./report.ts";
 
@@ -17,6 +17,7 @@ import { planText, verdictText, writeGateReport } from "./report.ts";
 export type GateEnv = {
   backends: Readonly<Record<string, BackendFactory>>;
   host(): Host;
+  build?(): Promise<void>;
   source(): { commit: string; dirty: boolean };
   /** Why the artifact's code signature does not verify, or undefined when it does. */
   verifySignature(artifact: string): string | undefined;
@@ -156,6 +157,13 @@ function judgeSignoffs(plan: GatePlan, commit: string, entries: GateFlowEntry[],
   }
 }
 
+function gateBackends(plan: GatePlan, env: GateEnv) {
+  const { target, artifact } = plan;
+  if (!target) return [];
+  return attachNative(Object.values(env.backends).map(factory => factory({ app: artifact, exact: true }))
+    .filter(backend => backend.platform === target.platform));
+}
+
 /** Runs every gate check and returns the report. It never passes vacuously: no target, backend, build or flow is a failure. */
 export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport> {
   const clock = env.clock ?? realClock, began = clock.now(), startedAt = new Date();
@@ -181,7 +189,7 @@ export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport>
   }
 
   const names = Object.keys(env.backends);
-  const backends = target ? names.map(name => env.backends[name]!({ app: plan.artifact, exact: true })).filter(backend => backend.platform === target.platform) : [];
+  const backends = gateBackends(plan, env);
   if (target && !names.length) reasons.push({ check: "backend", message: NO_BACKENDS });
   else if (target && !backends.length) reasons.push({ check: "backend", message: `no ${target.platform} backend is registered (registered: ${names.join(", ")})` });
   const automated = plan.flows.filter(flow => flow.manual !== true);
@@ -189,7 +197,7 @@ export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport>
 
   let results: FlowResult[] | undefined, runDir: string | undefined;
   // A --target this machine cannot be (other OS, arch or hardware) is planned, never run.
-  if (target && !plan.problems.some(problem => problem.check === "target") && backends.length && exists && automated.length) {
+  if (target && !plan.problems.some(problem => problem.check === "target") && backends.length && exists && signature !== "failed" && automated.length) {
     runDir = path.join(path.dirname(path.join(plan.repo, manifest.report.json)), "run");
     rmSync(runDir, { recursive: true, force: true });
     env.stdout(`running ${plural(automated.length, "flow")} on ${target.id} with ${backends.map(backend => backend.name).join(", ")}…`);
@@ -216,13 +224,14 @@ export async function runGate(plan: GatePlan, env: GateEnv): Promise<GateReport>
   };
 }
 
-const USAGE = "usage: bun run gate [--target <os>/<arch>[@machine]] [--dry-run]";
+const USAGE = "usage: bun run gate [--build] [--target <os>/<arch>[@machine]] [--dry-run]";
 
 /** `bun run gate`: exit 0 on PASS, 1 on FAIL (or an invalid manifest), 2 on a usage error. `root` is the e2e/ directory. */
 export async function gateCommand(args: string[], root: string, env: GateEnv): Promise<number> {
-  let target: string | undefined, dryRun = false;
+  let target: string | undefined, dryRun = false, build = false;
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index]!.split(/=(.*)/s, 2) as [string, string | undefined];
+    if (flag === "--build" && inline === undefined) { build = true; continue; }
     if (flag === "--dry-run" && inline === undefined) { dryRun = true; continue; }
     const value = inline ?? args[index + 1];
     if (flag === "--target" && value && !value.startsWith("--")) { target = value; if (inline === undefined) index++; continue; }
@@ -236,9 +245,22 @@ export async function gateCommand(args: string[], root: string, env: GateEnv): P
     throw error;
   }
   if (dryRun) {
-    const platform = gatePlan.target?.platform;
-    env.stdout(planText(gatePlan, Object.entries(env.backends).filter(([, factory]) => factory({ app: gatePlan.artifact }).platform === platform).map(([name]) => name)));
+    env.stdout(planText(gatePlan, gateBackends(gatePlan, env).map(backend => backend.name)));
     return 0;
+  }
+  if (build) {
+    if (!env.build || gatePlan.target?.platform !== "macos" || gatePlan.problems.length) {
+      env.stderr("Building Kitchen Sink requires a valid local macOS target");
+      return 1;
+    }
+    const source = env.source();
+    try { await env.build(); }
+    catch (error) { env.stderr(`Kitchen Sink build failed: ${(error as Error).message}`); return 1; }
+    const after = env.source();
+    if (source.commit !== after.commit || source.dirty !== after.dirty) {
+      env.stderr("Source changed during the Kitchen Sink build. Rebuild from the intended commit.");
+      return 1;
+    }
   }
   const report = await runGate(gatePlan, env);
   const files = { json: path.join(gatePlan.repo, gatePlan.manifest.report.json), html: path.join(gatePlan.repo, gatePlan.manifest.report.html) };

@@ -1,0 +1,14 @@
+appId: so.legend.spark.examples.kitchensink
+name: Settings window editor page
+intent: >
+  Open a second window from the settings demo and check the controls in its initial editor page.
+checks: [CTRL-SETTINGS-01]
+tags: [native-controls]
+platforms: [macos]
+---
+- launchApp: { openUrl: "spark-ks://native-controls/settings" }
+- tapOn: { id: settings-demo-open }
+- assertVisible: Workspace layout
+- assertVisible: Show line numbers
+- assertVisible: Line spacing
+- assertVisible: Save changes automatically

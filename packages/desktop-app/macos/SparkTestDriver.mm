@@ -1,6 +1,7 @@
 #import "SparkTestDriver.h"
 #import <CoreGraphics/CoreGraphics.h>
 #import <QuartzCore/QuartzCore.h>
+#import <objc/message.h>
 #include <atomic>
 #include <fcntl.h>
 #include <string.h>
@@ -34,7 +35,8 @@ BOOL SparkTestDriverActive(void) { return active; }
 BOOL SparkTestDriverEnding(void) { return ending; }
 void SparkTestDriverDidMount(void) { lastMount = CACurrentMediaTime(); }
 void SparkTestDriverDidReload(void) { lastMount = 0; }
-static NSArray<NSString *> *const SparkBuiltInCommands = @[@"ping", @"navigate", @"openFile", @"waitFor", @"setAppAppearance", @"capture", @"pointerEvents", @"restorePointer", @"quit"];
+static NSArray<NSString *> *const SparkBuiltInCommands = @[@"ping", @"navigate", @"openFile", @"waitFor", @"setAppAppearance", @"capture", @"pointerEvents", @"restorePointer", @"quit",
+  @"elements", @"settle", @"reveal", @"press", @"scroll", @"key", @"menuItem", @"menuOpen", @"menuClose", @"menuSelect", @"helpSearch"];
 static NSMutableDictionary<NSString *, SparkTestDriverHandler> *SparkModuleCommands(void) {
   static NSMutableDictionary *commands;
   static dispatch_once_t once;
@@ -158,7 +160,15 @@ static BOOL SparkCaptureName(id name) {
 // cacheDisplayInRect: draws the view tree, so it works for windows never shown on
 // screen. CALayer rendering does not (docs/test-driver.md has the measurements).
 static NSBitmapImageRep *SparkRender(NSView *view) {
-  NSBitmapImageRep *rep = [view bitmapImageRepForCachingDisplayInRect:view.bounds];
+  // Render at the scale of the approved images even on a 1x CI display.
+  NSSize size = view.bounds.size;
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc] initWithBitmapDataPlanes:NULL
+      pixelsWide:lround(size.width * 2) pixelsHigh:lround(size.height * 2)
+      bitsPerSample:8 samplesPerPixel:4 hasAlpha:YES isPlanar:NO colorSpaceName:NSCalibratedRGBColorSpace
+      bytesPerRow:0 bitsPerPixel:0];
+  rep = [rep bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
+  if (!rep) return nil;
+  rep.size = size;
   [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
   return rep;
 }
@@ -197,7 +207,7 @@ static void SparkCapture(NSDictionary *request, SparkDriverReply reply) {
     NSString *file = [name stringByAppendingPathExtension:@"png"];
     int error = SparkWriteCapture(file, png);
     if (error) { reply(SparkFailure(@"E_IO", [NSString stringWithFormat:@"%@: %s", file, strerror(error)])); return; }
-    reply(@{ @"ok": @YES, @"file": file, @"width": @(rep.pixelsWide), @"height": @(rep.pixelsHigh), @"scale": @(window.backingScaleFactor) });
+    reply(@{ @"ok": @YES, @"file": file, @"width": @(rep.pixelsWide), @"height": @(rep.pixelsHigh), @"scale": @2 });
   });
 }
 static void SparkSetAppearance(NSDictionary *request, SparkDriverReply reply) {
@@ -289,6 +299,397 @@ static void SparkPointerEvents(NSDictionary *request, SparkDriverReply reply) {
     SparkPreparePointer(window, x, y, reply);
   });
 }
+#pragma mark - Process-scoped interaction (the runner's native backend)
+
+// Element snapshots, clicks, scrolls, keys and menus for the runner's `native` backend. Everything stays inside this
+// process: no CGEvent posting, no Accessibility client, no permission, no activation and no key window. Element frames
+// are screen points from the top-left of the primary screen. Menus are never tracked on screen (tracking would take the
+// keyboard from the person using the Mac): opening one calls its delegate's menuNeedsUpdate: and menuWillOpen: and
+// posts NSMenuDidBeginTrackingNotification, as AppKit's tracking does; menu elements get synthetic frames.
+@protocol SparkAttributedText
+- (NSAttributedString *)attributedText;
+@end
+static NSMutableArray<NSMenu *> *openMenus;
+
+static CGFloat SparkScreenTop(void) { NSScreen *primary = NSScreen.screens.firstObject; return primary ? NSMaxY(primary.frame) : 0; }
+static NSDictionary *SparkRectJSON(NSRect rect) {
+  return @{ @"x": @(rect.origin.x), @"y": @(rect.origin.y), @"width": @(rect.size.width), @"height": @(rect.size.height) };
+}
+static NSRect SparkTopLeft(NSRect screen) { screen.origin.y = SparkScreenTop() - NSMaxY(screen); return screen; }
+
+// Windows on screen front to back, then the app's hidden identified windows (a driven main window is never shown).
+static NSArray<NSWindow *> *SparkInteractionWindows(void) {
+  NSMutableArray<NSWindow *> *windows = [NSMutableArray new];
+  for (NSWindow *window in NSApp.orderedWindows) if (window.contentView) [windows addObject:window];
+  for (NSWindow *window in NSApp.windows)
+    if (!window.isVisible && window.identifier.length && window.contentView && ![windows containsObject:window]) [windows addObject:window];
+  return windows;
+}
+static NSString *SparkWindowKey(NSWindow *window, NSArray<NSWindow *> *windows) {
+  NSString *identifier = window.identifier;
+  NSUInteger same = 0;
+  for (NSWindow *other in windows) if (identifier.length && [other.identifier isEqualToString:identifier]) same++;
+  return same == 1 ? identifier : [NSString stringWithFormat:@"window:%p", (__bridge void *)window];
+}
+static NSWindow *SparkInteractionWindow(id key, NSString **failure) {
+  NSArray<NSWindow *> *windows = SparkInteractionWindows();
+  if ([key isKindOfClass:NSString.class])
+    for (NSWindow *window in windows) if ([SparkWindowKey(window, windows) isEqualToString:key]) return window;
+  *failure = [NSString stringWithFormat:@"No window %@", key];
+  return nil;
+}
+// A screen point (top-left origin, y down) as a point in the window's base coordinates, inside its frame view.
+static BOOL SparkWindowPoint(NSWindow *window, NSDictionary *request, NSPoint *point) {
+  id x = request[@"x"], y = request[@"y"];
+  if (![x isKindOfClass:NSNumber.class] || ![y isKindOfClass:NSNumber.class] || !isfinite([x doubleValue]) || !isfinite([y doubleValue])) return NO;
+  *point = [window convertPointFromScreen:NSMakePoint([x doubleValue], SparkScreenTop() - [y doubleValue])];
+  NSView *root = SparkFrameView(window);
+  return NSPointInRect([root convertPoint:*point fromView:nil], root.bounds);
+}
+
+static NSString *SparkRoleName(NSString *role) {
+  if (![role isKindOfClass:NSString.class] || [role isEqual:NSAccessibilityGroupRole] || [role isEqual:NSAccessibilityUnknownRole]) return nil;
+  NSString *name = [role hasPrefix:@"AX"] ? [role substringFromIndex:2] : role;
+  return name.length ? [[name substringToIndex:1].lowercaseString stringByAppendingString:[name substringFromIndex:1]] : nil;
+}
+static NSString *SparkViewText(NSView *view) {
+  if ([view isKindOfClass:NSTextField.class]) return ((NSTextField *)view).stringValue;
+  if ([view isKindOfClass:NSTextView.class]) return ((NSTextView *)view).string;
+  if ([view isKindOfClass:NSButton.class]) return ((NSButton *)view).title.length ? ((NSButton *)view).title : nil;
+  if ([view respondsToSelector:@selector(attributedText)]) {
+    id text = [(id<SparkAttributedText>)view attributedText];
+    if ([text isKindOfClass:NSAttributedString.class]) return [text string];
+  }
+  return nil;
+}
+// Views with an identifier (testID), a role other than group, a label or text, each under its nearest listed ancestor.
+// Hidden and fully transparent subtrees are skipped. A descendant does not repeat its ancestor's identifier (the NSButton
+// inside a Spark Button carries the Button's testID) or text (the text view inside a selectable React Native paragraph),
+// so one testID or text is one element.
+static void SparkCollectViews(NSView *view, NSString *window, NSString *parent, NSString *ancestorID, NSString *ancestorText, NSMutableArray *out) {
+  if (view.isHidden || view.alphaValue <= 0.01) return;
+  NSString *identifier = view.accessibilityIdentifier.length ? view.accessibilityIdentifier : nil;
+  if (identifier && [identifier isEqualToString:ancestorID]) identifier = nil;
+  // A cell-based control (NSButton, NSTextField) is accessible through its cell.
+  NSString *axRole = view.accessibilityRole;
+  if ((!axRole || [axRole isEqual:NSAccessibilityUnknownRole]) && [view isKindOfClass:NSControl.class]) axRole = ((NSControl *)view).cell.accessibilityRole;
+  NSString *role = SparkRoleName(axRole), *label = view.accessibilityLabel.length ? view.accessibilityLabel : nil;
+  NSString *text = SparkViewText(view);
+  if (text && ancestorText && [text isEqualToString:ancestorText]) text = nil;
+  NSString *key = parent;
+  if (identifier || role || label || text.length) {
+    key = [NSString stringWithFormat:@"view:%p", (__bridge void *)view];
+    NSRect frame = SparkTopLeft([view.window convertRectToScreen:[view convertRect:view.bounds toView:nil]]);
+    NSMutableDictionary *element = [@{ @"key": key, @"window": window, @"frame": SparkRectJSON(frame) } mutableCopy];
+    if (parent) element[@"parent"] = parent;
+    if (identifier) element[@"id"] = identifier;
+    if (role) element[@"role"] = role;
+    if (label) element[@"label"] = label;
+    if (text) element[@"text"] = text;
+    [out addObject:element];
+  }
+  for (NSView *child in view.subviews) SparkCollectViews(child, window, key, identifier ?: ancestorID, text.length ? text : ancestorText, out);
+}
+
+static NSString *SparkMenuTitle(NSMenuItem *item) { return item.title.length ? item.title : item.submenu.title ?: @""; }
+static NSArray<NSString *> *SparkMenuPath(NSMenuItem *item) {
+  NSMutableArray<NSString *> *path = [NSMutableArray new];
+  for (NSMenuItem *at = item; at; at = at.parentItem) [path insertObject:SparkMenuTitle(at) atIndex:0];
+  return path;
+}
+// What AppKit does before it shows a menu or matches its key equivalents: lazy population, then validation.
+static void SparkPrepareMenu(NSMenu *menu) {
+  id<NSMenuDelegate> delegate = menu.delegate;
+  if ([delegate respondsToSelector:@selector(menuNeedsUpdate:)]) [delegate menuNeedsUpdate:menu];
+  [menu update];
+}
+static NSString *SparkStateName(NSControlStateValue state) { return state == NSControlStateValueOn ? @"on" : state == NSControlStateValueMixed ? @"mixed" : @"off"; }
+static NSDictionary *SparkMenuItemJSON(NSMenuItem *item) {
+  return @{ @"title": SparkMenuTitle(item), @"path": SparkMenuPath(item), @"enabled": @(item.isEnabled), @"hidden": @(item.isHidden),
+            @"alternate": @(item.isAlternate), @"state": SparkStateName(item.state), @"keyEquivalent": item.keyEquivalent ?: @"",
+            @"modifiers": @(item.keyEquivalentModifierMask & NSEventModifierFlagDeviceIndependentFlagsMask), @"submenu": @(item.submenu != nil), @"image": @(item.image != nil) };
+}
+// A menu bar path of item titles. Primary items win over alternates of the same title; separators never match.
+static NSMenuItem *SparkMenuItemAt(id path, NSDictionary **failure) {
+  if (![path isKindOfClass:NSArray.class] || ![path count]) { *failure = SparkFailure(@"E_INVALID_ARGUMENT", @"Expected a menu path of item titles"); return nil; }
+  NSMenu *menu = NSApp.mainMenu;
+  NSMenuItem *item = nil;
+  for (NSUInteger index = 0; index < [path count]; index++) {
+    NSString *title = path[index], *where = index ? [[path subarrayWithRange:NSMakeRange(0, index)] componentsJoinedByString:@" > "] : @"the menu bar";
+    if (![title isKindOfClass:NSString.class]) { *failure = SparkFailure(@"E_INVALID_ARGUMENT", @"Menu path entries are titles"); return nil; }
+    if (!menu) { *failure = SparkFailure(@"E_NOT_FOUND", [NSString stringWithFormat:@"%@ has no submenu", where]); return nil; }
+    SparkPrepareMenu(menu);
+    NSMutableArray<NSMenuItem *> *primary = [NSMutableArray new], *alternates = [NSMutableArray new];
+    NSMutableArray<NSString *> *titles = [NSMutableArray new];
+    for (NSMenuItem *candidate in menu.itemArray) {
+      if (candidate.isSeparatorItem) continue;
+      [titles addObject:SparkMenuTitle(candidate)];
+      if ([SparkMenuTitle(candidate) isEqualToString:title]) [(candidate.isAlternate ? alternates : primary) addObject:candidate];
+    }
+    NSArray<NSMenuItem *> *matches = primary.count ? primary : alternates;
+    if (matches.count != 1) {
+      *failure = SparkFailure(matches.count ? @"E_AMBIGUOUS" : @"E_NOT_FOUND", [NSString stringWithFormat:@"%@ in %@ %@ (items: %@)", title, where,
+        matches.count ? [NSString stringWithFormat:@"matches %lu items", (unsigned long)matches.count] : @"matches nothing", [titles componentsJoinedByString:@", "]]);
+      return nil;
+    }
+    item = matches.firstObject;
+    menu = item.submenu;
+  }
+  return item;
+}
+static void SparkCloseMenus(void) {
+  if (!openMenus.count) return;
+  NSArray<NSMenu *> *menus = openMenus;
+  openMenus = nil;
+  for (NSMenu *menu in menus.reverseObjectEnumerator)
+    if ([menu.delegate respondsToSelector:@selector(menuDidClose:)]) [menu.delegate menuDidClose:menu];
+  [NSNotificationCenter.defaultCenter postNotificationName:NSMenuDidEndTrackingNotification object:NSApp.mainMenu];
+}
+// Opens the submenus from the menu bar down to `item`'s. Opening the same chain again changes nothing.
+static void SparkOpenMenus(NSMenuItem *item) {
+  NSMutableArray<NSMenu *> *chain = [NSMutableArray new];
+  for (NSMenuItem *at = item; at; at = at.parentItem) [chain insertObject:at.submenu atIndex:0];
+  if ([openMenus isEqualToArray:chain]) return;
+  SparkCloseMenus();
+  [NSNotificationCenter.defaultCenter postNotificationName:NSMenuDidBeginTrackingNotification object:NSApp.mainMenu];
+  openMenus = [NSMutableArray new];
+  for (NSMenu *menu in chain) {
+    SparkPrepareMenu(menu);
+    if ([menu.delegate respondsToSelector:@selector(menuWillOpen:)]) [menu.delegate menuWillOpen:menu];
+    [openMenus addObject:menu];
+  }
+}
+static NSArray *SparkVisibleItems(NSMenu *menu) {
+  NSMutableArray *items = [NSMutableArray new];
+  for (NSMenuItem *item in menu.itemArray) if (!item.isSeparatorItem && !item.isHidden && !item.isAlternate) [items addObject:item];
+  return items;
+}
+// Menu bar items, and the items of open menus as a user sees them with no modifier held. Keys are index paths.
+static void SparkCollectMenus(NSMutableArray *out) {
+  NSArray<NSMenuItem *> *bar = SparkVisibleItems(NSApp.mainMenu);
+  for (NSUInteger index = 0; index < bar.count; index++)
+    [out addObject:@{ @"key": [NSString stringWithFormat:@"menu:%lu", (unsigned long)[NSApp.mainMenu indexOfItem:bar[index]]], @"window": @"menubar", @"role": @"menuBarItem",
+                      @"label": SparkMenuTitle(bar[index]), @"text": SparkMenuTitle(bar[index]), @"path": SparkMenuPath(bar[index]),
+                      @"frame": SparkRectJSON(NSMakeRect(index * 120, 0, 120, 24)) }];
+  for (NSUInteger depth = 0; depth < openMenus.count; depth++) {
+    NSArray<NSMenuItem *> *items = SparkVisibleItems(openMenus[depth]);
+    for (NSUInteger index = 0; index < items.count; index++) {
+      NSMutableArray<NSString *> *indexes = [NSMutableArray new];
+      for (NSMenuItem *at = items[index]; at; at = at.parentItem) [indexes insertObject:@([at.menu indexOfItem:at]).stringValue atIndex:0];
+      [out addObject:@{ @"key": [@"menu:" stringByAppendingString:[indexes componentsJoinedByString:@"."]], @"window": @"menu", @"role": @"menuItem",
+                        @"label": SparkMenuTitle(items[index]), @"text": SparkMenuTitle(items[index]), @"path": SparkMenuPath(items[index]),
+                        @"frame": SparkRectJSON(NSMakeRect(depth * 240, 24 + index * 22, 240, 22)) }];
+    }
+  }
+}
+
+static void SparkElements(SparkDriverReply reply) {
+  NSArray<NSWindow *> *windows = SparkInteractionWindows();
+  NSMutableArray *windowList = [NSMutableArray new], *elements = [NSMutableArray new];
+  for (NSWindow *window in windows) {
+    NSString *key = SparkWindowKey(window, windows);
+    [windowList addObject:@{ @"id": key, @"title": window.title ?: @"", @"type": [window isKindOfClass:NSPanel.class] ? @"panel" : @"window",
+                             @"key": @(window.isKeyWindow), @"main": @([window.identifier isEqual:@"spark.main"]), @"visible": @(window.isVisible),
+                             @"frame": SparkRectJSON(SparkTopLeft(window.frame)) }];
+    SparkCollectViews(SparkFrameView(window), key, nil, nil, nil, elements);
+  }
+  SparkCollectMenus(elements);
+  reply(@{ @"ok": @YES, @"windows": windowList, @"elements": elements });
+}
+
+// A click through -[NSWindow sendEvent:], AppKit's own hit testing, gesture recognizers and control tracking. NSWindow
+// drops mouse events for a window that is not on screen, so a hidden window is ordered in for the click at alpha 0,
+// behind other windows, ignoring real mouse events, and ordered out again; the app never activates and nothing becomes
+// key. An inactive window delivers a click only to a view that accepts first mouse, so a React Native view's
+// acceptsFirstMouse is set for the click. The mouse-up is queued before the mouse-down, so a control's tracking loop
+// receives it; otherwise it is sent after the mouse-down returns.
+static void SparkPress(NSDictionary *request, SparkDriverReply reply) {
+  NSString *failure = nil;
+  NSWindow *window = SparkInteractionWindow(request[@"window"], &failure);
+  if (!window) { reply(SparkFailure(@"E_NO_WINDOW", failure)); return; }
+  NSPoint point;
+  if (!SparkWindowPoint(window, request, &point)) { reply(SparkFailure(@"E_INVALID_ARGUMENT", @"press expects x,y inside the window")); return; }
+  BOOL right = [request[@"button"] isEqual:@"right"];
+  NSInteger clicks = [request[@"clickCount"] isKindOfClass:NSNumber.class] ? MIN(MAX([request[@"clickCount"] integerValue], 1), 3) : 1;
+  NSEventModifierFlags modifiers = [request[@"modifiers"] unsignedIntegerValue] & NSEventModifierFlagDeviceIndependentFlagsMask;
+  BOOL order = !window.isVisible, ignores = window.ignoresMouseEvents;
+  CGFloat alpha = window.alphaValue;
+  NSWindowAnimationBehavior animation = window.animationBehavior;
+  if (order) {
+    window.animationBehavior = NSWindowAnimationBehaviorNone;
+    window.alphaValue = 0;
+    window.ignoresMouseEvents = YES;
+    [window orderBack:nil];
+  }
+  NSView *hit = [SparkFrameView(window) hitTest:point];
+  SEL getter = @selector(acceptsFirstMouse), setter = @selector(setAcceptsFirstMouse:);
+  BOOL settable = [hit respondsToSelector:getter] && [hit respondsToSelector:setter];
+  BOOL accepted = settable && ((BOOL (*)(id, SEL))objc_msgSend)(hit, getter);
+  if (settable && !accepted) ((void (*)(id, SEL, BOOL))objc_msgSend)(hit, setter, YES);
+  for (NSInteger click = 1; click <= clicks; click++) {
+    NSInteger number = ++pointerEventNumber;
+    NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+    NSEvent *down = [NSEvent mouseEventWithType:right ? NSEventTypeRightMouseDown : NSEventTypeLeftMouseDown location:point modifierFlags:modifiers timestamp:now
+      windowNumber:window.windowNumber context:nil eventNumber:number clickCount:click pressure:1];
+    NSEvent *up = [NSEvent mouseEventWithType:right ? NSEventTypeRightMouseUp : NSEventTypeLeftMouseUp location:point modifierFlags:modifiers timestamp:now + 0.05
+      windowNumber:window.windowNumber context:nil eventNumber:number clickCount:click pressure:0];
+    [NSApp postEvent:up atStart:NO];
+    [window sendEvent:down];
+    NSEvent *pending = [NSApp nextEventMatchingMask:right ? NSEventMaskRightMouseUp : NSEventMaskLeftMouseUp untilDate:nil inMode:NSDefaultRunLoopMode dequeue:YES];
+    if (pending.eventNumber == number) [window sendEvent:pending];
+    else if (pending) [NSApp postEvent:pending atStart:YES];
+  }
+  if (settable && !accepted) ((void (*)(id, SEL, BOOL))objc_msgSend)(hit, setter, NO);
+  if (order) {
+    [window orderOut:nil];
+    window.alphaValue = alpha;
+    window.ignoresMouseEvents = ignores;
+    window.animationBehavior = animation;
+  }
+  reply(@{ @"ok": @YES, @"view": hit ? NSStringFromClass(hit.class) : @"" });
+}
+// Scrolls an element listed by `elements` into view in its enclosing scroll views, as AppKit's scroll-to-visible
+// accessibility action does, so a click can reach it. A key that no longer names a view in the window is not found.
+static NSView *SparkViewWithKey(NSView *view, NSString *key) {
+  if ([[NSString stringWithFormat:@"view:%p", (__bridge void *)view] isEqualToString:key]) return view;
+  for (NSView *child in view.subviews) {
+    NSView *found = SparkViewWithKey(child, key);
+    if (found) return found;
+  }
+  return nil;
+}
+static void SparkReveal(NSDictionary *request, SparkDriverReply reply) {
+  NSString *failure = nil;
+  NSWindow *window = SparkInteractionWindow(request[@"window"], &failure);
+  if (!window) { reply(SparkFailure(@"E_NO_WINDOW", failure)); return; }
+  NSView *view = [request[@"key"] isKindOfClass:NSString.class] ? SparkViewWithKey(SparkFrameView(window), request[@"key"]) : nil;
+  if (!view) { reply(SparkFailure(@"E_NOT_FOUND", [NSString stringWithFormat:@"No view %@ in the window", request[@"key"]])); return; }
+  reply(@{ @"ok": @YES, @"scrolled": @([view scrollRectToVisible:view.bounds]) });
+}
+// A pixel-precise scroll wheel event sent to the view under the point, which passes it up to its scroll view.
+static void SparkScroll(NSDictionary *request, SparkDriverReply reply) {
+  NSString *failure = nil;
+  NSWindow *window = SparkInteractionWindow(request[@"window"], &failure);
+  if (!window) { reply(SparkFailure(@"E_NO_WINDOW", failure)); return; }
+  NSPoint point;
+  if (!SparkWindowPoint(window, request, &point)) { reply(SparkFailure(@"E_INVALID_ARGUMENT", @"scroll expects x,y inside the window")); return; }
+  double dx = [request[@"dx"] doubleValue], dy = [request[@"dy"] doubleValue];
+  if (!isfinite(dx) || !isfinite(dy) || fabs(dx) > 100000 || fabs(dy) > 100000) { reply(SparkFailure(@"E_INVALID_ARGUMENT", @"scroll expects finite dx,dy up to 100000 points")); return; }
+  NSView *hit = [SparkFrameView(window) hitTest:point];
+  CGEventRef wheel = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, (int32_t)lround(dy), (int32_t)lround(dx));
+  NSEvent *event = wheel ? [NSEvent eventWithCGEvent:wheel] : nil;
+  if (wheel) CFRelease(wheel);
+  if (!hit || !event) { reply(SparkFailure(@"E_EVENT", @"Could not deliver a scroll event at that point")); return; }
+  [hit scrollWheel:event];
+  reply(@{ @"ok": @YES, @"view": NSStringFromClass(hit.class) });
+}
+
+// US ANSI virtual key codes for the characters accelerators name.
+static unsigned short SparkKeyCode(unichar key) {
+  static const char *const ascii = "asdfhgzxcv\0bqweryt123465=97-80]ou[ip\0lj'k;\\,/nm.\0\0`";
+  switch (key) {
+    case '\r': return 36; case '\t': return 48; case ' ': return 49; case 0x7f: return 51; case 0x1b: return 53;
+    case NSUpArrowFunctionKey: return 126; case NSDownArrowFunctionKey: return 125; case NSLeftArrowFunctionKey: return 123; case NSRightArrowFunctionKey: return 124;
+    case NSDeleteFunctionKey: return 117; case NSHomeFunctionKey: return 115; case NSEndFunctionKey: return 119; case NSPageUpFunctionKey: return 116; case NSPageDownFunctionKey: return 121;
+  }
+  static const unsigned short function[] = { 122, 120, 99, 118, 96, 97, 98, 100, 101, 109, 103, 111, 105, 107, 113, 106, 64, 79, 80, 90 };
+  if (key >= NSF1FunctionKey && key <= NSF20FunctionKey) return function[key - NSF1FunctionKey];
+  unichar lower = key < 128 ? (unichar)tolower(key) : key;
+  for (unsigned short code = 0; code < 51; code++) if (ascii[code] && ascii[code] == lower) return code;
+  return 0xffff;
+}
+// One key press. Command and Control chords go through the window's and then the main menu's key equivalents, as
+// -[NSApplication sendEvent:] does; other keys go to the window's first responder. Escape closes open menus.
+static void SparkKey(NSDictionary *request, SparkDriverReply reply) {
+  NSString *key = request[@"key"];
+  if (![key isKindOfClass:NSString.class] || key.length != 1) { reply(SparkFailure(@"E_INVALID_ARGUMENT", @"key expects one character")); return; }
+  unichar character = [key characterAtIndex:0];
+  unsigned short code = SparkKeyCode(character);
+  if (code == 0xffff) { reply(SparkFailure(@"E_UNSUPPORTED", [NSString stringWithFormat:@"No key code for %@", key])); return; }
+  NSEventModifierFlags modifiers = [request[@"modifiers"] unsignedIntegerValue] & NSEventModifierFlagDeviceIndependentFlagsMask;
+  if (openMenus.count) {
+    if (character != 0x1b || modifiers) { reply(SparkFailure(@"E_UNSUPPORTED", @"Only Escape is supported while a menu is open")); return; }
+    SparkCloseMenus();
+    reply(@{ @"ok": @YES, @"handledBy": @"menu" });
+    return;
+  }
+  NSString *failure = nil;
+  NSWindow *window = SparkInteractionWindow(request[@"window"] ?: @"spark.main", &failure);
+  if (!window) { reply(SparkFailure(@"E_NO_WINDOW", failure)); return; }
+  // AppKit spells Shift+letter in uppercase (RNNativeMenu.mm keeps key equivalents that way).
+  NSString *characters = (modifiers & NSEventModifierFlagShift) && character < 128 && isalpha(character) ? key.uppercaseString : key;
+  NSTimeInterval now = NSProcessInfo.processInfo.systemUptime;
+  NSEvent *down = [NSEvent keyEventWithType:NSEventTypeKeyDown location:NSZeroPoint modifierFlags:modifiers timestamp:now windowNumber:window.windowNumber
+    context:nil characters:characters charactersIgnoringModifiers:characters isARepeat:NO keyCode:code];
+  NSEvent *up = [NSEvent keyEventWithType:NSEventTypeKeyUp location:NSZeroPoint modifierFlags:modifiers timestamp:now + 0.05 windowNumber:window.windowNumber
+    context:nil characters:characters charactersIgnoringModifiers:characters isARepeat:NO keyCode:code];
+  NSString *handledBy = nil;
+  if (modifiers & (NSEventModifierFlagCommand | NSEventModifierFlagControl)) {
+    if ([window performKeyEquivalent:down]) handledBy = @"window";
+    else if ([NSApp.mainMenu performKeyEquivalent:down]) handledBy = @"menu";
+  }
+  if (!handledBy) {
+    [window sendEvent:down];
+    [window sendEvent:up];
+    handledBy = @"responder";
+  }
+  reply(@{ @"ok": @YES, @"handledBy": handledBy });
+}
+
+static void SparkMenuCommand(NSString *command, NSDictionary *request, SparkDriverReply reply) {
+  if ([command isEqual:@"menuClose"]) { BOOL open = openMenus.count > 0; SparkCloseMenus(); reply(@{ @"ok": @YES, @"closed": @(open) }); return; }
+  if ([command isEqual:@"helpSearch"]) {
+    NSString *query = request[@"query"];
+    if (![query isKindOfClass:NSString.class] || !query.length) { reply(SparkFailure(@"E_INVALID_ARGUMENT", @"helpSearch expects a query")); return; }
+    NSMenuItem *help = nil;
+    for (NSMenuItem *item in NSApp.mainMenu.itemArray) if (NSApp.helpMenu && item.submenu == NSApp.helpMenu) help = item;
+    if (!help) { reply(SparkFailure(@"E_NOT_FOUND", @"The menu bar has no Help menu (NSApp.helpMenu)")); return; }
+    // Typing in Help search opens the Help menu, then lists every visible item whose title contains the query.
+    SparkOpenMenus(help);
+    NSMutableArray *results = [NSMutableArray new];
+    NSMutableArray<NSMenu *> *pending = [NSMutableArray arrayWithObject:NSApp.mainMenu];
+    while (pending.count) {
+      NSMenu *menu = pending.firstObject;
+      [pending removeObjectAtIndex:0];
+      for (NSMenuItem *item in SparkVisibleItems(menu)) {
+        if (item.submenu) { SparkPrepareMenu(item.submenu); [pending addObject:item.submenu]; }
+        else if ([SparkMenuTitle(item) rangeOfString:query options:NSCaseInsensitiveSearch | NSDiacriticInsensitiveSearch].location != NSNotFound) [results addObject:SparkMenuPath(item)];
+      }
+    }
+    reply(@{ @"ok": @YES, @"helpMenu": SparkMenuTitle(help), @"results": results });
+    return;
+  }
+  NSDictionary *failure = nil;
+  NSMenuItem *item = SparkMenuItemAt(request[@"path"], &failure);
+  if (!item) { reply(failure); return; }
+  if ([command isEqual:@"menuItem"]) {
+    NSMutableArray *alternates = [NSMutableArray new];
+    for (NSInteger index = [item.menu indexOfItem:item] + 1; index < item.menu.numberOfItems && [item.menu itemAtIndex:index].isAlternate; index++)
+      [alternates addObject:SparkMenuItemJSON([item.menu itemAtIndex:index])];
+    NSMutableDictionary *result = [SparkMenuItemJSON(item) mutableCopy];
+    result[@"ok"] = @YES;
+    result[@"alternates"] = alternates;
+    reply(result);
+  } else if ([command isEqual:@"menuOpen"]) {
+    if (!item.submenu) { reply(SparkFailure(@"E_INVALID_ARGUMENT", [NSString stringWithFormat:@"%@ has no submenu", [SparkMenuPath(item) componentsJoinedByString:@" > "]])); return; }
+    SparkOpenMenus(item);
+    NSMutableArray *items = [NSMutableArray new];
+    for (NSMenuItem *child in SparkVisibleItems(item.submenu)) [items addObject:SparkMenuItemJSON(child)];
+    reply(@{ @"ok": @YES, @"items": items });
+  } else {
+    // Choosing an item: the menus close, then -[NSMenu performActionForItemAtIndex:] sends the action with
+    // AppKit's will/did-send notifications, after validation.
+    NSString *name = [SparkMenuPath(item) componentsJoinedByString:@" > "];
+    if (item.submenu || item.isHidden) { reply(SparkFailure(@"E_INVALID_ARGUMENT", [NSString stringWithFormat:@"%@ is %@", name, item.submenu ? @"a submenu" : @"hidden"])); return; }
+    if (!item.isEnabled) { reply(SparkFailure(@"E_DISABLED", [NSString stringWithFormat:@"%@ is disabled", name])); return; }
+    SparkCloseMenus();
+    [item.menu performActionForItemAtIndex:[item.menu indexOfItem:item]];
+    reply(@{ @"ok": @YES });
+  }
+}
+static void SparkSettle(NSDictionary *request, SparkDriverReply reply) {
+  SparkWaitUntil(SparkTimeout(request[@"timeoutMs"], 5), ^{ return SparkSettled(); }, ^(BOOL settled) { reply(@{ @"ok": @YES, @"settled": @(settled) }); });
+}
 static void SparkExecute(NSDictionary *request, SparkDriverReply reply) {
   NSString *command = request[@"command"];
   if ([command isEqual:@"ping"]) reply(@{ @"ok": @YES });
@@ -324,6 +725,13 @@ static void SparkExecute(NSDictionary *request, SparkDriverReply reply) {
   else if ([command isEqual:@"capture"]) SparkCapture(request, reply);
   else if ([command isEqual:@"pointerEvents"]) SparkPointerEvents(request, reply);
   else if ([command isEqual:@"restorePointer"]) { SparkRestorePointer(); reply(@{ @"ok": @YES }); }
+  else if ([command isEqual:@"elements"]) SparkElements(reply);
+  else if ([command isEqual:@"settle"]) SparkSettle(request, reply);
+  else if ([command isEqual:@"reveal"]) SparkReveal(request, reply);
+  else if ([command isEqual:@"press"]) SparkPress(request, reply);
+  else if ([command isEqual:@"scroll"]) SparkScroll(request, reply);
+  else if ([command isEqual:@"key"]) SparkKey(request, reply);
+  else if ([@[@"menuItem", @"menuOpen", @"menuClose", @"menuSelect", @"helpSearch"] containsObject:command]) SparkMenuCommand(command, request, reply);
   else if ([command isKindOfClass:NSString.class] && SparkModuleCommands()[command]) SparkModuleCommands()[command](request, reply);
   else reply(SparkFailure(@"E_UNKNOWN_COMMAND", [NSString stringWithFormat:@"Unknown command %@", command]));
 }

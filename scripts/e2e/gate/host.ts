@@ -35,6 +35,12 @@ function verifySignature(artifact: string): string | undefined {
 export const hostEnv = (): GateEnv => ({
   backends: BACKENDS,
   host: detectHost,
+  async build() {
+    const arch = macOSArchitecture(machine(), {});
+    execFileSync(process.execPath, ["run", "build", "--platform", "macos"], {
+      cwd: path.join(repo, "examples/kitchen-sink"), stdio: "inherit", env: { ...process.env, CI: "1", SPARK_MACOS_ARCH: arch },
+    });
+  },
   source: () => ({ commit: run("git", ["rev-parse", "HEAD"]), dirty: run("git", ["status", "--porcelain"]) !== "" }),
   verifySignature,
   surface: readSdkSurface,

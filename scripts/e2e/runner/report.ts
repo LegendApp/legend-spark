@@ -25,7 +25,7 @@ export function buildReport(results: FlowResult[], meta: { startedAt: Date; dura
     backends: meta.backends.map(({ name, kind }) => ({ name, kind })), interrupted: meta.interrupted,
     summary: { total: results.length, passed: count("passed"), failed: count("failed"), skipped: count("skipped") },
     flows: results.map(result => ({
-      ...result, artifacts: relative(result.artifacts),
+      ...result, artifacts: relative(result.artifacts), manual: result.manual.map(step => ({ ...step, artifacts: relative(step.artifacts) })),
       goldens: result.goldens.map(({ golden, actual, diff, ...rest }) => ({ ...rest, golden: from(golden), actual: from(actual), ...(diff ? { diff: from(diff) } : {}) })),
       ...(result.failure ? { failure: { ...result.failure, artifacts: relative(result.failure.artifacts) } } : {}),
     })),
@@ -47,6 +47,10 @@ export function failureText(failure: FailureReport, artifactPath = (artifact: Ar
   ].join("\n");
 }
 
+/** A manualStep as one line: what to do, what to expect, and its sign-off. */
+export const manualText = (step: FlowResult["manual"][number]) =>
+  `manual step (${step.signoff} sign-off) at ${step.location.file}:${step.location.line}: ${step.instruction} Expect: ${step.expect}${step.evidence === "none" ? "" : ` Evidence: ${step.evidence}.`}`;
+
 export const escape = (text: string) => text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/[<>&"]/g, char => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[char]!);
 const seconds = (ms: number) => (ms / 1000).toFixed(3);
 
@@ -57,7 +61,7 @@ export function junit(report: RunReport): string {
     const cases = flows.map(flow => {
       const body = flow.status === "skipped" ? `<skipped message="${escape(flow.skipReason ?? "")}"/>`
         : flow.failure ? `<failure type="${flow.failure.kind}" message="${escape(flow.failure.message.split("\n")[0]!)}">${escape(failureText(flow.failure))}</failure>` : "";
-      const out = [...flow.errors, ...flow.artifacts.map(artifact => `artifact ${artifact.kind}: ${artifact.path}`)];
+      const out = [...flow.errors, ...flow.manual.map(manualText), ...flow.artifacts.map(artifact => `artifact ${artifact.kind}: ${artifact.path}`)];
       return `    <testcase classname="${escape(file)}" name="${escape(label(flow))}" time="${seconds(flow.durationMs)}">${body}${out.length ? `<system-out>${escape(out.join("\n"))}</system-out>` : ""}</testcase>`;
     });
     const n = (status: FlowResult["status"]) => flows.filter(flow => flow.status === status).length;
@@ -81,7 +85,7 @@ export function html(report: RunReport): string {
     const artifacts = [...failure?.artifacts ?? [], ...flow.artifacts];
     return `<details class="${flow.status}"${flow.status === "failed" ? " open" : ""}><summary><b>${flow.status.toUpperCase()}</b> ${escape(label(flow))} <span>${escape(flow.file)} · ${flow.durationMs}ms</span></summary>
 ${flow.intent ? `<p>${escape(flow.intent)}</p>` : ""}${flow.skipReason ? `<p>Skipped: ${escape(flow.skipReason)}</p>` : ""}
-${failure ? `<pre>${escape(failureText(failure, artifact => artifact.path))}</pre>` : ""}${flow.errors.length ? `<pre>${escape(flow.errors.join("\n"))}</pre>` : ""}
+${flow.manual.length ? `<ul class="manual">${flow.manual.map(step => `<li>${escape(manualText(step))}</li>`).join("")}</ul>` : ""}${failure ? `<pre>${escape(failureText(failure, artifact => artifact.path))}</pre>` : ""}${flow.errors.length ? `<pre>${escape(flow.errors.join("\n"))}</pre>` : ""}
 ${artifacts.length ? `<ul class="artifacts">${artifacts.map(link).join("")}</ul>` : ""}${steps ? `<ol class="steps">${steps}</ol>` : ""}</details>`;
   }).join("\n");
   const { summary } = report;

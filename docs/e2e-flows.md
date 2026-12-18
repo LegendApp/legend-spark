@@ -144,8 +144,8 @@ If you forget the quotes, the error points at the `{` and suggests the fix.
 
 ### Black-box and driver commands
 
-By default, commands are black-box: they use real OS input and the accessibility tree.
-Anything a user can see must be verified this way. Commands marked **driver** in the
+The macOS gate uses the in-process native backend for interaction commands.
+Only the opt-in pointer backend sends system input. Commands marked **driver** in the
 reference use the Spark in-app driver ([#52](https://github.com/LegendApp/legend-spark/issues/52)),
 so reviewers can spot white-box steps. These include motion and virtual-clock
 commands, frame timing, performance, `assertState`, and:
@@ -155,9 +155,9 @@ commands, frame timing, performance, `assertState`, and:
 - `takeScreenshot` and `assertScreenshot`: captured in-process by the driver, so they
   need no screen-recording permission. See [Visual goldens](#visual-goldens).
 
-Until the black-box backend lands, a run with only the driver backend checks `id`
-visibility in-process (see [The driver backend](#the-driver-backend)): a view in the
-rendered hierarchy of a window that is never put on screen, not what a user sees.
+A driver-only run checks `id` visibility in the rendered hierarchy. Adding
+`--native` provides scoped selectors, including text and roles. A `within` match
+can be the scope view itself or a descendant. Mounted views can be offscreen.
 
 There is no `retry` and no sleep command. Every command waits for its target, and a
 flaky flow counts as a failed flow. Use `extendedWaitUntil` to wait for state, or
@@ -166,7 +166,7 @@ flaky flow counts as a failed flow. Use `extendedWaitUntil` to wait for state, o
 ## Running flows
 
 ```sh
-bun run e2e:run [flow|dir…] [--backend name[,name…]] [--agent] [--report dir] [--app path]
+bun run e2e:run [flow|dir…] [--backend name[,name…]] [--native|--pointer] [--agent] [--report dir] [--app path]
 ```
 
 With no paths it runs every flow under `e2e/flows`. A directory runs the flows under
@@ -174,11 +174,17 @@ it. `--backend` picks backends by name; the default is every available backend.
 `--app` is the app under test, also available to flows as `${APP_PATH}`. The exit code
 is 0 when every flow passed or was skipped, 1 when one failed, and 2 for a usage error.
 
-One production backend exists: `driver`, the Spark in-app driver on macOS (see
-[The driver backend](#the-driver-backend)). The macOS black-box backend (AX + CGEvent)
-lands with [#50](https://github.com/LegendApp/legend-spark/issues/50); until then every
-black-box command fails as `unsupported`. The runner's behavior is covered by
-`tests/e2e-runner.test.ts`, which uses an in-memory test backend.
+On macOS, use `--native` with the default driver to match the gate. It handles
+clicks, scrolling, keystrokes, shortcuts, text assertions, menu actions and Help
+item lookup through the app's own AppKit views and menus. It scrolls a target
+into view and resolves its position again before clicking. A hidden window can
+briefly be ordered behind other windows at zero opacity. The app stays inactive
+and the runner sends no global input. Menu checks exercise validation, alternate
+items and callbacks. Inspect menu appearance separately because these menus
+are never drawn. A system Help search still needs a manual check.
+
+`--pointer` and `--native` are mutually exclusive. Both require the driver.
+See [The driver backend](#the-driver-backend) and [the driver protocol](test-driver.md).
 
 ```sh
 cd examples/kitchen-sink && bun run rebuild:macos            # once, and after native changes
@@ -290,7 +296,7 @@ selector with `failure.candidates`. Then open the screenshot and the
 A backend implements `Backend` in `scripts/e2e/runner/backend.ts` and is registered by
 name in `BACKENDS` in `scripts/e2e/runner/run.ts`.
 
-- `kind` is `black-box` (OS input and the accessibility tree) or `driver` (in-process).
+- `kind` is `black-box` (interaction commands) or `driver` (in-process).
   Commands marked **driver** run only on a driver backend. Other commands run only on a
   black-box backend, except lifecycle commands, which either kind may own. Visibility
   checks (`assertVisible`, `assertNotVisible`, `extendedWaitUntil`, `when`) use the
@@ -396,10 +402,8 @@ a recent document (the defaults domain) saved by one launch are found by the nex
 `clearState`. Window frames never persist in driver mode ([docs/test-driver.md](test-driver.md#focus-and-window-state)),
 with or without `clearState`.
 
-Everything else is `unsupported`, never skipped: black-box commands (input, menus,
-windows, OS state) need [#50](https://github.com/LegendApp/legend-spark/issues/50), and
-the other driver commands (motion and virtual clock, `assertStartup` and other
-performance commands, `assertState`) are not in the driver protocol yet.
+Commands without a handler fail as `unsupported`. These include OS settings,
+motion and virtual clock, performance commands and `assertState`.
 `tests/e2e-driver-backend.test.ts` covers the mapping with a fake driver
 (`tests/e2e-driver-fake.ts`) and `tests/e2e-app-state.test.ts` covers clearState;
 `e2e/flows/infra/catalog-driver.yaml` and `e2e/flows/infra/launch-state.yaml` run it end to end.
@@ -524,7 +528,7 @@ A golden only works if the same build renders the same pixels every time. The dr
 | Clocks and dates on screen | Mask them (`mask: [{ id: … }]`), or pin the app's time and time zone | Not handled: mask |
 | Window activation state | Always capture in the same state | Yes: driven apps never activate, so title bars are always inactive |
 | Appearance and locale | Apply the matrix values before the first capture | `setAppAppearance` once the first render settles; locale is a launch argument (`-AppleLanguages`) |
-| Backing scale | Capture at a fixed scale; goldens are @2x | Captures at the window's backing scale (2x on Retina displays) |
+| Backing scale | Capture at a fixed scale; goldens are @2x | Renders the view tree at 2x on every display |
 | Color space | Keep it fixed per machine | Captures are tagged with the window's color space (Display P3 on most Macs) |
 | Fonts and OS rendering | Record goldens on the gate target's OS; a macOS major update can change text rendering | Not handled; the store has no OS version segment |
 | Content composited by the window server | Not capturable in-process | Behind-window vibrancy renders as flat gray; shadows and rounded corners are not captured |
@@ -629,7 +633,8 @@ so it fails today. The [release gate](#release-gate) makes it blocking.
 ## Release gate
 
 ```sh
-bun run gate                      # run the gate for this machine's target
+bun run gate --build              # build the local macOS Release app and run the gate
+bun run gate                      # reuse the existing artifact for this target
 bun run gate --dry-run            # plan only: the target, checks, flows and budgets
 bun run gate --target macos-14/arm64@macbook-air-m1-8gb --dry-run   # plan another target
 ```
@@ -640,10 +645,24 @@ invalid `e2e/gate.yaml`, whose problems it prints), and 2 for a usage error, suc
 `--target` that is not in the manifest. It never passes vacuously. A missing target,
 backend, build, flow, baseline, measurement or sign-off is a failure with its own reason.
 
-**It fails today.** The only backend is the in-app driver, so every flow that needs a
-black-box command fails as `unsupported` until #50; coverage is incomplete, and the
-budgets are not measured. The release scripts do not run it yet; that is
-[#55](https://github.com/LegendApp/legend-spark/issues/55).
+On macOS, `--build` runs the Kitchen Sink build with embedded JavaScript and local
+ad hoc signing. Planning with `--dry-run` skips the build. A failed build or invalid
+signature prevents execution. The gate drives the exact artifact and can clear its
+saved state. For development, use isolated clones instead.
+
+```sh
+APP=examples/kitchen-sink/.spark/platforms/macos/products/macos-arm64/release/KitchenSink.app
+bun run e2e:run --native e2e/flows/sdk e2e/flows/app-lifecycle/process.yaml --app "$APP"
+```
+
+The gate attaches the macOS native interaction backend to the driver for in-process
+clicks, keyboard input, scrolling and menu checks. The process flow always uses a
+fresh clone for normal launches. Driver mode bypasses
+single-instance forwarding and frame restoration. The clone exercises both across
+real process exits. This supplements the manual platform checks.
+
+The release scripts do not run the gate yet ([#55](https://github.com/LegendApp/legend-spark/issues/55)).
+SDK coverage, platform sign-offs and reference-machine measurements remain prerequisites.
 
 ### Manifest
 
@@ -760,10 +779,10 @@ these names, so backends use them for the performance commands (the driver backe
 ### Manual sign-offs
 
 Flows with `manual: true` or `manual: partial` need one passing sign-off per run ID, for
-this target and the commit under test. Until the sign-off mode
-([#57](https://github.com/LegendApp/legend-spark/issues/57)) writes this file, it is
-written by hand, and the runner reports a `manualStep` as `unsupported`, so a
-`manual: partial` flow fails. The file is `signoffs` from the manifest (schema:
+this target and the commit under test. In a partial flow the runner records each
+`manualStep` and any requested screenshot, then continues the automated checks.
+A passing automated run still requires human sign-off. Record the result in
+the manifest's `signoffs` file (schema
 `e2e/schema/signoffs.schema.json`):
 
 ```yaml

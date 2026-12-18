@@ -1,3 +1,4 @@
+import { LifecycleChecks } from "./LifecycleChecks";
 import { Button } from "./Controls";
 import React, { useEffect, useState, type ReactElement } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
@@ -20,6 +21,15 @@ import { argument, reportLaunch, type ReportFlag } from "./launch";
 
 type Props = Partial<app.AppContext> & { windowId?: string; settingsPageId?: "editor" | "shortcuts"; windowProps?: { overlay?: boolean; message?: string; readyFile?: string } };
 const reports: Record<ReportFlag, (report: string, args: readonly string[]) => ReactElement> = {
+  "--spark-lifecycle-report": stage => <LifecycleChecks stage={stage} />,
+  "--spark-gate-report": suite => {
+    if (suite === "documents") {
+      const { DocumentChecks } = require("./DocumentChecks");
+      return <DocumentChecks />;
+    }
+    const { GateChecks } = require("./GateChecks");
+    return <GateChecks suite={suite} />;
+  },
   "--spark-auth-report": (report, args) => <AuthChecks report={report} provider={argument(args, "--spark-auth-provider")!} />,
   "--spark-audio-report": (report, args) => <AudioChecks report={report} source={argument(args, "--spark-audio-source")!} />,
   "--spark-files-report": report => <FileStreamChecks report={report} />,

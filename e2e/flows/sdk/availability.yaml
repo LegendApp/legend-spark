@@ -1,0 +1,11 @@
+appId: so.legend.spark.examples.kitchensink
+name: All required native modules and controls are available, including glass on macOS 26 and newer
+intent: The availability suite reports success only after every native contract check completes.
+checks: [SDK-AVAILABILITY-01]
+tags: [sdk]
+platforms: [macos]
+timeout: 120s
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, availability] }
+- extendedWaitUntil: { visible: { id: infra-availability-finished }, timeout: 110s }
+- assertVisible: { id: infra-availability-passed }

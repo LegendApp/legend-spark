@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { ScrollView, Text } from "react-native";
 import { fetch, NitroFetch, prefetch } from "react-native-nitro-fetch";
-import { exists, getDirectory } from "@legendapp/spark/files";
+import { exists } from "@legendapp/spark/files";
+import { appCache } from "../appCache";
 
 // Test IDs: networking-webview-nitro-fetch-passed, or -failed with the failing cases. Needs network access.
 const ID = "networking-webview-nitro-fetch";
@@ -21,7 +22,7 @@ async function check() {
     (body.name !== "react-native-nitro-fetch" || body.version !== "1.9.0") && "json",
     missing.status !== 404 && `missing status ${missing.status}`,
     (await prefetched.json() as { version?: string }).version !== "1.9.0" && "prefetch",
-    !await exists(`${await getDirectory("cache")}/nitrofetch_urlcache`) && "cache folder",
+    !await exists(`${await appCache()}/nitrofetch_urlcache`) && "cache folder",
   ].filter(Boolean);
 }
 

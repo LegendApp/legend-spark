@@ -1,0 +1,11 @@
+appId: so.legend.spark.examples.kitchensink
+name: Stream byte integrity, abort, closed handles, exclusive creation and moving a temporary file to Trash
+intent: The files suite reports success only after every native contract check completes.
+checks: [SDK-FILES-01]
+tags: [sdk]
+platforms: [macos]
+timeout: 120s
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, files] }
+- extendedWaitUntil: { visible: { id: infra-files-finished }, timeout: 110s }
+- assertVisible: { id: infra-files-passed }

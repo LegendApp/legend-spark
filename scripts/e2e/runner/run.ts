@@ -1,30 +1,42 @@
-// `bun run e2e:run <flow|dir>… [--backend name[,name]] [--agent] [--report dir] [--app path]`
+// `bun run e2e:run <flow|dir>… [--backend name[,name]] [--native | --pointer] [--agent] [--report dir] [--app path]`
 import { existsSync, mkdirSync, mkdtempSync, statSync } from "node:fs";
 import path from "node:path";
 import { collect } from "../files.ts";
 import { KitchenSinkApp } from "../kitchen-sink.ts";
 import type { Artifact, Backend, BackendFactory } from "./backend.ts";
 import { DriverBackend } from "./driver-backend.ts";
+import { NativeBackend } from "./native-backend.ts";
 import { PointerBackend } from "./pointer-backend.ts";
 import { realClock, runFlows, type Clock, type FailureReport, type FlowResult, type RunEvent, type RunOptions } from "./executor.ts";
-import { buildReport, failureText, writeReports, type RunReport } from "./report.ts";
+import { buildReport, failureText, manualText, writeReports, type RunReport } from "./report.ts";
 
 const repo = path.resolve(import.meta.dirname, "../../..");
 
 /**
  * Production backends by `--backend` name. `driver` is the Spark in-app driver (docs/e2e-flows.md#the-driver-backend);
- * `--pointer` attaches OS mouse input to that driver's session; a full AX backend is separate (#50).
+ * `--native` attaches process-scoped native interaction to that driver's session (attachNative), and `--pointer` OS mouse
+ * input; a full AX backend is separate (#50).
  */
 export const BACKENDS: Readonly<Record<string, BackendFactory>> = {
   driver: ({ app, exact }) => new DriverBackend(new KitchenSinkApp(app, exact)),
 };
 export const NO_BACKENDS = "no backends are registered";
 
+/**
+ * Adds the process-scoped native interaction backend (scripts/e2e/runner/native-backend.ts) to a driver backend's
+ * session: black-box commands inside the driven app, with no OS input or permission. Without a driver backend
+ * (another platform), the backends are returned unchanged.
+ */
+export function attachNative(backends: Backend[]): Backend[] {
+  const driver = backends.find(backend => backend instanceof DriverBackend);
+  return driver instanceof DriverBackend ? [...backends, new NativeBackend(driver)] : backends;
+}
+
 export type RunIO = { backends: Readonly<Record<string, BackendFactory>>; stdout(line: string): void; stderr(line: string): void; clock?: Clock; signal?: AbortSignal };
-const USAGE = "usage: bun run e2e:run [flow|dir…] [--backend name[,name…]] [--pointer] [--agent] [--report dir] [--app path]";
+const USAGE = "usage: bun run e2e:run [flow|dir…] [--backend name[,name…]] [--native | --pointer] [--agent] [--report dir] [--app path]";
 
 function parse(args: string[]) {
-  const options = { targets: [] as string[], backends: [] as string[], pointer: false, agent: false, report: undefined as string | undefined, app: undefined as string | undefined };
+  const options = { targets: [] as string[], backends: [] as string[], pointer: false, native: false, agent: false, report: undefined as string | undefined, app: undefined as string | undefined };
   for (let index = 0; index < args.length; index++) {
     const [flag, inline] = args[index]!.startsWith("--") ? args[index]!.split(/=(.*)/s, 2) as [string, string | undefined] : [undefined, undefined];
     const value = () => {
@@ -35,6 +47,7 @@ function parse(args: string[]) {
     if (flag === undefined) options.targets.push(args[index]!);
     else if (flag === "--agent" && inline === undefined) options.agent = true;
     else if (flag === "--pointer" && inline === undefined) options.pointer = true;
+    else if (flag === "--native" && inline === undefined) options.native = true;
     else if (flag === "--backend") options.backends.push(...value().split(",").filter(Boolean));
     else if (flag === "--report") options.report = value();
     else if (flag === "--app") options.app = value();
@@ -56,9 +69,13 @@ export function printer(io: Pick<RunIO, "stdout">, agent: boolean) {
   return (event: RunEvent) => {
     if (event.event === "flow-start") { if (agent) line(event); return; }
     const { steps: _steps, ...result }: FlowResult = event.result;
-    if (agent) return line({ event: "flow-end", ...result, artifacts: result.artifacts.map(absolute), ...(result.failure ? { failure: agentFailure(result.failure) } : {}) });
+    if (agent) return line({
+      event: "flow-end", ...result, artifacts: result.artifacts.map(absolute), manual: result.manual.map(step => ({ ...step, artifacts: step.artifacts.map(absolute) })),
+      ...(result.failure ? { failure: agentFailure(result.failure) } : {}),
+    });
     const status = { passed: "PASS", failed: "FAIL", skipped: "SKIP" }[result.status];
     io.stdout(`${status} ${result.id} (${result.durationMs}ms)${result.skipReason ? `: ${result.skipReason}` : ""}`);
+    for (const step of result.manual) io.stdout(`  ${manualText(step)}`);
     if (result.failure) io.stdout(failureText(result.failure).replace(/^/gm, "  "));
     for (const error of result.errors) io.stdout(`  also: ${error}`);
   };
@@ -81,7 +98,12 @@ export async function runCommand(args: string[], io: RunIO): Promise<number> {
   if (!names.length) { io.stderr(NO_BACKENDS); return 2; }
   const unknown = names.filter(name => !Object.hasOwn(io.backends, name));
   if (unknown.length) { io.stderr(`unknown backend ${unknown.join(", ")} (available: ${Object.keys(io.backends).join(", ") || "none"})`); return 2; }
-  const backends: Backend[] = names.map(name => io.backends[name]!({ app: options.app && path.resolve(options.app) }));
+  let backends: Backend[] = names.map(name => io.backends[name]!({ app: options.app && path.resolve(options.app) }));
+  if (options.pointer && options.native) { io.stderr(`--native and --pointer both click; choose one\n${USAGE}`); return 2; }
+  if (options.native) {
+    if (!backends.some(backend => backend instanceof DriverBackend)) { io.stderr("--native requires the driver backend"); return 2; }
+    backends = attachNative(backends);
+  }
   if (options.pointer) {
     const driver = backends.find(backend => backend instanceof DriverBackend);
     if (!(driver instanceof DriverBackend)) { io.stderr("--pointer requires the driver backend"); return 2; }

@@ -1,5 +1,7 @@
 // Launch arguments that open a native-test report instead of the interactive Kitchen Sink.
 export const REPORT_FLAGS = [
+  "--spark-lifecycle-report",
+  "--spark-gate-report",
   "--spark-auth-report",
   "--spark-audio-report",
   "--spark-files-report",

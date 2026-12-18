@@ -28,6 +28,7 @@ checks:
     platforms: [macos]
     blocking: true
     spec: "docs/e2e-flows.md The driver backend; #246"
+    covers: [./app/documents#subscribeToOpenRequests]
   INFRA-DRIVER-06:
     title: A driven launch never restores or saves window frames, so the main window opens at its configured size after an earlier launch resized it
     platforms: [macos]

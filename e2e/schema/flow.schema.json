@@ -141,6 +141,8 @@
         "enum": [
           "launchApp",
           "launchSecondInstance",
+          "assertTooling",
+          "assertLifecycle",
           "assertSingleInstance",
           "stopApp",
           "killApp",
@@ -264,6 +266,48 @@
                   "type": "string",
                   "minLength": 1
                 },
+                "when": {
+                  "$ref": "#/definitions/condition"
+                },
+                "timeout": {
+                  "$ref": "#/definitions/duration"
+                }
+              },
+              "additionalProperties": false
+            },
+            "else": {
+              "type": "null"
+            }
+          },
+          "assertTooling": {
+            "description": "[driver] Check public Spark tooling from the Kitchen Sink consumer under Node.",
+            "if": {
+              "type": "object"
+            },
+            "then": {
+              "type": "object",
+              "properties": {
+                "when": {
+                  "$ref": "#/definitions/condition"
+                },
+                "timeout": {
+                  "$ref": "#/definitions/duration"
+                }
+              },
+              "additionalProperties": false
+            },
+            "else": {
+              "type": "null"
+            }
+          },
+          "assertLifecycle": {
+            "description": "[driver] Exercise quit veto, second launch, safe relaunch and frame restoration in an isolated macOS Release clone.",
+            "if": {
+              "type": "object"
+            },
+            "then": {
+              "type": "object",
+              "properties": {
                 "when": {
                   "$ref": "#/definitions/condition"
                 },

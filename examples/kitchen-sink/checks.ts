@@ -50,7 +50,8 @@ export async function runChecks(onResult: (result: Check) => void | Promise<void
     });
     await check("files: scoped directories, text, binary, stat, list, copy, move, deletion", async () => {
       const data = await files.getDirectory("data"); const cache = await files.getDirectory("cache");
-      assert(data !== cache && data.includes("spark.desktop."), "Directories are not namespaced");
+      const { runtime } = await app.getAppContext();
+      assert(data !== cache && (runtime.mode === "go" ? data.includes("spark.desktop.") : /[\\/]Spark$/.test(data)), "Directories are not namespaced");
       await files.writeText(`${root}/text.txt`, "Hello 🌍\n");
       assert(await files.readText(`${root}/text.txt`) === "Hello 🌍\n", "UTF-8 roundtrip");
       assert((await files.stat(`${root}/text.txt`)).type === "file", "File stat");

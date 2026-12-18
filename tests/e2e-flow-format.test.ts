@@ -220,8 +220,8 @@ describe("flow structure", () => {
 describe("catalog", () => {
   test("driver-backed commands are marked", () => {
     expect(Object.keys(COMMANDS).filter(name => COMMANDS[name]!.driver).sort()).toEqual([
-      "advanceClock", "assertEnergy", "assertFrames", "assertIdleCpu", "assertMemory", "assertMotion", "assertNoFlicker", "assertNoLayoutThrash", "assertNoLeaks",
-      "assertPaused", "assertScreenshot", "assertStartup", "assertState", "captureMotion", "interruptAt", "measure", "setAppAppearance", "setClock", "startTrace",
+      "advanceClock", "assertEnergy", "assertFrames", "assertIdleCpu", "assertLifecycle", "assertMemory", "assertMotion", "assertNoFlicker", "assertNoLayoutThrash", "assertNoLeaks",
+      "assertPaused", "assertScreenshot", "assertStartup", "assertState", "assertTooling", "captureMotion", "interruptAt", "measure", "setAppAppearance", "setClock", "startTrace",
       "stopTrace", "takeScreenshot",
     ]);
     expect(COMMANDS.setAppearance!.driver).toBeUndefined();

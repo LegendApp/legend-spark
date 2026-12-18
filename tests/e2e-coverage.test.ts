@@ -130,6 +130,13 @@ describe("SDK surface", () => {
     expect(surface["./config"]).toEqual({ values: [], types: [], flags: {} });
   });
 
+  test("type-only stars do not expose implementation helpers at runtime", () => {
+    expect(surface["./auth-session"]!.values).toEqual(["createAuthSession", "digestStringAsync", "getRandomBytesAsync", "maybeCompleteAuthSession"]);
+    expect(surface["./auth-session"]!.types).toContain("callbackMatches");
+    expect(surface["./audio"]!.values).toEqual(["createAudioPlayer", "createMediaSession", "useAudioPlayer"]);
+    expect(surface["./audio"]!.types).toContain("validateVolume");
+  });
+
   test("derives a flag for every get*Availability export from its signature", () => {
     const flagged = Object.entries(surface).flatMap(([subpath, entry]) => Object.keys(entry.flags).sort().map(name => `${subpath}#${name}`));
     const availability = Object.entries(surface).flatMap(([subpath, entry]) => entry.values.filter(name => /^get\w*Availability$/.test(name)).map(name => `${subpath}#${name}`));

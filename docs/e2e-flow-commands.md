@@ -14,6 +14,8 @@ How to write and check flows: [e2e-flows.md](e2e-flows.md). Every command's mapp
 |---|---|---|---|---|
 | `launchApp` | bare | `appId`, `clearState`, `stopApp`, `arguments`, `env`, `openFile`, `openUrl`, `from` | black-box, maestro | Launch the app. Restarts it first when running unless stopApp is false. |
 | `launchSecondInstance` | bare | `arguments`, `env`, `openFile`, `openUrl` | black-box | Launch a second instance; pair with assertSingleInstance. |
+| `assertTooling` | bare | — | driver | Check public Spark tooling from the Kitchen Sink consumer under Node. |
+| `assertLifecycle` | bare | — | driver | Exercise quit veto, second launch, safe relaunch and frame restoration in an isolated macOS Release clone. |
 | `assertSingleInstance` | bare | — | black-box | Assert exactly one app process is running. |
 | `stopApp` | bare | — | black-box, maestro | Stop the app. |
 | `killApp` | bare | — | black-box, maestro | Kill the app process. |

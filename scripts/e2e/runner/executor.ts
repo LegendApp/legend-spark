@@ -51,6 +51,12 @@ export type FlowResult = {
   goldens: GoldenResult[];
   /** Measurements recorded by backends, by metric name, in recording order. */
   metrics: Record<string, number[]>;
+  /** manualStep commands that ran: what a person checks and signs off (the gate requires the sign-off). */
+  manual: ManualStepResult[];
+};
+/** A manualStep that ran. `artifacts` is the evidence the runner captured (a screenshot); a recording is the signer's. */
+export type ManualStepResult = {
+  instruction: string; expect: string; evidence: "screenshot" | "recording" | "none"; signoff: "required" | "optional"; location: SourceLocation; artifacts: Artifact[];
 };
 export type RunEvent = { event: "flow-start"; id: string; file: string; name?: string; intent?: string; matrix: Matrix } | { event: "flow-end"; result: FlowResult };
 export type RunOptions = {
@@ -158,11 +164,11 @@ async function executeFlow(flow: FlowAst, absolute: string, matrix: Matrix, base
   const began = clock.now();
   const flowTimeout = flow.header.timeout === undefined ? DEFAULT_FLOW_TIMEOUT_MS : ms(flow.header.timeout);
   const deadline = began + flowTimeout;
-  const steps: StepResult[] = [], errors: string[] = [], outputs: Artifact[] = [], goldens: GoldenResult[] = [];
+  const steps: StepResult[] = [], errors: string[] = [], outputs: Artifact[] = [], goldens: GoldenResult[] = [], manual: ManualStepResult[] = [];
   const metrics: Record<string, number[]> = {};
   const restores: Array<{ label: string; undo: () => Promise<void> }> = [];
   const result = (status: FlowResult["status"], extra: Partial<FlowResult> = {}): FlowResult =>
-    ({ ...base, matrix, status, durationMs: Math.round(clock.now() - began), steps, errors, artifacts: outputs, goldens, metrics, ...extra });
+    ({ ...base, matrix, status, durationMs: Math.round(clock.now() - began), steps, errors, artifacts: outputs, goldens, metrics, manual, ...extra });
   if (flow.header.platforms && !flow.header.platforms.includes(platform)) return result("skipped", { skipReason: `platforms: ${flow.header.platforms.join(", ")} (running ${platform})` });
 
   const outputDir = path.join(dir, "output");
@@ -229,6 +235,23 @@ async function executeFlow(flow: FlowAst, absolute: string, matrix: Matrix, base
     await runAll(checked.value, child(scope, command, { env, file: target, files: [...scope.files, target] }));
   }
 
+  /**
+   * Records a step for a person to perform and sign off; the run does not wait for it. A required sign-off needs a
+   * `manual` flow, which the gate holds until the sign-off exists. Screenshot evidence is captured as the command runs.
+   */
+  async function manualStep(args: Record<string, unknown>, command: FlowCommand) {
+    const signoff = (args.signoff ?? "required") as ManualStepResult["signoff"], evidence = (args.evidence ?? "none") as ManualStepResult["evidence"];
+    if (signoff === "required" && !flow.header.manual) throw new Failure("invalid", "manualStep with a required sign-off needs manual: partial (or true) in the flow header, so the gate asks for the sign-off");
+    const artifacts: Artifact[] = [];
+    if (evidence === "screenshot") {
+      const backend = route("takeScreenshot", backends), file = path.join(outputDir, `manual-${manual.length + 1}.png`);
+      await backend.screenshot!(file, undefined);
+      artifacts.push({ kind: "screenshot", path: file, backend: backend.name });
+      outputs.push(...artifacts);
+    }
+    manual.push({ instruction: String(args.instruction), expect: String(args.expect), evidence, signoff, location: command.location, artifacts });
+  }
+
   async function dispatch(command: FlowCommand, args: Record<string, unknown>, scope: Scope) {
     const timeoutMs = command.timeout === undefined ? DEFAULT_TIMEOUT_MS : ms(command.timeout);
     switch (command.name) {
@@ -245,6 +268,7 @@ async function executeFlow(flow: FlowAst, absolute: string, matrix: Matrix, base
         return;
       case "assertVisible": await find(observer(), selectorArgs(args), "any", timeoutMs); return;
       case "assertNotVisible": await find(observer(), selectorArgs(args), "none", timeoutMs); return;
+      case "manualStep": return manualStep(args, command);
     }
     const backend = route(command.name, backends);
     const context: CommandContext = {
@@ -393,7 +417,7 @@ export async function runFlows(files: string[], options: RunOptions): Promise<Fl
     if (!checked.value) {
       const { file: at, line, column } = checked.diagnostics[0]!;
       const result: FlowResult = {
-        id: relative, file, checks: [], tags: [], matrix: {}, status: "failed", durationMs: 0, steps: [], errors: [], artifacts: [], goldens: [], metrics: {},
+        id: relative, file, checks: [], tags: [], matrix: {}, status: "failed", durationMs: 0, steps: [], errors: [], artifacts: [], goldens: [], metrics: {}, manual: [],
         failure: { kind: "format", message: `${file} is not a valid flow`, location: { file: at, line, column }, stack: [], candidates: [], matches: [], artifacts: [], diagnostics: checked.diagnostics.map(formatDiagnostic) },
       };
       finish(result, path.join(options.runDir, relative, "run"));

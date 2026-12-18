@@ -1,0 +1,11 @@
+appId: so.legend.spark.examples.kitchensink
+name: Native file, window, settings, keychain, link and notification round trips, close guards and cleanup
+intent: The core suite reports success only after every native contract check completes.
+checks: [SDK-CORE-01]
+tags: [sdk]
+platforms: [macos]
+timeout: 120s
+---
+- launchApp: { clearState: true, arguments: [--spark-gate-report, core] }
+- extendedWaitUntil: { visible: { id: infra-core-finished }, timeout: 110s }
+- assertVisible: { id: infra-core-passed }

@@ -1,0 +1,8 @@
+appId: so.legend.spark.examples.kitchensink
+name: Spark public tooling from a consumer
+intent: Check CLI help, desktop template initialization, macOS config and plugin registration, bundler routing and secondary runtime startup.
+checks: [SDK-TOOLING-01]
+tags: [sdk]
+platforms: [macos]
+---
+- assertTooling: { timeout: 30s }

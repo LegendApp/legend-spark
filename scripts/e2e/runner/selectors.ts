@@ -58,10 +58,15 @@ export function matchesAtom(element: Element, atom: Atom): boolean {
     && (atom.label === undefined || matchesText(atom.label, element.label)) && (atom.text === undefined || matchesText(atom.text, element.text));
 }
 
-/** Atom and scope matching over a full element list; used for backends that implement `elements()`. */
+/**
+ * Atom and scope matching over a full element list; used for backends that implement `elements()`. `within` includes
+ * the scope element itself, so `{ text, within: { id } }` also matches the text of the element that carries the id
+ * (a React Native Text with a testID is one element).
+ */
 export function filterElements(elements: Element[], atom: Atom, scope: QueryScope): Element[] {
   const byKey = new Map(elements.map(element => [element.key, element]));
   const inside = (element: Element) => {
+    if (element.key === scope.within!.key) return true;
     for (let parent = element.parent; parent !== undefined; parent = byKey.get(parent)?.parent) if (parent === scope.within!.key) return true;
     return false;
   };

@@ -119,6 +119,11 @@ export class KitchenSinkApp {
     this.server = server;
   }
 
+  isolatedLaunch() {
+    if (this.exact || !this.resolved?.embedded || !this.state?.isolatedTemp) throw new Error("Lifecycle checks require an isolated Release app");
+    return { executable: this.state.executable, directory: this.state.isolatedTemp };
+  }
+
   /** Deletes the persisted state of the session's app. Returns what existed. */
   async clearState(): Promise<string[]> {
     if (!this.state) throw new Error("KitchenSinkApp.open() must run before clearState()");

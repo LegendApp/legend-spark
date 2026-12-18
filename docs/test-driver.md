@@ -177,56 +177,24 @@ send one request at a time; each reply echoes `id`. Failures are
 `RCTSurfacePresenterObserver`. `main` is the window with identifier `spark.main`. `key`
 fails with `E_NO_WINDOW` in driver mode, because an app that never activates has no key window.
 
+### Process-scoped interactions
 
+The macOS runner attaches this backend with `--native`. Commands share the
+driver session and target only its process.
 
-
-
-
-
+| Command | Behavior |
 | --- | --- |
-
-
-the table above). Mac App Store review flags private API names found in a binary, even when they are
-never called. So these functions compile only with the preprocessor flag
-`SPARK_TEST_DRIVER_PRIVATE_EVENTS=1`, in builds that have the driver ([Builds](#builds)):
-
-
-contains them. `tests/test-driver-builds.test.ts` checks the configuration, the Podfile
-
-
-
-
-
-
-
-
-
-| --- | --- |
-
-
-
-
-
-
-
-
-
-
-
-
-
-| --- | --- |
-
-
-
-
-
+| `elements` | Lists windows, views and active menu items. View frames are in screen points from the top left. A view key identifies a live view only for the current session. |
+| `reveal`, `settle` | Scroll a view into its enclosing scroll view, or wait for Fabric to finish mounting. Resolve coordinates again after scrolling. |
+| `press`, `scroll`, `key` | Deliver events to AppKit in-process. Clicks temporarily order hidden windows behind other windows at zero opacity. No Accessibility permission is required. |
+| `menuItem`, `menuOpen`, `menuClose`, `menuSelect` | Inspect and validate the app menu, invoke its delegate and dispatch enabled actions. No on-screen tracking loop runs. |
+| `helpSearch` | Search the app's registered Help items. |
 
 ## What a capture contains
 
 `capture` renders the window's frame view (`contentView.superview`, including the title
-bar) with `bitmapImageRepForCachingDisplayInRect:` and `cacheDisplayInRect:`. The PNG is
-at the window's backing scale and tagged with its color space (Display P3 on most Macs).
+bar) with `cacheDisplayInRect:` into a 2× sRGB bitmap. The scale is fixed so a
+1× host and a Retina host use the same pixel coordinates for golden comparisons.
 
 Measured in `tests/test-driver.native.mm`, a window that was never shown:
 

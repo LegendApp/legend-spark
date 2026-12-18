@@ -11,6 +11,10 @@
 - relaunchApp: { preserveState: true }
 - assertAppState: { running: true, active: true, hidden: false, dockIconVisible: true }
 - assertStartup: { coldMs: { max: 800 }, firstPaintMs: { max: 400 } }
+- assertLifecycle
+- assertLifecycle: { timeout: 75s }
+- assertTooling
+- assertTooling: { timeout: 30s }
 # Windows / multiwindow
 - assertWindow: { count: 2, key: { title: notes.md }, frame: { w: 900, h: 600 }, fullscreen: false, level: floating, edited: true, onDisplay: 1 }
 - openWindow
