@@ -209,7 +209,7 @@ export async function runGate(plan: GatePlan, env: GateEnv, gui = false): Promis
     rmSync(runDir, { recursive: true, force: true });
     env.stdout(`running ${plural(automated.length, "flow")} on ${target.id} with ${backends.map(backend => backend.name).join(", ")}…`);
     ({ report: { flows: results } } = await runSuite(automated.map(flow => flow.file), {
-      backends, runDir, app: plan.artifact, clock, signal: env.signal, deadline: began + timeBudgetMs, onEvent: printer(env, false),
+      gui, backends, runDir, app: plan.artifact, clock, signal: env.signal, deadline: began + timeBudgetMs, onEvent: printer(env, false),
     }));
   } else if (automated.length) env.stdout("flows not run: see the reasons below");
   const flows = judgeFlows(plan, results, reasons, warnings);

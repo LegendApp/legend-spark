@@ -5,8 +5,7 @@ intent: >
   "Version 1.2.3 (456)", the credits and the copyright, and resolves null. "Standard About panel"
   shows the same panel with the bundle's own name and version.
 checks: [DLG-ABOUT-01]
-# Non-blocking until the black-box backend tracked in #50 lands.
-tags: [dialogs]
+tags: [dialogs, native-dialog]
 platforms: [macos]
 ---
 - launchApp: { clearState: true, openUrl: "spark-ks://dialogs/panels" }

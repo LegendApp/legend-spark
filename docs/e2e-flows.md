@@ -804,8 +804,23 @@ never change the system appearance or credit one measurement to both runs.
 
 The menu probe measures just the clone's popup with ScreenCaptureKit and records
 the dimensions and brightness in the gate report. It saves no screen images.
-In a driver build, private test clones can set the initial folder of the real
-open panel to a disposable directory. The runner selects a unique file there.
+
+The four advisory flows tagged `native-dialog` use the same visible session
+with `gate --gui`. To run the dialog folder on its own, use
+
+```sh
+bun run e2e:run e2e/flows/dialogs --native --gui --app "$APP"
+```
+
+Set `APP` to the Kitchen Sink Release bundle. The driver reads the app's
+results and Accessibility operates the clone's About panel, alerts, prompt
+fields and file panels. Keyboard events go only to the foreground clone.
+Open and Save start in a fresh directory under the run's `tmp` folder. The
+flow checks the exact returned paths and refuses to overwrite a file.
+
+Without `--gui` the four macOS flows report that they need a visible session.
+They remain non-blocking. The separate document picker sign-off runs only
+through the gate or the standalone GUI checker.
 
 Shift at launch, the SDK foreground and privacy flow, Dock attention and
 notification consent and delivery still need a person.

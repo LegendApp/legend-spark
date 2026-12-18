@@ -75,6 +75,15 @@ static NSDictionary *SparkAccessoryValues(NSArray<NSDictionary *> *specs, NSDict
 + (NSDictionary *)configureSavePanel:(NSSavePanel *)panel options:(NSDictionary *)options;
 #endif
 @end
+static void SparkStartPanelInFixtureFolder(NSSavePanel *panel, id directory)
+{
+#if SPARK_TEST_DRIVER
+  NSString *folder = NSProcessInfo.processInfo.environment[@"SPARK_TEST_PICKER_FOLDER"];
+  if (!directory && folder.length && [NSBundle.mainBundle.bundleIdentifier hasPrefix:@"so.legend.spark.driver."])
+    panel.directoryURL = [NSURL fileURLWithPath:folder isDirectory:YES];
+#endif
+}
+
 @implementation RNFileDialog
 
 RCT_EXPORT_MODULE(NativeFileDialog)
@@ -205,12 +214,7 @@ RCT_EXPORT_MODULE(NativeFileDialog)
     NSOpenPanel *panel = [NSOpenPanel openPanel];
     self.activePanel = panel;
     NSDictionary *controls = [RNFileDialog configureOpenPanel:panel options:options];
-#if SPARK_TEST_DRIVER
-    // Start the private clone's real open panel in the disposable fixture directory.
-    NSString *folder = NSProcessInfo.processInfo.environment[@"SPARK_TEST_PICKER_FOLDER"];
-    if (folder && !options[@"directoryURL"] && [NSBundle.mainBundle.bundleIdentifier hasPrefix:@"so.legend.spark.driver."])
-      panel.directoryURL = [NSURL fileURLWithPath:folder isDirectory:YES];
-#endif
+    SparkStartPanelInFixtureFolder(panel, options[@"directoryURL"]);
     void (^complete)(NSModalResponse) = ^(NSModalResponse result) {
       self.activePanel = nil;
       if (result != NSModalResponseOK) { resolve(@"null"); return; }
@@ -241,6 +245,7 @@ RCT_EXPORT_MODULE(NativeFileDialog)
     NSSavePanel *panel = [NSSavePanel savePanel];
     self.activePanel = panel;
     NSDictionary *controls = [RNFileDialog configureSavePanel:panel options:options];
+    SparkStartPanelInFixtureFolder(panel, options[@"directory"]);
     void (^complete)(NSModalResponse) = ^(NSModalResponse result) {
       self.activePanel = nil;
       if (result == NSModalResponseOK && panel.URL.path.length > 0) {

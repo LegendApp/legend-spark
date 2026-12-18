@@ -7,8 +7,7 @@ intent: >
   "Include metadata" checkbox; choosing JSON, unchecking the box and saving returns the path with
   both values. Canceling a save returns {"canceled":true} without accessory values.
 checks: [DLG-ACCESSORY-01, DLG-ACCESSORY-02]
-# Non-blocking until the black-box backend tracked in #50 lands.
-tags: [dialogs]
+tags: [dialogs, native-dialog]
 platforms: [macos]
 ---
 - launchApp: { clearState: true, openUrl: "spark-ks://dialogs/panels" }
@@ -20,7 +19,7 @@ platforms: [macos]
 - assertVisible: { id: dialogs-panels-open-read-only, text: Open read-only }
 - tapOn: { id: dialogs-panels-open-read-only }
 - handleDialog: { kind: open, files: ["${TMP}/notes.txt"] }
-- assertVisible: { id: dialogs-panels-open-result, text: '/^\{"canceled":false,"paths":\[".*\/notes\.txt"\],"accessory":\{"dialogs-panels-open-read-only":true\}\}$/' }
+- assertText: { id: dialogs-panels-open-result, equals: '{"canceled":false,"paths":["${TMP}/notes.txt"],"accessory":{"dialogs-panels-open-read-only":true}}' }
 # Save: a format pop-up and a checkbox
 - tapOn: { id: dialogs-panels-save }
 - assertDialog: { kind: save }
@@ -29,7 +28,7 @@ platforms: [macos]
 - tapOn: { text: JSON, role: menuItem }
 - tapOn: { id: dialogs-panels-save-metadata }
 - handleDialog: { kind: save, name: Notes.json, path: "${TMP}" }
-- assertVisible: { id: dialogs-panels-save-result, text: '/^\{"canceled":false,"path":".*\/Notes\.json","accessory":\{"dialogs-panels-save-format":"json","dialogs-panels-save-metadata":false\}\}$/' }
+- assertText: { id: dialogs-panels-save-result, equals: '{"canceled":false,"path":"${TMP}/Notes.json","accessory":{"dialogs-panels-save-format":"json","dialogs-panels-save-metadata":false}}' }
 - tapOn: { id: dialogs-panels-save }
 - handleDialog: { kind: save, cancel: true }
 - assertText: { id: dialogs-panels-save-result, equals: '{"canceled":true}' }

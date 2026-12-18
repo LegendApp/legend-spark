@@ -1,5 +1,5 @@
 // Runs parsed flows against backends (docs/e2e-flows.md#running-flows).
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { COMMANDS } from "../format/commands.ts";
 import { checkFlow, checkSubflow, formatDiagnostic, type Condition, type FlowAst, type FlowCommand, type SourceLocation } from "../format/parser.ts";
@@ -60,6 +60,7 @@ export type ManualStepResult = {
 };
 export type RunEvent = { event: "flow-start"; id: string; file: string; name?: string; intent?: string; matrix: Matrix } | { event: "flow-end"; result: FlowResult };
 export type RunOptions = {
+  dialogs?: (tmp: string) => Backend;
   backends: Backend[]; runDir: string; app?: string; clock?: Clock; signal?: AbortSignal; onEvent?(event: RunEvent): void;
   /** Clock time after which every flow fails with `timeout`: the whole run's time budget. */
   deadline?: number;
@@ -158,9 +159,9 @@ function settle(selector: Selector, located: Located, mode: Mode): Target | unde
 type Scope = { file: string; env: Env; stack: SourceLocation[]; files: string[]; depth: number };
 
 async function executeFlow(flow: FlowAst, absolute: string, matrix: Matrix, base: Pick<FlowResult, "id" | "file" | "name" | "intent" | "checks" | "tags">, dir: string, options: RunOptions): Promise<FlowResult> {
-  const { backends, signal } = options;
+  const { signal } = options;
   const clock = options.clock ?? realClock;
-  const platform = backends[0]!.platform;
+  const platform = options.backends[0]!.platform;
   const began = clock.now();
   const flowTimeout = flow.header.timeout === undefined ? DEFAULT_FLOW_TIMEOUT_MS : ms(flow.header.timeout);
   const deadline = began + flowTimeout;
@@ -172,7 +173,13 @@ async function executeFlow(flow: FlowAst, absolute: string, matrix: Matrix, base
   if (flow.header.platforms && !flow.header.platforms.includes(platform)) return result("skipped", { skipReason: `platforms: ${flow.header.platforms.join(", ")} (running ${platform})` });
 
   const outputDir = path.join(dir, "output");
-  mkdirSync(path.join(dir, "tmp"), { recursive: true });
+  const needsDialog = platform === "macos" && base.tags.includes("native-dialog");
+  const dialogs = needsDialog && options.dialogs;
+  const tempRoot = path.join(dir, "tmp");
+  mkdirSync(tempRoot, { recursive: true });
+  // A fresh folder lets the real panel verify its destination and prevents a save over an earlier run.
+  const tmp = dialogs ? realpathSync(mkdtempSync(path.join(tempRoot, "Dialogs-"))) : tempRoot;
+  const backends = dialogs ? [dialogs(tmp)] : options.backends;
   mkdirSync(outputDir, { recursive: true });
   const live = () => {
     if (signal?.aborted) throw new Failure("interrupted", "the run was interrupted");
@@ -350,10 +357,11 @@ async function executeFlow(flow: FlowAst, absolute: string, matrix: Matrix, base
     };
   }
 
-  const env: Env = { FIXTURES: path.join(rootOf(absolute), "fixtures"), TMP: path.join(dir, "tmp"), ...(options.app ? { APP_PATH: options.app } : {}) };
+  const env: Env = { FIXTURES: path.join(rootOf(absolute), "fixtures"), TMP: tmp, ...(options.app ? { APP_PATH: options.app } : {}) };
   const scope: Scope = { file: absolute, env, stack: [], files: [absolute], depth: 0 };
   try {
     live();
+    if (needsDialog && !dialogs) throw new Failure("unsupported", "Native macOS dialogs require --gui with a Kitchen Sink Release app");
     Object.assign(env, interpolate(flow.header.env ?? {}, env));
     for (const dimension of Object.keys(matrix)) {
       if (!backends.some(backend => backend.matrix.has(dimension))) throw new Failure("unsupported", `no active backend applies matrix dimension ${dimension} (active: ${backends.map(backend => backend.name).join(", ")})`);

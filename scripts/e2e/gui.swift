@@ -49,7 +49,15 @@ func awaitState(_ name: String, _ probe: () -> Bool) throws {
 final class App {
     let process = Process()
     let ax: Element
-    var pid: pid_t { process.processIdentifier }
+    let pid: pid_t
+    init(attaching pid: pid_t) throws {
+        guard let app = NSRunningApplication(processIdentifier: pid), app.executableURL?.path == executable else {
+            throw Failure("Expected the running test clone")
+        }
+        self.pid = pid
+        ax = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(ax, 1)
+    }
     var front: Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == pid }
     var windows: [Element] { children(ax, "AXWindows") }
     var main: Element? { windows.first { text($0, "AXIdentifier") == "spark.main" } }
@@ -74,7 +82,8 @@ final class App {
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
-        ax = AXUIElementCreateApplication(process.processIdentifier)
+        pid = process.processIdentifier
+        ax = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(ax, 1)
     }
     func close() {
@@ -316,7 +325,7 @@ func picker(_ app: App, expo: Bool) throws {
     }
 }
 
-func selectFixture(_ app: App, _ panel: Element) throws {
+func selectFixture(_ app: App, _ panel: Element, _ fixture: URL = fixture) throws {
     let row = try until("private fixture row") {
         tree(panel).first { node in
             text(node, "AXRole") == "AXRow"
@@ -439,6 +448,141 @@ func menu(_ app: App) throws {
     print(try result[0].verify(star: false, dark: dark), try result[1].verify(star: true, dark: dark), "Hidden sample absent.")
 }
 
+// The driver owns this clone's lifetime. AppKit can run a nested modal loop while
+// its main queue is blocked, so operate the actual panel from outside the app.
+final class Dialogs {
+    let app: App
+    var targets: [String: Element] = [:]
+    init(_ app: App) { self.app = app }
+
+    var panel: Element? {
+        app.windows.first {
+            ["open-panel", "save-panel"].contains(text($0, "AXIdentifier")) || text($0, "AXSubrole") == "AXDialog"
+        }
+    }
+
+    func kind(_ window: Element) -> String {
+        switch text(window, "AXIdentifier") {
+        case "open-panel": return "open"
+        case "save-panel": return "save"
+        default: return attr(window, "AXCloseButton") == nil ? "alert" : "about"
+        }
+    }
+
+    func snapshot() throws -> [String: Any] {
+        targets.removeAll()
+        guard let window = panel else { return [:] }
+        let type = kind(window)
+        var buttons: [String] = []
+        var elements: [[String: Any]] = []
+        let roles = [
+            "AXStaticText": "text", "AXTextArea": "text", "AXTextField": "textField", "AXButton": "button",
+            "AXCheckBox": "checkbox", "AXPopUpButton": "popup", "AXMenuItem": "menuItem",
+        ]
+        for node in tree(window) {
+            let id = text(node, "AXIdentifier")
+            let role = text(node, "AXRole")
+            guard let roleName = roles[role] else { continue }
+            let name = text(node, "AXSubrole") == "AXSecureTextField" ? "secureTextField" : roleName
+            if type == "open" || type == "save" {
+                guard id.hasPrefix("dialogs-") || role == "AXMenuItem" else { continue }
+            }
+            let title = text(node, "AXTitle")
+            if type == "alert" && role == "AXButton" && !title.isEmpty { buttons.append(title) }
+            let value = ["AXStaticText", "AXTextArea", "AXTextField", "AXPopUpButton"].contains(role) ? text(node, "AXValue") : title
+            let key = "dialog-\(elements.count)"
+            targets[key] = node
+            let frame = try app.frame(node)
+            elements.append([
+                "window": "dialog", "key": key, "role": name, "id": id, "text": value,
+                "frame": ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height],
+            ])
+        }
+        let frame = try app.frame(window)
+        var result: [String: Any] = [
+            "kind": type, "title": text(window, "AXTitle"), "buttons": buttons, "elements": elements,
+            "frame": ["x": frame.minX, "y": frame.minY, "width": frame.width, "height": frame.height],
+        ]
+        if let button = attr(window, "AXDefaultButton") { result["default"] = text(button as! Element, "AXTitle") }
+        return result
+    }
+
+    func handle(_ window: Element, _ args: [String: Any]) throws {
+        let type = kind(window)
+        try expect(args["kind"] as? String == type && ["open", "save"].contains(type), "Unexpected file panel")
+        func control(_ id: String) throws -> Element {
+            try until(id) { tree(window).first { text($0, "AXIdentifier") == id } }
+        }
+        if args["cancel"] as? Bool == true {
+            try perform(control("CancelButton"))
+        } else {
+            guard let name = args["name"] as? String, !name.isEmpty, !name.contains("/"), ![".", ".."].contains(name)
+            else { throw Failure("Expected a private file name") }
+            let url = fixture.appendingPathComponent(name)
+            if type == "open" {
+                try selectFixture(app, window, url)
+            } else {
+                let folder = try control("where popup")
+                try expect(text(folder, "AXValue") == fixture.lastPathComponent, "Save panel outside fixture directory")
+                try expect(!FileManager.default.fileExists(atPath: url.path), "Refusing to overwrite a fixture")
+                let field = try control("saveAsNameTextField")
+                try expect(
+                    AXUIElementSetAttributeValue(field, "AXValue" as CFString, name as CFString) == .success, "Cannot set save name")
+                try perform(control("OKButton"))
+            }
+        }
+        try awaitState("dismissed file panel") { self.panel == nil }
+    }
+
+    func request(_ args: [String: Any]) throws -> [String: Any] {
+        try expect(app.front, "Kitchen Sink lost focus")
+        let action = args["action"] as? String
+        if action == "ready" { return [:] }
+        if action == "snapshot" { return try snapshot() }
+        if action == "main", let id = args["id"] as? String {
+            try expect(panel == nil, "A dialog is still open")
+            try app.press(id)
+            return [:]
+        }
+        let window = try until("dialog") { self.panel }
+        switch action {
+        case "close":
+            guard kind(window) == "about", let button = attr(window, "AXCloseButton") else { throw Failure("Expected About panel") }
+            try perform(button as! Element)
+            try awaitState("closed About panel") { self.panel == nil }
+        case "key":
+            let codes: [String: CGKeyCode] = ["Enter": 36, "Escape": 53, "Delete": 51]
+            guard kind(window) == "alert", let code = codes[args["key"] as? String ?? ""] else {
+                throw Failure("Expected an alert key")
+            }
+            try app.key(code)
+            if code != 51 { try awaitState("dismissed alert") { self.panel == nil } }
+        case "type":
+            guard kind(window) == "alert", let value = args["text"] as? String else { throw Failure("Expected prompt text") }
+            try app.key(0, [], value)
+        case "press":
+            guard let target = targets[args["key"] as? String ?? ""] else { throw Failure("Missing dialog control") }
+            try perform(target)
+            wait(0.15)
+        case "handle": try handle(window, args)
+        default: throw Failure("Unknown dialog action")
+        }
+        return [:]
+    }
+
+    func serve() throws {
+        while let line = readLine() {
+            var response: [String: Any]
+            do {
+                let args = try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] ?? [:]
+                response = try request(args)
+            } catch { response = ["error": String(describing: error)] }
+            let data = try JSONSerialization.data(withJSONObject: response)
+            FileHandle.standardOutput.write(data + Data([10]))
+        }
+    }
+}
+
 func run() throws {
     guard AXIsProcessTrusted(), CGPreflightPostEventAccess() else { throw Failure("This runner needs Accessibility permission") }
     guard
@@ -446,6 +590,10 @@ func run() throws {
             url: URL(fileURLWithPath: executable).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()),
         bundle.bundleIdentifier?.hasPrefix("so.legend.spark.driver.") == true
     else { throw Failure("Expected a private test clone") }
+    if check == "dialogs", let pid = pid_t(CommandLine.arguments[4]) {
+        try Dialogs(App(attaching: pid)).serve()
+        return
+    }
     if check == "safe-flag" {
         try safeMode()
         return

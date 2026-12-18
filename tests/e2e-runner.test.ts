@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { Failure, type Backend, type Element } from "../scripts/e2e/runner/backend.ts";
+import { checkDialog } from "../scripts/e2e/runner/dialog-backend.ts";
 import { expandMatrix, ms, runFlows, type FlowResult, type RunOptions } from "../scripts/e2e/runner/executor.ts";
 import { buildReport, html, junit } from "../scripts/e2e/runner/report.ts";
 import { runCommand } from "../scripts/e2e/runner/run.ts";
@@ -29,6 +30,37 @@ async function run(source: string, backends: Backend[], options: Partial<RunOpti
 }
 
 const memory = (options: ConstructorParameters<typeof MemoryBackend>[1] = {}) => new MemoryBackend(new VirtualClock(), options);
+
+describe("native dialogs", () => {
+  const tagged = flow("- tapOn: { id: open }", "tags: [native-dialog]\n");
+
+  test("only tagged macOS runs opt into the visible backend and a fresh fixture directory", async () => {
+    const hidden = memory(), visible = memory({ elements: [element("button", { id: "open" })] });
+    const folders: string[] = [];
+    const dialogs = (tmp: string) => { folders.push(tmp); return visible; };
+    expect((await run(tagged, [hidden])).result.failure).toMatchObject({ kind: "unsupported", message: expect.stringContaining("--gui") });
+    expect((await run(tagged, [hidden], { dialogs })).result.status).toBe("passed");
+    expect(hidden.sessions).toHaveLength(0);
+    expect(visible.log).toContain("tapOn button");
+    for (const [platform, source] of [["windows", tagged], ["macos", flow("- tapOn: { id: open }")]] as const) {
+      const normal = memory({ platform, elements: [element("button", { id: "open" })] });
+      expect((await run(source, [normal], { dialogs })).result.status).toBe("passed");
+      expect(normal.log).toContain("tapOn button");
+    }
+    expect(folders).toHaveLength(1);
+    expect(existsSync(folders[0]!)).toBe(true);
+  });
+
+  test("alert assertions require the whole button set, message and default irrespective of visual order", () => {
+    const panel = { kind: "alert", elements: [element("message", { text: "Rename document" })], buttons: ["Rename", "Cancel"], default: "Rename" };
+    const expected = { kind: "alert", text: "Rename document", buttons: ["Cancel", "Rename"], default: "Rename" };
+    expect(() => checkDialog(panel, expected)).not.toThrow();
+    for (const change of [{ kind: "open" }, { text: "Delete document" }, { buttons: ["Rename"] }, { default: "Cancel" }]) {
+      expect(() => checkDialog(panel, { ...expected, ...change })).toThrow(Failure);
+    }
+    expect(() => checkDialog({}, expected)).toThrow(Failure);
+  });
+});
 
 describe("implicit waits and timeouts", () => {
   test("a command waits for its target to appear", async () => {

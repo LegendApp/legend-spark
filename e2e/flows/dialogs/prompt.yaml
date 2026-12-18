@@ -6,8 +6,7 @@ intent: >
   {"canceled":true}, distinct from confirming an empty value. "Unlock…" shows a secure field that
   masks typed text; Unlock returns the value, which the screen reports by length.
 checks: [DLG-PROMPT-01, DLG-PROMPT-02]
-# Non-blocking until the black-box backend tracked in #50 lands.
-tags: [dialogs]
+tags: [dialogs, native-dialog]
 platforms: [macos]
 ---
 - launchApp: { clearState: true, openUrl: "spark-ks://dialogs/panels" }
@@ -28,6 +27,7 @@ platforms: [macos]
 # Secure prompt
 - tapOn: { id: dialogs-panels-unlock }
 - assertDialog: { kind: alert, text: Unlock vault, buttons: [Cancel, Unlock], default: Unlock }
+- assertVisible: { role: secureTextField, window: key }
 - inputText: hunter2
 - assertNotVisible: { text: hunter2, window: key }
 - tapOn: { text: Unlock, window: key }
