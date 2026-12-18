@@ -110,9 +110,16 @@ RCT_EXPORT_MODULE(NativeMenu)
   SEL action = item.action; BOOL enabled = item.enabled, hidden = item.hidden, alternate = item.alternate;
   NSControlStateValue state = item.state; NSEventModifierFlags modifiers = item.keyEquivalentModifierMask;
   NSImage *image = item.image;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+  NSInteger imageVisibility = 0;
+  if (@available(macOS 27.0, *)) imageVisibility = item.preferredImageVisibility;
+#endif
   [self.undo addObject:^{
     item.title = title; item.keyEquivalent = key; item.identifier = identifier; item.target = target; item.action = action;
     item.representedObject = represented; item.enabled = enabled; item.hidden = hidden; item.state = state; item.alternate = alternate; item.keyEquivalentModifierMask = modifiers; item.image = image;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+    if (@available(macOS 27.0, *)) item.preferredImageVisibility = (NSMenuItemImageVisibility)imageVisibility;
+#endif
     objc_setAssociatedObject(item, &RoleKey, role, OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (item.menu == menu && index >= 0 && [menu indexOfItem:item] != index) { [menu removeItem:item]; [menu insertItem:item atIndex:MIN(index, menu.numberOfItems)]; }
   }];
@@ -142,6 +149,10 @@ RCT_EXPORT_MODULE(NativeMenu)
     NSImage *image = config[@"systemImageName"] ? [NSImage imageWithSystemSymbolName:config[@"systemImageName"] accessibilityDescription:item.title] : [[NSImage alloc] initWithContentsOfFile:config[@"imagePath"]];
     if (!image) Fail(@"E_INVALID_ARGUMENT", @"Menu image could not be loaded");
     item.image = image;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+    // AppKit 27 normally hides menu images unless the owner requests them explicitly.
+    if (@available(macOS 27.0, *)) item.preferredImageVisibility = NSMenuItemImageVisibilityVisible;
+#endif
   }
 }
 // AppKit withholds a key equivalent while another main-menu item with a different action has it

@@ -101,6 +101,9 @@ int main() { @autoreleasepool {
   BOOL originalAlternate = copy.alternate, originalHidden = copy.hidden;
   NSControlStateValue originalState = copy.state;
   NSImage *originalImage = copy.image;
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+  if (@available(macOS 27.0, *)) copy.preferredImageVisibility = NSMenuItemImageVisibilityHidden;
+#endif
   NSEventModifierFlags originalModifiers = copy.keyEquivalentModifierMask;
   NSDictionary *features = @{ @"id": @"features", @"title": @"Features", @"target": @{ @"menu": @"edit" }, @"_sparkOwner": @"features-owner", @"_sparkLifecycle": @YES, @"items": @[
     @{ @"id": @"copy-state", @"title": @"Copy state", @"target": @{ @"role": @"copy" }, @"alternate": @YES, @"mixed": @YES, @"hidden": @YES, @"systemImageName": @"star", @"_sparkOwner": @"features-owner" },
@@ -122,6 +125,9 @@ int main() { @autoreleasepool {
   NSMenuItem *keylessAlternate = Find(edit.submenu, @{ @"id": @"keyless-alternate" }, NO);
   Check(keylessAlternate.alternate && keylessAlternate.keyEquivalentModifierMask == NSEventModifierFlagOption, @"Keyless alternate did not use the Option mask");
   NSMenuItem *mixed = Find(edit.submenu, @{ @"id": @"mixed" }, NO);
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+  if (@available(macOS 27.0, *)) Check(mixed.preferredImageVisibility == NSMenuItemImageVisibilityVisible && copy.preferredImageVisibility == NSMenuItemImageVisibilityVisible, @"Explicit menu images are hidden by default");
+#endif
   Check(mixed.state == NSControlStateValueMixed && mixed.image != nil, @"Mixed state or SF Symbol missing");
   CapturedEvent = nil;
   [module selected:Find(edit.submenu, @{ @"id": @"hidden" }, NO)];
@@ -141,6 +147,9 @@ int main() { @autoreleasepool {
   Check(!CapturedEvent && originalDelegate.opens == 3, @"Unsubscribed lifecycle event emitted or native delegate was lost");
   Check(!Publish(module, @[]), @"Advanced feature removal failed");
   Check(edit.submenu.delegate == originalDelegate, @"Original delegate was not restored");
+#if __MAC_OS_X_VERSION_MAX_ALLOWED >= 270000
+  if (@available(macOS 27.0, *)) Check(copy.preferredImageVisibility == NSMenuItemImageVisibilityHidden, @"Removal did not restore the host image preference");
+#endif
   Check(copy.alternate == originalAlternate && copy.hidden == originalHidden && copy.state == originalState && copy.image == originalImage && copy.keyEquivalentModifierMask == originalModifiers, [NSString stringWithFormat:@"Removal did not restore native alternate/state/visibility/image/modifiers (alternate %d/%d, hidden %d/%d, state %ld/%ld, image %@/%@, modifiers %lu/%lu)", copy.alternate, originalAlternate, copy.hidden, originalHidden, copy.state, originalState, copy.image, originalImage, copy.keyEquivalentModifierMask, originalModifiers]);
   NSDictionary *observingOverlay = @{ @"id": @"overlay-menu", @"title": @"Overlay", @"target": @{ @"menu": @"edit" }, @"_sparkOwner": @"overlay-owner", @"_sparkLifecycle": @YES, @"items": @[] };
   NSDictionary *quietOverlay = @{ @"id": @"quiet-menu", @"title": @"Quiet overlay", @"target": @{ @"menu": @"edit" }, @"_sparkOwner": @"quiet-owner", @"items": @[] };
