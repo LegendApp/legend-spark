@@ -10,7 +10,7 @@ import { macOSXcodeArchitecture, projectPlatform } from "./platform.ts";
 import { isUniversal, isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
 import { buildWindows } from "./windows.ts";
 import { copyHelpers } from "./helpers.ts";
-import { expoNativePlan } from "./expo-native-modules.ts";
+import { expoNativePlan, requiredPod } from "./expo-native-modules.ts";
 import { selectAppEntry } from "./app-entry-selection.cjs";
 import { lacksMacOSPod, readAppConfig } from "./project.ts";
 import {
@@ -49,11 +49,40 @@ import {
   type Runtime,
 } from "./project.ts";
 
+const workletsName = "react-native-worklets";
+const workletsPods = new Set(["RNWorklets"]);
+
+function requiredReasons(name: string, used: Set<string>, include: string[], includedPackages: NativePackage[]) {
+  const reasons: string[] = [];
+  if (used.has(name)) reasons.push("used by the production bundle");
+  if (include.includes(name)) reasons.push("explicit native include");
+  for (const included of includedPackages) {
+    if (included.requires.includes(name)) reasons.push(`required by included ${included.name} (spark.requires)`);
+    if (Object.hasOwn(included.json.dependencies ?? {}, name) && !Object.hasOwn(included.json.optionalDependencies ?? {}, name))
+      reasons.push(`required by included ${included.name} (dependencies)`);
+    if (Object.hasOwn(included.json.peerDependencies ?? {}, name) && !included.json.peerDependenciesMeta?.[name]?.optional)
+      reasons.push(`required by included ${included.name} (peerDependencies)`);
+    if (name === workletsName) {
+      const pod = requiredPod(included, workletsPods);
+      if (pod) reasons.push(pod);
+    }
+  }
+  return reasons;
+}
+
 export async function analyze(root: string, mode: "release" | "preview" = "release") {
   await ensurePatchRegistry(root);
   assertNativePatchPreflight(root);
   if (projectPlatform(root) === "windows") throw new Error("Windows production analysis is not implemented; use spark build --dev.");
-  const packages = nativePackages(root, { applyExcludes: false });
+  const config = readAppConfig(root);
+  const include: string[] = config.expo?.extra?.spark?.include ?? [];
+  const explicitExcluded: string[] = config.expo?.autolinking?.exclude ?? [];
+  const customize = !!config.expo?.extra?.spark?.customize;
+  const excludeWorklets = explicitExcluded.includes(workletsName);
+  const forceWorklets = include.includes(workletsName);
+  const autoWorklets = mode === "release" && !customize && !excludeWorklets && !forceWorklets;
+  const packages = nativePackages(root, { applyExcludes: false, probeWorklets: autoWorklets || forceWorklets });
+  const installedWorklets = packages.some(pkg => pkg.name === workletsName);
   prepareConfig(root);
   const dir = stateFile(root, "analysis");
   mkdirSync(dir, { recursive: true });
@@ -83,10 +112,11 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
   );
   const entryGraph = path.join(dir, "app-entry-graph.json");
   rmSync(entryGraph, { force: true });
-  await exportBundle({ SPARK_RUNTIME_DISCOVERY: "1", SPARK_APP_ENTRY_GRAPH: entryGraph });
-  const config = readAppConfig(root);
-  const appEntry = selectAppEntry(config.expo?.macos?.expoModules, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
-  if (appEntry.managed) console.log(`App entry: ${appEntry.entry === "direct" ? "React Native AppRegistry" : "Expo"} registration (${appEntry.reason}).`);
+  await exportBundle({
+    SPARK_RUNTIME_DISCOVERY: "1", SPARK_APP_ENTRY_GRAPH: entryGraph,
+    ...(autoWorklets && installedWorklets ? { SPARK_PROBE_WORKLETS: "1" } : {}),
+  });
+  let appEntry = selectAppEntry(config.expo?.macos?.expoModules, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
   const discovery = readJson(path.join(dir, "app.map"));
   const runtimeCore = packages.find(pkg => pkg.name === "@react-native-runtimes/core");
   const roots = (discovery.sources as string[]).filter(source => !source.includes("\0")).map(source => {
@@ -99,20 +129,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     throw new Error("Runtimes requires withDesktop in metro.config.js and the worker-aware index.ts. See docs/runtimes.md migration instructions.");
   }
   const runtimeSources = path.join(dir, "runtime-sources.json");
-  const explicitExcluded: string[] = config.expo?.autolinking?.exclude ?? [];
-  writeJson(runtimeSources, {
-    enabled,
-    appEntry: appEntry.entry,
-    excludeWorklets: explicitExcluded.includes("react-native-worklets"),
-    roots: roots.filter(source =>
-      /\.[jt]sx?$/.test(source) && !source.endsWith(".d.ts") &&
-      !source.includes("/node_modules/@react-native-runtimes/core/") &&
-      (!source.includes("/node_modules/") || /["']@react-native-runtimes\/core["']/.test(readFileSync(source, "utf8")))
-    ),
-  });
-  await exportBundle({ SPARK_RUNTIME_SOURCES: runtimeSources });
-  const map = readJson(path.join(dir, "app.map"));
-  // Paths are absolute, or relative to the app or to Metro's server root, which can be a workspace above the app.
+  // Paths can be relative to the app or to a Metro server root above it.
   const sourceFile = (source: string) => {
     if (source.includes("\0")) return undefined;
     for (let base = root; ; base = path.dirname(base)) {
@@ -120,45 +137,88 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
       if (file || base === path.dirname(base)) return file;
     }
   };
-  const used = new Set<string>();
-  for (const source of map.sources as string[]) {
-    const file = sourceFile(source);
-    const resolved = file ? realpathSync(file) : source;
-    for (const pkg of packages) {
-      // Metro's source map can contain absolute paths or project-relative node_modules paths.
-      if (
-        source.startsWith(pkg.root + "/") ||
-        resolved.startsWith(pkg.root + "/") ||
-        source.includes(`/node_modules/${pkg.name}/`) ||
-        source.startsWith(`node_modules/${pkg.name}/`)
-      )
-        used.add(pkg.name);
+  const selectBundle = (sources: string[], excluded: string[]) => {
+    const used = new Set<string>();
+    for (const source of sources) {
+      const file = sourceFile(source);
+      const resolved = file ? realpathSync(file) : source;
+      for (const pkg of packages) {
+        // Metro's source map can contain absolute paths or project-relative node_modules paths.
+        if (
+          source.startsWith(pkg.root + "/") ||
+          resolved.startsWith(pkg.root + "/") ||
+          source.includes(`/node_modules/${pkg.name}/`) ||
+          source.startsWith(`node_modules/${pkg.name}/`)
+        )
+          used.add(pkg.name);
+      }
     }
+    return { used, ...selection(packages, used, include, excluded) };
+  };
+  // Probe without Nitro's optional adapter. Real imports and native dependencies
+  // still need the adapter, including imports added by the worker registry.
+  const withoutWorklets = excludeWorklets ? explicitExcluded : [...explicitExcluded, workletsName];
+  const workletsReason = (bundle: ReturnType<typeof selectBundle>) =>
+    requiredReasons(workletsName, bundle.used, include, bundle.included)[0];
+  const planWorklets = () => {
+    if (!installedWorklets) return;
+    if (excludeWorklets) return { omitted: true, reason: "explicit autolinking exclusion" };
+    if (forceWorklets) return { omitted: false, reason: "explicit native include" };
+    if (mode !== "release") return { omitted: false, reason: "preview build" };
+    if (customize) return { omitted: false, reason: "customizable apps may import Worklets" };
+    const required = workletsReason(selectBundle(discovery.sources, withoutWorklets));
+    return { omitted: !required, reason: required ?? "no production import or native dependency requires Worklets" };
+  };
+  let workletsPlan = planWorklets();
+  const productionBundle = async () => {
+    const excludeWorklets = workletsPlan?.omitted ?? false;
+    const entry = appEntry.entry;
+    writeJson(runtimeSources, {
+      enabled,
+      appEntry: entry,
+      excludeWorklets,
+      roots: roots.filter(source =>
+        /\.[jt]sx?$/.test(source) && !source.endsWith(".d.ts") &&
+        !source.includes("/node_modules/@react-native-runtimes/core/") &&
+        (!source.includes("/node_modules/") || /["']@react-native-runtimes\/core["']/.test(readFileSync(source, "utf8")))
+      ),
+    });
+    // Worker registrations can add imports that discovery could not see.
+    const checkEntry = enabled && appEntry.managed && appEntry.entry === "direct";
+    if (checkEntry) rmSync(entryGraph, { force: true });
+    await exportBundle({
+      SPARK_RUNTIME_SOURCES: runtimeSources,
+      ...(checkEntry ? { SPARK_APP_ENTRY_GRAPH: entryGraph } : {}),
+    });
+    if (checkEntry) appEntry = selectAppEntry(appEntry.expoModules, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
+    const map = readJson(path.join(dir, "app.map"));
+    const excluded = excludeWorklets ? withoutWorklets : explicitExcluded;
+    return { map, entry, excludedNames: excluded, ...selectBundle(map.sources, excluded) };
+  };
+  let selected = await productionBundle();
+  // Each retry restores a previously omitted integration, at most once per integration.
+  while (true) {
+    const required = autoWorklets && workletsPlan?.omitted && workletsReason(selected);
+    if (required) workletsPlan = { omitted: false, reason: required };
+    if (!required && selected.entry === appEntry.entry) break;
+    selected = await productionBundle();
   }
-  const include: string[] = config.expo?.extra?.spark?.include ?? [];
-  const selected = selection(packages, used, include, explicitExcluded);
+  const { map, used, excludedNames } = selected;
+  if (appEntry.managed) console.log(`App entry: ${appEntry.entry === "direct" ? "React Native AppRegistry" : "Expo"} registration (${appEntry.reason}).`);
+  if (workletsPlan) console.log(`${workletsPlan.omitted ? "Omitting" : "Keeping"} Worklets: ${workletsPlan.reason}.`);
   const expoNative = expoNativePlan({
     mode, appEntry, included: selected.included, include,
-    customize: !!config.expo?.extra?.spark?.customize,
+    customize,
   });
   // Feed the same selection to the runtime receipt, CocoaPods, codegen and cache.
   // The JS prelude still comes from expo, so only user exclusions are violations.
   const result = expoNative.omitted.length
-    ? selection(packages, used, include, [...explicitExcluded, ...expoNative.omitted])
+    ? selection(packages, used, include, [...excludedNames, ...expoNative.omitted])
     : selected;
   if (expoNative.omitted.length) console.log(`Omitting Expo native modules: ${expoNative.omitted.join(", ")}.`);
-  else if (appEntry.expoModules === false) console.log(`Keeping Expo native modules: ${expoNative.reason}.`);
+  else if (mode === "release") console.log(`Keeping Expo native modules: ${expoNative.reason}.`);
   const violations = packages.filter(pkg => explicitExcluded.includes(pkg.name)).flatMap(pkg => {
-    const reasons: string[] = [];
-    if (used.has(pkg.name)) reasons.push("used by the production bundle");
-    if (include.includes(pkg.name)) reasons.push("explicit native include");
-    for (const included of result.included) {
-      if (included.requires.includes(pkg.name)) reasons.push(`required by included ${included.name} (spark.requires)`);
-      if (Object.hasOwn(included.json.dependencies ?? {}, pkg.name) && !Object.hasOwn(included.json.optionalDependencies ?? {}, pkg.name))
-        reasons.push(`required by included ${included.name} (dependencies)`);
-      if (Object.hasOwn(included.json.peerDependencies ?? {}, pkg.name) && !included.json.peerDependenciesMeta?.[pkg.name]?.optional)
-        reasons.push(`required by included ${included.name} (peerDependencies)`);
-    }
+    const reasons = requiredReasons(pkg.name, used, include, result.included);
     if (!reasons.length) return [];
     const names = [pkg.name];
     if (pkg.name.startsWith("@legendapp/spark-")) names.push(`@legendapp/spark/${pkg.name.slice("@legendapp/spark-".length).replace(/^desktop-/, "")}`);
@@ -176,6 +236,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     sources: map.sources,
     nativeCheck: { violations },
     expoNative,
+    worklets: workletsPlan,
     appEntry,
   });
   if (violations.length) throw new Error([
@@ -188,7 +249,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     "Fix: stop excluding it, or remove the import. In legend-apps, add the package (or its @legendapp/spark/<subpath>) to apps/<app>/app.manifest.ts nativeModules.macos.",
     "Details: .spark/selection-report.json (nativeCheck)",
   ].join("\n"));
-  return { ...result, omitExpoModules: expoNative.omitted.length > 0 };
+  return { included: result.included, excluded: result.excluded, reasons: result.reasons, omitExpoModules: expoNative.omitted.length > 0 };
 }
 
 export function warnExampleBundleId(config: any) {

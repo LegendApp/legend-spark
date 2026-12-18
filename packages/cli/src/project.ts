@@ -204,7 +204,7 @@ export function appPatchFiles(root: string) {
     }
   return { roots: roots.map(({ dir }) => dir), manifests: inspected.flatMap(dir => ["package.json", "pnpm-workspace.yaml"].map(name => path.join(dir, name))), patches: [...patches].sort(([a], [b]) => a < b ? -1 : 1).map(([, patch]) => patch) };
 }
-export function nativePackages(root: string, { applyExcludes = true } = {}): NativePackage[] {
+export function nativePackages(root: string, { applyExcludes = true, probeWorklets = false } = {}): NativePackage[] {
   assertEnrichedHtmlPins(root);
   const installed = installedPackages(root);
   prepareNativePatches(root, installed);
@@ -219,7 +219,8 @@ export function nativePackages(root: string, { applyExcludes = true } = {}): Nat
     ? readAppConfig(root).expo?.autolinking?.exclude ?? [] : [];
   if (!applyExcludes) {
     const appRequire = createRequire(path.join(root, "package.json"));
-    for (const name of excluded) {
+    // Nitro can resolve Worklets from a parent workspace even without a manifest edge.
+    for (const name of probeWorklets ? [...excluded, "react-native-worklets"] : excluded) {
       if (installed.some(pkg => pkg.name === name)) continue;
       const file = appRequire.resolve.paths(name)?.map(base => path.join(base, name, "package.json")).find(file => existsSync(file));
       if (!file) continue;

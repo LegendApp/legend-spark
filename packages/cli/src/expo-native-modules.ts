@@ -18,6 +18,18 @@ function podspecs(root: string) {
   });
 }
 
+export function requiredPod(pkg: Package, pods: Set<string>) {
+  for (const spec of podspecs(pkg.root)) {
+    const contents = readFileSync(spec, "utf8");
+    // ExpoModulesCore adds its optional integration only if the Podfile already links Worklets.
+    const dependencies = pkg.name === "expo-modules-core"
+      ? contents.replace(/^\s*if shouldEnableWorkletsIntegration\s*\n\s*s\.dependency ['"]RNWorklets['"]\s*\n\s*end\b/m, "")
+      : contents;
+    const pod = [...dependencies.matchAll(/\.dependency\s*\(?\s*["']([^"'/]+)/g)].map(match => match[1]!).find(name => pods.has(name));
+    if (pod) return `${pkg.name} (${path.basename(spec)}) depends on the ${pod} pod`;
+  }
+}
+
 /** Whether Expo's autolinking links the package on Apple platforms. Without platforms, assume it does. */
 export function isExpoNativeModule(pkg: Package) {
   const file = path.join(pkg.root, "expo-module.config.json");
@@ -35,7 +47,9 @@ export function expoNativePlan({ mode, appEntry, included, include, customize }:
 }): ExpoNativePlan {
   const keep = (reason: string) => ({ omitted: [], reason });
   if (mode !== "release") return keepExpoNative;
-  if (appEntry?.expoModules !== false || appEntry.entry !== "direct") return keepExpoNative;
+  if (!appEntry) return keepExpoNative;
+  if (appEntry.expoModules === true) return keep("macos.expoModules is true");
+  if (appEntry.entry !== "direct") return keep("the app uses Expo registration");
   if (!appEntry.managed) return keep("the app uses a custom entry");
   if (customize) return keep("customizable apps may import additional Expo modules");
   const expo = included.filter(isExpoNativeModule);
@@ -55,13 +69,11 @@ export function expoNativePlan({ mode, appEntry, included, include, customize }:
       ...Object.keys(json.peerDependencies ?? {}).filter(name => !json.peerDependenciesMeta?.[name]?.optional),
     ].find(name => names.has(name));
     if (required) return keep(`${pkg.name} requires ${required}`);
-    for (const spec of podspecs(pkg.root)) {
-      const pod = [...readFileSync(spec, "utf8").matchAll(/\.dependency\s*\(?\s*["']([^"'/]+)/g)].map(match => match[1]!).find(name => pods.has(name));
-      if (pod) return keep(`${pkg.name} (${path.basename(spec)}) depends on the ${pod} pod`);
-    }
+    const dependency = requiredPod(pkg, pods);
+    if (dependency) return keep(dependency);
   }
   return {
     omitted: [...names].sort(),
-    reason: "macos.expoModules is false and the release entry registers with React Native directly",
+    reason: "the managed entry registers directly and no retained package requires Expo",
   };
 }

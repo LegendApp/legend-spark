@@ -21,8 +21,8 @@ export interface MacOSConfiguration {
   /**
    * How a production entry that uses `@legendapp/spark/app-entry` registers the app. `"auto"` (default) uses React
    * Native's AppRegistry when the production graph reaches no Expo package, and Expo's registerRootComponent otherwise.
-   * `true` always uses Expo. `false` never does, and the build fails when an Expo package is reachable. Native modules
-   * are selected as before either way (docs/runtimes.md#app-entry).
+   * `true` always uses Expo. `false` never does, and the build fails when an Expo package is reachable. Release builds
+   * omit unused Expo pods with direct registration (docs/runtimes.md#expo-native-modules).
    */
   expoModules?: "auto" | boolean;
   lifecycle?: MacOSLifecycle;

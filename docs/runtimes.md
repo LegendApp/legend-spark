@@ -47,7 +47,7 @@ New projects have the required Metro wrapper and worker-aware entry. No app conf
 - prebuilt and custom dev builds include the SDK's patched Runtimes and Nitro native code. Workers start lazily.
 - `spark build` / `spark package` first bundle the actual application with worker registrations suppressed. They then generate registrations from reachable source files, rebundle, and select native modules from that graph.
 - If the app does not import Runtimes, production excludes its JS, native pod and native startup hook. Nitro is also excluded unless another retained native package requires it.
-- Nitro optionally registers hybrid objects with Worklets. If another workspace installs `react-native-worklets` but your macOS app does not use it, add it to `expo.autolinking.exclude` in `desktop.config.json`. Spark then skips Nitro's optional registration in production. A direct Worklets import or a required peer such as Reanimated's still fails the native dependency check. Development bundles are unchanged.
+- macOS Release builds skip [Worklets](#worklets) when Nitro’s optional adapter is the only consumer.
 - Files left in `src/` or `tasks.ts`, installed SDK packages and development-generated registrations do not by themselves retain Runtimes in production. Imports used only inside reachable worker functions retain their native dependencies.
 - This is module reachability, not per-function dead-code elimination. An imported module that imports Runtimes retains it even if one exported function is never called. An explicit native `include` override remains authoritative.
 - Main-app reload clears workers before React Native reloads the application. Fast Refresh is not a worker-state migration mechanism; perform a full reload after changing task registrations or when a clean worker heap is needed.
@@ -110,8 +110,8 @@ prelude is excluded from detection. Spark's
 Spark captures the graph through Expo's Metro serializer. If the graph is not captured, for example because the
 configuration has no Expo serializer, `"auto"` keeps Expo registration. `false` fails the build because Spark cannot verify the imports.
 `.spark/selection-report.json` records the decision under `appEntry`: the registration, mode, reason and any
-reachable Expo packages. The build log prints it when the app uses the managed entry. With `"auto"` or `true`,
-installed Expo native packages remain in the app. `false` can also omit them, as described below.
+reachable Expo packages. The build log prints it when the app uses the managed entry. With direct registration, Spark also checks
+whether it can omit [Expo native modules](#expo-native-modules).
 
 Development bundles use Expo registration unless `macos.expoModules` is `false`. Windows, iOS, Android and web
 always use Expo's registration. The entry resolves through every `withDesktop` composition, including
@@ -122,8 +122,10 @@ in a shipped app keeps Expo registration unless `macos.expoModules` is `false`.
 
 ### Expo native modules
 
-A macOS Release build can skip Expo's native pods when `macos.expoModules` is `false` and Spark verifies that
-the managed entry registers directly with React Native. The generated Podfile skips `use_expo_modules!` and
+By default, macOS Release builds omit Expo pods when Spark verifies that the managed entry registers
+directly with React Native and nothing retained needs them. Setting `macos.expoModules` to `true` keeps Expo.
+Setting it to `false` adds a build error for reachable Expo imports. Both `"auto"` and `false` apply the same
+native dependency checks. The generated Podfile skips `use_expo_modules!` and
 excludes the same packages from React Native autolinking. The JavaScript prelude, React Native codegen and
 desktop stubs remain available.
 
@@ -134,6 +136,17 @@ Development, Spark Runner, preview and `spark prebuild` keep the full Expo insta
 
 `spark analyze` reports the Release selection. Check `expoNative` in `.spark/selection-report.json` for the
 omitted package names and the reason. Switching selections regenerates the native project and reinstalls pods.
+
+### Worklets
+
+macOS Release builds ignore Nitro’s optional Worklets registration during discovery. Spark keeps
+`react-native-worklets` and restores the registration when production JavaScript (including a worker)
+imports Worklets, a retained native package requires it, or the app supports customization.
+For example, Reanimated’s required peer keeps Worklets. Development and preview builds retain their usual behavior.
+
+To force inclusion, add `"react-native-worklets"` to `include` in `desktop.config.json`. An explicit
+`expo.autolinking.exclude` still fails the build if the app needs Worklets. The build log and
+`worklets` in `.spark/selection-report.json` explain the decision when Worklets is installed.
 
 ## Pinned source and local distribution
 

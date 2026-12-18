@@ -80,7 +80,7 @@ function withDesktop(config, options = {}) {
     },
   } };
   const productionPlan = process.env.SPARK_RUNTIME_SOURCES ? runtimePlan(root) : undefined;
-  config = withAppEntry(config, root, productionPlan?.excludeWorklets);
+  config = withAppEntry(config, root, productionPlan?.excludeWorklets || process.env.SPARK_PROBE_WORKLETS === "1");
   let core;
   try { core = require.resolve("@react-native-runtimes/core/metro", { paths: [root] }); } catch {}
   if (!core || options.runtimes === false) {

@@ -113,3 +113,115 @@ test("an explicit native include conflicting with exclusions fails with a report
   await expect(analyze(root)).rejects.toThrow("explicit native include");
   expect(report().nativeCheck.violations).toEqual([{ name: excluded, reasons: ["explicit native include"] }]);
 });
+
+const worklets = "react-native-worklets";
+const runtimePlan = () => readJson(path.join(root, ".spark/analysis/runtime-sources.json"));
+
+function installWorklets() {
+  const file = path.join(root, "package.json");
+  const pkg = readJson(file);
+  pkg.dependencies[worklets] = "1";
+  writeJson(file, pkg);
+  module(worklets, { spark: { nativeModules: true } });
+}
+
+test("the default release omits unused Worklets and unused Expo pods together", async () => {
+  installWorklets();
+  module("feature", { spark: { nativeModules: true }, peerDependencies: { [worklets]: "*" }, peerDependenciesMeta: { [worklets]: { optional: true } } });
+  const pkg = readJson(path.join(root, "package.json"));
+  pkg.dependencies["expo-modules-core"] = "1";
+  writeJson(path.join(root, "package.json"), pkg);
+  module("expo-modules-core", { spark: { nativeModules: true } });
+  writeJson(path.join(root, "node_modules/expo-modules-core/expo-module.config.json"), { platforms: ["apple"] });
+  writeFileSync(path.join(root, "node_modules/expo-modules-core/ExpoModulesCore.podspec"),
+    "if shouldEnableWorkletsIntegration\n  s.dependency 'RNWorklets'\nend\n");
+  const run = commands.run.getMockImplementation()!;
+  commands.run.mockImplementationOnce(async (cwd, args, options) => {
+    expect(options.env.SPARK_PROBE_WORKLETS).toBe("1");
+    writeJson(options.env.SPARK_APP_ENTRY_GRAPH, { captured: true, managed: true, expo: [] });
+    return run(cwd, args, options);
+  });
+  const result = await analyze(root);
+  expect(result.omitExpoModules).toBe(true);
+  expect(report().appEntry.expoModules).toBe("auto");
+  expect(report().included).toEqual(["feature"]);
+  expect(report().excluded).toEqual(expect.arrayContaining([worklets, "expo-modules-core"]));
+  expect(report().worklets.omitted).toBe(true);
+  expect(runtimePlan().excludeWorklets).toBe(true);
+  expect(commands.run).toHaveBeenCalledTimes(2);
+});
+
+test.each(["import", "include", "preview", "customize", "peer", "pod", "worker"])("retains Worklets and its adapter for %s", async reason => {
+  installWorklets();
+  if (reason === "import") commands.sources = ["node_modules/react-native-worklets/src/index.ts"];
+  if (reason === "include") configure([worklets]);
+  if (reason === "customize") {
+    const file = path.join(root, "desktop.config.json");
+    writeJson(file, { ...readJson(file), customize: { repository: "test/app", files: ["index.ts"] } });
+  }
+  if (reason === "peer") module("feature", { spark: { nativeModules: true }, peerDependencies: { [worklets]: "*" } });
+  if (reason === "pod") {
+    configure(["feature"]);
+    writeFileSync(path.join(root, "node_modules/feature/Feature.podspec"), 's.dependency "RNWorklets/Core"');
+  }
+  if (reason === "worker") {
+    const run = commands.run.getMockImplementation()!;
+    commands.run.mockImplementationOnce(async (...args) => {
+      await run(...args);
+      commands.sources = ["node_modules/react-native-worklets/src/index.ts"];
+    });
+  }
+  await analyze(root, reason === "preview" ? "preview" : "release");
+  expect(report().included).toContain(worklets);
+  expect(report().worklets.omitted).toBe(false);
+  expect(runtimePlan().excludeWorklets).toBe(false);
+  expect(commands.run).toHaveBeenCalledTimes(reason === "worker" ? 3 : 2);
+});
+
+test("explicitly excluding Worklets rejects a real consumer", async () => {
+  installWorklets();
+  const file = path.join(root, "desktop.config.json");
+  const config = readJson(file);
+  config.expo.autolinking.exclude.push(worklets);
+  writeJson(file, config);
+  module("feature", { spark: { nativeModules: true }, peerDependencies: { [worklets]: "*" } });
+  await expect(analyze(root)).rejects.toThrow("required by included feature (peerDependencies)");
+});
+
+test("Worklets resolving only through the workspace is also automatically excluded", async () => {
+  module(worklets, { spark: { nativeModules: true } });
+  const app = path.join(root, "app");
+  writeJson(path.join(app, "package.json"), { main: "index.ts" });
+  renameSync(path.join(root, "desktop.config.json"), path.join(app, "desktop.config.json"));
+  const result = await analyze(app);
+  expect(result.excluded.map(pkg => pkg.name)).toContain(worklets);
+});
+
+test("workers that introduce Expo imports restore Expo registration and pods", async () => {
+  const file = path.join(root, "package.json");
+  const pkg = readJson(file);
+  pkg.dependencies["@react-native-runtimes/core"] = "1";
+  pkg.dependencies["expo-font"] = "1";
+  writeJson(file, pkg);
+  module("@react-native-runtimes/core");
+  module("expo-font", { spark: { nativeModules: true } });
+  writeJson(path.join(root, "node_modules/expo-font/expo-module.config.json"), { platforms: ["apple"] });
+  commands.sources = [
+    "/node_modules/@react-native-runtimes/core/index.ts",
+    "/node_modules/@legendapp/spark-cli/dist/runtime-entry.cjs",
+  ];
+  const run = commands.run.getMockImplementation()!;
+  commands.run.mockImplementation(async (cwd, args, { env }) => {
+    if (env.SPARK_APP_ENTRY_GRAPH) {
+      const expo = env.SPARK_RUNTIME_DISCOVERY ? [] : [{ package: "expo-font", chain: ["worker.ts", "expo-font"] }];
+      writeJson(env.SPARK_APP_ENTRY_GRAPH, { captured: true, managed: true, expo });
+    }
+    return run(cwd, args, { env });
+  });
+  const result = await analyze(root);
+  expect(commands.run).toHaveBeenCalledTimes(3);
+  expect(runtimePlan().appEntry).toBe("expo");
+  expect(report().appEntry.reason).toContain("worker.ts");
+  expect(result.omitExpoModules).toBe(false);
+  expect(report().included).toContain("expo-font");
+});

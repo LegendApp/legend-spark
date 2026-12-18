@@ -25,7 +25,7 @@ const expoModule = (platforms: string[] = ["apple", "android"], pod?: string) =>
 });
 const direct = { managed: true, entry: "direct", expoModules: false };
 
-test("release builds that register directly with macos.expoModules false omit every Apple Expo module", () => {
+test.each(["auto", false])("direct registration with macos.expoModules %s omits unused Apple Expo modules", expoModules => {
   const included = packages({
     "expo": expoModule(["apple", "android"]),
     "expo-modules-core": { files: { "expo-module.config.json": "{}", "ExpoModulesCore.podspec": "" } },
@@ -37,9 +37,9 @@ test("release builds that register directly with macos.expoModules false omit ev
     // An optional peer does not need Expo.
     "with-optional-peer": { json: { peerDependencies: { "expo-constants": "*" }, peerDependenciesMeta: { "expo-constants": { optional: true } } } },
   });
-  expect(expoNativePlan({ mode: "release", appEntry: direct, included, include: [] })).toEqual({
+  expect(expoNativePlan({ mode: "release", appEntry: { ...direct, expoModules }, included, include: [] })).toEqual({
     omitted: ["expo", "expo-constants", "expo-modules-core"],
-    reason: "macos.expoModules is false and the release entry registers with React Native directly",
+    reason: "the managed entry registers directly and no retained package requires Expo",
   });
 });
 
@@ -47,8 +47,8 @@ test("other builds, modes and registrations keep Expo native modules", () => {
   const included = packages({ "expo": expoModule() });
   for (const mode of ["dev", "go", "preview"])
     expect(expoNativePlan({ mode, appEntry: direct, included, include: [] })).toBe(keepExpoNative);
-  for (const appEntry of [undefined, { managed: true, entry: "direct", expoModules: "auto" }, { managed: true, entry: "expo", expoModules: true }])
-    expect(expoNativePlan({ mode: "release", appEntry, included, include: [] })).toBe(keepExpoNative);
+  for (const appEntry of [undefined, { managed: true, entry: "expo", expoModules: "auto" }, { managed: true, entry: "expo", expoModules: true }])
+    expect(expoNativePlan({ mode: "release", appEntry, included, include: [] }).omitted).toEqual([]);
   expect(expoNativePlan({ mode: "release", appEntry: direct, included: packages({ "react-native": {} }), include: [] }))
     .toEqual({ omitted: [], reason: "no Expo native module is installed" });
 });

@@ -5,7 +5,7 @@ import path from "node:path";
 import { selection, type NativePackage } from "../packages/cli/src/project.ts";
 const { runtimePlan, withDesktop } = require("../packages/cli/src/metro.cjs");
 
-test("only an explicit macOS production exclusion bypasses Nitro's optional Worklets adapter", () => {
+test("macOS discovery and the selected production plan bypass only Nitro’s optional Worklets adapter", () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "spark-nitro-"));
   try {
     const sources = path.join(root, "sources.json");
@@ -19,6 +19,10 @@ test("only an explicit macOS production exclusion bypasses Nitro's optional Work
     };
     const nitro = "react-native-nitro-modules/src/index.ts";
     expect(resolve()(nitro)).toBe("original");
+    vi.stubEnv("SPARK_PROBE_WORKLETS", "1");
+    expect(resolve()(nitro).type).toBe("sourceFile");
+    expect(resolve()(nitro, "react-native-worklets")).toBe("original");
+    vi.unstubAllEnvs();
     vi.stubEnv("SPARK_RUNTIME_SOURCES", sources);
     writeFileSync(sources, JSON.stringify({ enabled: false, roots: [], excludeWorklets: false }));
     expect(resolve()(nitro)).toBe("original");

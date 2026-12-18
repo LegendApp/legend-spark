@@ -199,7 +199,7 @@
             false
           ],
           "default": "auto",
-          "description": "How @legendapp/spark/app-entry registers a production app: \"auto\" uses React Native's AppRegistry when no Expo package is reachable and Expo otherwise; true always uses Expo; false never does and fails the build when Expo is reachable (docs/runtimes.md#app-entry)."
+          "description": "The default uses React Native registration when no Expo package is reachable and omits unused Expo pods in macOS Release builds. Set true to keep Expo or false to reject reachable Expo imports (docs/runtimes.md#app-entry)."
         },
         "lifecycle": {
           "type": "object",
