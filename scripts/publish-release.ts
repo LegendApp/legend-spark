@@ -1,4 +1,4 @@
-import { CommandError, releaseCommand } from "../packages/cli/src/errors.ts";
+import { releaseCommand } from "../packages/cli/src/errors.ts";
 import { loadReleaseEnv } from "./release-env.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { createHash } from "node:crypto";
@@ -6,7 +6,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { run } from "../packages/cli/src/commands.ts";
 import { readJson, VERSION } from "../packages/cli/src/project.ts";
-import { alreadyPublished, latestChannel, publishedPackages, publishAndWait, releaseNotes, waitForReleaseTags, verifyCreatorArchive, requireNpmTerminal } from "./npm-release.ts";
+import { alreadyPublished, checkReleaseTags, latestChannel, publishedPackages, publishAndWait, releaseNotes, releaseTagMatches, waitForReleaseTags, verifyCreatorArchive, requireNpmTerminal } from "./npm-release.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 await releaseCommand(root, async () => {
@@ -37,6 +37,8 @@ await releaseCommand(root, async () => {
     const [code, out, err] = await Promise.all([child.exited, new Response(child.stdout!).text(), new Response(child.stderr!).text()]);
     return { code, output: code ? out + err : out };
   };
+  const channel = latest ? "latest" : "next";
+  await checkReleaseTags(VERSION, channel, registryCommand);
   const published = [];
   for (const [index, name] of publishedPackages.entries()) published.push(await alreadyPublished(VERSION, archives[index]!, registryCommand, name));
   // main is pushed only after npm, so it must still fast-forward then. Once npm is
@@ -85,17 +87,13 @@ await releaseCommand(root, async () => {
   for (const [index, name] of publishedPackages.entries()) {
     const archive = archives[index]!;
     await publishAndWait(root, { name, version: VERSION, revision, archive, published: published[index]! }, registryCommand, async () => {
-      const publish = spawnProcess(["npm", "publish", archive, "--access", "public", "--tag", latest ? "latest" : "next"], { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+      await releaseTagMatches(name, VERSION, channel, registryCommand);
+      const publish = spawnProcess(["npm", "publish", archive, "--access", "public", "--tag", channel], { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
       const publishCode = await publish.exited;
       if (publishCode) throw new Error(`npm publish ${name} exited ${publishCode}`);
     });
     // Repairs the channel when a resumed publication found the version already published.
-    const channel = latest ? "latest" : "next";
-    const argv = ["npm", "view", name, "dist-tags", "--json", "--prefer-online"];
-    const result = await registryCommand(argv);
-    if (result.code && !/\bE404\b/.test(result.output)) throw new CommandError(argv, result.code, result.output);
-    const tags = result.code ? {} : JSON.parse(result.output);
-    if (tags[channel] !== VERSION) {
+    if (!await releaseTagMatches(name, VERSION, channel, registryCommand)) {
       const promote = spawnProcess(["npm", "dist-tag", "add", `${name}@${VERSION}`, channel], { cwd: root, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
       if (await promote.exited) throw new Error(`npm ${name} ${channel} tag failed; retry with the same release artifacts`);
     }
@@ -120,5 +118,5 @@ await releaseCommand(root, async () => {
   if (commit.type !== "commit" || commit.sha !== revision) throw new Error("Release tag does not point at the staged source revision");
   if (existing.isDraft) await run(root, ["gh", "release", "edit", tag, "--repo", repo, "--draft=false", ...releaseFlags]);
   if (!mainPushed) throw new Error(`Published ${tag}, but main was not pushed: origin/main moved or could not be checked. Merge origin/main into the release branch and push main: git pull --no-rebase origin main && git push origin HEAD:main. Then run bun run release --finish to close the release.`);
-  console.log(`Published ${tag} under ${latest ? "latest" : "next"}. Native UI and clean-machine Runner acceptance remain separate evidence.`);
+  console.log(`Published ${tag} under ${channel}. Native UI and clean-machine Runner acceptance remain separate evidence.`);
 });

@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { latestChannel, publishAndWait, waitForPublication, waitForReleaseTags } from "../scripts/npm-release.ts";
+import { alreadyPublished, latestChannel, publishAndWait, releaseTagMatches, waitForPublication, waitForReleaseTags } from "../scripts/npm-release.ts";
 import type { Execute } from "../scripts/release-workflow.ts";
 
 let root: string;
@@ -95,20 +95,36 @@ test("the channel defaults from the version and flags override it", () => {
   expect(() => latestChannel("0.0.1", { latest: true, next: true })).toThrow("Choose either --latest or --next");
 });
 
+test("npm 12 singleton results protect both tag ordering and archive integrity", async () => {
+  const name = "@legendapp/spark";
+  const view = (body: unknown) => async () => ({ code: 0, output: JSON.stringify(body) });
+  await expect(releaseTagMatches(name, release.version, "latest", view([{ latest: "0.0.1" }]))).rejects.toThrow("newer than");
+  expect(await releaseTagMatches(name, release.version, "next", view([{ next: release.version }]))).toBe(true);
+  expect(await releaseTagMatches(name, release.version, "next", view([{ latest: "0.0.1" }]))).toBe(false);
+  for (const result of [[], [{}, {}], [null], "unexpected"]) {
+    await expect(releaseTagMatches(name, release.version, "next", view(result))).rejects.toThrow("npm view");
+  }
+  const metadata = JSON.parse(ready.output);
+  expect(await alreadyPublished(release.version, release.archive, view([metadata]))).toBe(true);
+  await expect(alreadyPublished(release.version, release.archive, view([{ ...metadata, "dist.integrity": "bad" }]))).rejects.toThrow("different bytes");
+});
+
 test("tag propagation polls until the release channel matches", async () => {
   const execute = vi.fn<Execute>()
+    .mockResolvedValueOnce(pending)
     .mockResolvedValueOnce({ code: 1, output: "npm error ETIMEDOUT" })
     .mockResolvedValueOnce({ code: 0, output: JSON.stringify({ next: release.version, latest: "0.0.1-next.2" }) })
     .mockResolvedValue({ code: 0, output: JSON.stringify({ next: "0.0.1-next.2", latest: release.version }) });
   const wait = vi.fn().mockResolvedValue(undefined);
   await waitForReleaseTags(release.version, true, execute, wait);
-  expect(wait.mock.calls).toEqual([[15_000], [15_000]]);
-  expect(execute).toHaveBeenCalledTimes(3);
+  expect(wait.mock.calls).toEqual([[15_000], [15_000], [15_000]]);
+  expect(execute).toHaveBeenCalledTimes(4);
 });
 
-test("next releases do not wait for latest, and tag auth errors do not spin", async () => {
+test("next releases ignore latest and stop polling for newer tags or auth errors", async () => {
   const wait = vi.fn();
   await waitForReleaseTags(release.version, false, async () => ({ code: 0, output: JSON.stringify({ next: release.version, latest: "old" }) }), wait);
+  await expect(waitForReleaseTags(release.version, false, async () => ({ code: 0, output: '{"next":"0.0.1-next.10"}' }), wait)).rejects.toThrow("newer than 0.0.1-next.3");
   await expect(waitForReleaseTags(release.version, true, async () => ({ code: 1, output: "npm error E401" }), wait)).rejects.toThrow("E401");
   expect(wait).not.toHaveBeenCalled();
 });
@@ -148,7 +164,7 @@ test("older SDK receipts remain valid without a package name", async () => {
 });
 
 test("creator tag verification waits for the creator rather than the SDK", async () => {
-  const execute = vi.fn<Execute>().mockResolvedValueOnce({ code: 0, output: '{"next":"old"}' })
+  const execute = vi.fn<Execute>().mockResolvedValueOnce({ code: 0, output: '{"next":"0.0.1-next.2"}' })
     .mockResolvedValue({ code: 0, output: JSON.stringify({ next: release.version }) });
   const wait = vi.fn().mockResolvedValue(undefined);
   await waitForReleaseTags(release.version, false, execute, wait, "@legendapp/create-spark");

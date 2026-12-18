@@ -321,7 +321,7 @@ test("failed checks, pending notarization and interrupted promotion resume one v
     expect(f.git("rev-parse", "HEAD")).toBe(releaseRevision);
     expect(f.git("rev-parse", "v0.0.1-next.3")).toBe(releaseRevision);
     expect(f.commands).toContainEqual(["bun", "run", "release:publish", "--latest"]);
-    expect(f.commands).toContainEqual(["npm", "view", "@legendapp/create-spark", "dist-tags", "--json", "--prefer-online", "--fetch-retries=0", "--fetch-timeout=15000"]);
+    expect(f.commands).toContainEqual(["npm", "view", "@legendapp/create-spark", "dist-tags", "--json", "--tag=latest", "--prefer-online", "--fetch-retries=0", "--fetch-timeout=15000"]);
     expect(JSON.parse(readFileSync(path.join(f.root, "packages/create-spark/package.json"), "utf8")).version).toBe("0.0.1-next.3");
     expect(f.tags).toEqual({ next: "0.0.1-next.2", latest: "0.0.1-next.3" });
     expect(f.commands.filter(args => args.includes("release:runner"))).toHaveLength(2);
@@ -391,6 +391,24 @@ test.each(["local archive", "remote tag", "remote asset", "draft", "npm archive"
     })).rejects.toThrow();
     expect(f.commands.slice(before).some(args => args[1] === "dist-tag" || args[1] === "publish")).toBe(false);
     expect(JSON.parse(readFileSync(path.join(f.root, ".spark/release-workflow.json"), "utf8")).complete).not.toBe(true);
+  } finally { f.cleanup(); }
+});
+
+test.each(["newer SDK", "newer creator", "unavailable tags"])("finish preserves the checkpoint and both tags for %s", async problem => {
+  const f = fixture();
+  try {
+    f.setFailures(false, false, true);
+    await expect(f.release(false, true)).rejects.toThrow("Promotion interrupted");
+    const file = path.join(f.root, ".spark/release-workflow.json");
+    const saved = readFileSync(file, "utf8");
+    if (problem === "newer SDK") f.tags.latest = "0.0.1";
+    if (problem === "newer creator") f.createTags.latest = "0.0.1";
+    await expect(f.finish(async argv => {
+      if (problem === "unavailable tags" && argv.includes("dist-tags") && argv[2] === "@legendapp/create-spark") return { code: 1, output: "npm error E404" };
+      return f.execute(argv);
+    })).rejects.toThrow(problem === "unavailable tags" ? "E404" : "newer than 0.0.1-next.3");
+    expect(f.commands.some(args => args[1] === "dist-tag")).toBe(false);
+    expect(readFileSync(file, "utf8")).toBe(saved);
   } finally { f.cleanup(); }
 });
 
@@ -613,7 +631,7 @@ test("a release never moves its npm channel backwards", async () => {
   try {
     f.tags.next = "0.0.2-next.5";
     await expect(f.release()).rejects.toThrow("npm next is 0.0.2-next.5, newer than 0.0.1-next.3; refusing to move it backwards");
-    expect(f.commands).toContainEqual(["npm", "view", "@legendapp/spark", "dist-tags", "--json", "--prefer-online"]);
+    expect(f.commands).toContainEqual(expect.arrayContaining(["npm", "view", "@legendapp/spark", "dist-tags", "--prefer-online"]));
     expect(existsSync(path.join(f.root, ".spark/release-workflow.json"))).toBe(false);
     expect(JSON.parse(readFileSync(path.join(f.root, "package.json"), "utf8")).version).toBe("0.0.1-next.2");
   } finally { f.cleanup(); }

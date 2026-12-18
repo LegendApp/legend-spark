@@ -5,7 +5,7 @@ import path from "node:path";
 const state = vi.hoisted(() => ({
   release: {} as any, commands: [] as string[][], checks: new Map<string, number>(),
   failCreate: false, visible: true, retry: false, draft: false, latest: true,
-  partial: false, newRelease: false, tagError: "", failPush: false, failFetch: false, moved: false,
+  advanceCreator: false, partial: false, newRelease: false, tagError: "", failPush: false, failFetch: false, moved: false,
   tags: {} as Record<string, Record<string, string>>,
 }));
 vi.mock("../scripts/release-env.ts", () => ({ loadReleaseEnv: vi.fn() }));
@@ -27,6 +27,7 @@ vi.mock("../scripts/npm-release.ts", async importOriginal => ({
   },
   publishAndWait: async (_root: string, release: { name: string; published: boolean }, _execute: unknown, publish: () => Promise<void>) => {
     if (!release.published) await publish();
+    if (state.advanceCreator) state.tags["@legendapp/create-spark"]!.latest = "0.0.2";
     state.checks.set(release.name, (state.checks.get(release.name) ?? 0) + 1);
     if (!state.visible && release.name === "@legendapp/create-spark") throw new Error("not visible yet");
   },
@@ -80,14 +81,15 @@ vi.mock("../packages/cli/src/commands.ts", () => ({ run: async (_root: string, a
 
 afterEach(() => { vi.restoreAllMocks(); });
 
-test.each(["success", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
+test.each(["success", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
   vi.resetModules();
   state.commands = [];
   state.checks.clear();
   state.failCreate = scenario === "create failure";
   state.visible = scenario !== "not visible";
-  state.retry = scenario === "retry" || scenario === "moved retry draft";
+  state.retry = scenario === "E404 tags" || scenario === "retry" || scenario === "moved retry draft" || scenario === "stable newer creator retry";
   state.moved = scenario.includes("moved");
+  state.advanceCreator = scenario === "stable creator advanced";
   state.partial = scenario === "partial moved";
   state.newRelease = scenario.startsWith("new ") || scenario === "push failure" || scenario === "fetch failure";
   state.failFetch = scenario === "fetch failure";
@@ -100,6 +102,8 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
     "@legendapp/spark": { next: "0.0.1-next.2", latest: "0.0.1-next.1" },
     "@legendapp/create-spark": { next: "0.0.1-next.2", latest: "0.0.1-next.1" },
   };
+  if (scenario === "stable newer SDK") state.tags["@legendapp/spark"]!.latest = "0.0.2";
+  if (scenario === "stable newer creator retry") state.tags["@legendapp/create-spark"]!.latest = "0.0.2";
   const hash = createHash("sha256").update("archive bytes").digest("hex");
   state.release = { version, revision: "a".repeat(40), npm: "spark.tgz", createNpm: "create-spark.tgz",
     sha256: { "spark.tgz": hash, "create-spark.tgz": hash, "runner-manifest.json": hash } };
@@ -116,9 +120,15 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
     expect(state.commands).toEqual([]);
     return;
   }
-  if (scenario === "E401 tags") {
-    await expect(publication).rejects.toThrow("E401");
-    expect(state.commands.some(argv => argv[1] === "dist-tag")).toBe(false);
+  if (scenario.includes("newer") || state.advanceCreator) {
+    await expect(publication).rejects.toThrow("newer than 0.0.1");
+    const writes = state.commands.filter(argv => ["publish", "dist-tag", "push"].includes(argv[1]!));
+    expect(writes.map(argv => path.basename(argv[2]!))).toEqual(state.advanceCreator ? ["spark.tgz"] : []);
+    return;
+  }
+  if (state.tagError) {
+    await expect(publication).rejects.toThrow(state.tagError);
+    expect(state.commands.some(argv => ["publish", "dist-tag", "push"].includes(argv[1]!))).toBe(false);
     return;
   }
   const api = () => state.commands.filter(argv => argv[0] === "gh").map(argv => argv[2]);
@@ -170,7 +180,7 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
     expect(publishes.map(argv => path.basename(argv[2]!))).toEqual(state.retry ? [] : ["spark.tgz", "create-spark.tgz"]);
     for (const argv of publishes) expect(argv.slice(-2)).toEqual(["--tag", state.latest ? "latest" : "next"]);
     // A publish moves only its channel; a resume repairs that channel and no other.
-    expect(distTags()).toEqual(state.retry || state.tagError === "E404" ? [[`@legendapp/spark@${version}`, "latest"], [`@legendapp/create-spark@${version}`, "latest"]] : []);
+    expect(distTags()).toEqual(state.retry ? [[`@legendapp/spark@${version}`, "latest"], [`@legendapp/create-spark@${version}`, "latest"]] : []);
     for (const tags of Object.values(state.tags)) expect(tags).toEqual(state.latest ? { next: "0.0.1-next.2", latest: version } : { next: version, latest: "0.0.1-next.1" });
   }
 });

@@ -137,8 +137,9 @@ preview on npm `next`.
 If previews already exist for the target version, the stable release uses the
 highest published preview as its release notes baseline. Otherwise it uses the
 highest published version below the target. With `--preview`, the command
-keeps an unpublished workspace preview unless a newer preview already exists.
-A stale checkout or a backwards move of the selected npm tag stops the release.
+keeps an unpublished workspace preview and stops if a newer preview already exists.
+The workflow rejects stale checkouts. It checks both packages before publishing
+or repairing tags and stops if the selected npm tag points to a newer version.
 
 Add reviewed `UPGRADING.md` notes for the selected version before starting.
 Each release moves one npm dist-tag on both packages. The `--latest` and
@@ -370,8 +371,9 @@ cd MyApp
 npm run dev
 ```
 
-For previews, replace `@latest` with `@next`.
-`npx @legendapp/create-spark@latest MyApp` uses the same creator. The installed `spark create` command also remains available.
+You can also run `npx @legendapp/create-spark@latest MyApp`. In either command,
+replace `@latest` with the selected npm tag or the exact candidate version.
+The installed CLI also supports `spark create`.
 
 Press `d` and verify download progress, app launch, native controls, Fast Refresh,
 close/reopen, and offline reuse of the cached Runner. Interrupt a download and

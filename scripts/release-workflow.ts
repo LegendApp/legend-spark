@@ -6,7 +6,7 @@ import path from "node:path";
 import ts from "typescript";
 import { writeJson } from "../packages/cli/src/project.ts";
 import { CommandError } from "../packages/cli/src/errors.ts";
-import { alreadyPublished, changelogSection, latestChannel, publishedPackages, publishAndWait, waitForReleaseTags, verifyCreatorArchive } from "./npm-release.ts";
+import { alreadyPublished, changelogSection, checkReleaseTags, latestChannel, olderThan, publishedPackages, publishAndWait, releaseTagMatches, waitForReleaseTags, verifyCreatorArchive } from "./npm-release.ts";
 
 type Edit = { file: string; before: string; after: string };
 type State = { schema: 1; version: string; baseRevision: string; revision?: string; latest: boolean; edits: Edit[]; publicationReady?: boolean; complete?: boolean };
@@ -66,45 +66,35 @@ export function cleanPublishedRunner(home: string, state: Pick<State, "complete"
   rmSync(runner, { recursive: true, force: true });
 }
 
-// X.Y.Z-next.N sorts below X.Y.Z; other prerelease forms are ignored.
-const rank = (version: string) => {
-  const match = releaseVersion.exec(version);
-  return match && [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? Infinity : Number(match[4])];
-};
-const below = (a: number[], b: number[]) => {
-  const index = a.findIndex((value, index) => value !== b[index]);
-  return index >= 0 && a[index]! < b[index]!;
-};
-const olderThan = (version: string, other: string) => { const r = rank(other); return Boolean(r && below(rank(version)!, r)); };
-const newest = (versions: string[]) => versions.filter(rank).sort((a, b) => olderThan(a, b) ? 1 : -1)[0];
+const newest = (versions: string[]) => versions.reduce<string | undefined>((best, value) => !best || olderThan(best, value) ? value : best, undefined);
 
 type ReleaseMode = "stable" | "preview";
 
 export function releaseTarget(current: string, published: string[], mode: ReleaseMode = "stable") {
   const match = releaseVersion.exec(current);
   if (!match) throw new Error(`Expected a stable or next preview version, received ${current}`);
-  const line = `${match[1]}.${match[2]}.${match[3]}`;
+  const [, major, minor, patch, preview] = match;
+  const line = `${major}.${minor}.${patch}`;
   // Check the workspace before incrementing so a stale checkout cannot skip a shipped patch.
-  const shipped = newest(published.filter(value => !value.includes("-")));
+  const releases = published.filter(value => releaseVersion.test(value));
+  const shipped = newest(releases.filter(value => !value.includes("-")));
   if (shipped && olderThan(line, shipped)) throw new Error(`npm already has ${shipped}, newer than ${line}. Pull main before releasing.`);
-  const publishedStable = published.includes(line);
-  if (match[4] !== undefined && publishedStable) throw new Error(`Stable version ${line} is already published; select a new version`);
+  if (preview !== undefined && shipped === line) throw new Error(`Stable version ${line} is already published; select a new version`);
 
-  const target = publishedStable ? `${match[1]}.${match[2]}.${Number(match[3]) + 1}` : line;
-  let version = target;
+  let version = shipped === line ? `${major}.${minor}.${Number(patch) + 1}` : line;
+  // The version immediately below a stable target is its latest preview, if any.
+  let previous = newest(releases.filter(value => olderThan(value, version)));
   if (mode === "preview") {
-    const prefix = `${target}-next.`;
-    const latest = newest(published.filter(value => value.startsWith(prefix)));
-    if (match[4] !== undefined && !published.includes(current)) {
-      if (latest && olderThan(current, latest)) throw new Error(`A higher ${prefix} version is already published; cannot release ${current}`);
+    const prefix = `${version}-next.`;
+    if (preview !== undefined && !published.includes(current)) {
+      if (previous && olderThan(current, previous)) throw new Error(`A higher ${prefix} version is already published; cannot release ${current}`);
       version = current;
     } else {
-      version = prefix + (latest ? Number(latest.slice(prefix.length)) + 1 : 0);
-      if (match[4] !== undefined) return { version, previous: `v${current}` };
+      version = prefix + (previous?.startsWith(prefix) ? Number(previous.slice(prefix.length)) + 1 : 0);
+      if (preview !== undefined) previous = current;
     }
   }
 
-  const previous = newest(published.filter(value => rank(value) && olderThan(value, version)));
   if (!previous) throw new Error(`No published version below ${version}`);
   return { version, previous: `v${previous}` };
 }
@@ -216,9 +206,9 @@ async function finishRelease(root: string, state: State, execute: Execute) {
   }
   // Promotion uses the verified candidate rather than the checkout's newer drafts.
   verifyReleaseArchive(root, state.version, state.revision);
+  await checkReleaseTags(state.version, channel, execute);
   for (const name of publishedPackages) {
-    const tags = JSON.parse(await run(["npm", "view", name, "dist-tags", "--json", "--prefer-online"]));
-    if (tags[channel] !== state.version) await run(["npm", "dist-tag", "add", `${name}@${state.version}`, channel], false);
+    if (!await releaseTagMatches(name, state.version, channel, execute)) await run(["npm", "dist-tag", "add", `${name}@${state.version}`, channel], false);
     await waitForReleaseTags(state.version, state.latest, execute, undefined, name);
   }
   await run(["git", "fetch", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
@@ -283,11 +273,10 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
     let state = resume ? previous! : undefined;
     if (!state) {
       const current = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version as string;
-      const versions = JSON.parse(await run(["npm", "view", "@legendapp/spark", "versions", "--json"], true));
+      const versions = JSON.parse(await run(["npm", "view", "@legendapp/spark", "versions", "--json", "--tag=latest"], true));
       const { version, previous: tag } = releaseTarget(current, Array.isArray(versions) ? versions : [versions], options.mode);
       const latest = latestChannel(version, options), channel = latest ? "latest" : "next";
-      const tagged = JSON.parse(await run(["npm", "view", "@legendapp/spark", "dist-tags", "--json", "--prefer-online"], true))[channel];
-      if (tagged && olderThan(version, tagged)) throw new Error(`npm ${channel} is ${tagged}, newer than ${version}; refusing to move it backwards. Pull main before releasing.`);
+      await checkReleaseTags(version, channel, execute);
       let notes = changelogSection(readFileSync(path.join(root, "CHANGELOG.md"), "utf8"), version);
       if (notes === undefined) {
         const hasTag = await execute(["git", "rev-parse", "--verify", `refs/tags/${tag}`], true);

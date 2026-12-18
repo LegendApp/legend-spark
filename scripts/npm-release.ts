@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import type { Execute } from "./release-workflow.ts";
 import { CommandError, isNetworkError } from "../packages/cli/src/errors.ts";
@@ -27,6 +28,11 @@ export function releaseNotes(changelog: string, version: string) {
 
 export const publishedPackages = ["@legendapp/spark", "@legendapp/create-spark"] as const;
 
+// Use the same semver implementation as the CLI upgrade command.
+const cli = createRequire(new URL("../packages/cli/package.json", import.meta.url));
+const npm = createRequire(cli.resolve("npm/package.json"));
+export const olderThan: (a: string, b: string) => boolean = npm("semver").lt;
+
 // Each release moves exactly one dist-tag: latest for a stable version, next for a
 // prerelease. --latest or --next overrides the default; true means latest.
 export function latestChannel(version: string, options: { latest?: boolean; next?: boolean }) {
@@ -50,6 +56,14 @@ export function verifyCreatorArchive(root: string, version: string, archive: str
   if (manifest?.name !== "@legendapp/create-spark" || manifest?.version !== version || release?.version !== version) throw new Error(`Refusing to publish create-spark: package version ${manifest?.version} and dist/release.json version ${release?.version} must match SDK ${version}.`);
 }
 
+// npm 12 wraps a single view result in an array. Never interpret ambiguous output as an absent tag.
+function viewRecord(output: string): Record<string, unknown> {
+  const result = JSON.parse(output);
+  const record = Array.isArray(result) && result.length === 1 ? result[0] : result;
+  if (!record || typeof record !== "object" || Array.isArray(record)) throw new Error("Expected one record from npm view");
+  return record;
+}
+
 export async function alreadyPublished(version: string, archive: string, execute: Execute, name = "@legendapp/spark") {
   const argv = ["npm", "view", `${name}@${version}`, "version", "dist.integrity", "--json", "--prefer-online", "--fetch-retries=0", "--fetch-timeout=15000"];
   const result = await execute(argv, true);
@@ -57,7 +71,7 @@ export async function alreadyPublished(version: string, archive: string, execute
     if (/\bE404\b/.test(result.output)) return false;
     throw new CommandError(argv, result.code, result.output);
   }
-  const metadata = JSON.parse(result.output);
+  const metadata = viewRecord(result.output);
   const integrity = archiveIntegrity(archive);
   if (metadata.version !== version || metadata["dist.integrity"] !== integrity) throw new Error(`npm ${name}@${version} contains different bytes. Never overwrite it; prepare a new version.`);
   return true;
@@ -97,21 +111,31 @@ export async function publishAndWait(root: string, release: { version: string; r
   await waitForPublication(release.version, release.archive, execute, wait, name);
 }
 
+export async function releaseTagMatches(name: string, version: string, channel: string, execute: Execute) {
+  const argv = ["npm", "view", name, "dist-tags", "--json", "--tag=latest", "--prefer-online", "--fetch-retries=0", "--fetch-timeout=15000"];
+  const result = await execute(argv, true);
+  if (result.code) throw new CommandError(argv, result.code, result.output);
+  const tagged = viewRecord(result.output)[channel];
+  if (tagged === undefined) return false;
+  if (typeof tagged !== "string") throw new Error(`Invalid npm ${channel} tag for ${name}`);
+  if (olderThan(version, tagged)) throw new Error(`${name} npm ${channel} is ${tagged}, newer than ${version}; refusing to move it backwards.`);
+  return tagged === version;
+}
+
+// Check both packages before changing either. Each write also checks its own tag again.
+export async function checkReleaseTags(version: string, channel: string, execute: Execute) {
+  for (const name of publishedPackages) await releaseTagMatches(name, version, channel, execute);
+}
+
 export async function waitForReleaseTags(version: string, latest: boolean, execute: Execute, wait: Wait = waitForNextCheck, name = "@legendapp/spark") {
-  const argv = ["npm", "view", name, "dist-tags", "--json", "--prefer-online", "--fetch-retries=0", "--fetch-timeout=15000"];
-  let verified = false;
-  while (!verified) {
-    const result = await execute(argv, true);
-    if (result.code) {
-      const error = new CommandError(argv, result.code, result.output);
-      if (!isNetworkError(error) && !/\bE404\b/.test(result.output)) throw error;
-    } else {
-      const tags = JSON.parse(result.output);
-      verified = tags[latest ? "latest" : "next"] === version;
+  const channel = latest ? "latest" : "next";
+  while (true) {
+    try {
+      if (await releaseTagMatches(name, version, channel, execute)) return;
+    } catch (error) {
+      if (!isNetworkError(error) && !(error instanceof CommandError && /\bE404\b/.test(error.output))) throw error;
     }
-    if (!verified) {
-      console.log(`Waiting for npm ${name} ${latest ? "latest" : "next"} tag to show ${version}. Checking again in 15s; Ctrl+C pauses this release.`);
-      await wait(pollInterval);
-    }
+    console.log(`Waiting for npm ${name} ${channel} tag to show ${version}. Checking again in 15s; Ctrl+C pauses this release.`);
+    await wait(pollInterval);
   }
 }
