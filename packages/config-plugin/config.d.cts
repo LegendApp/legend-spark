@@ -109,6 +109,8 @@ export type MacOSLifecycle = {
   plugins?: string[];
   mainWindow?: {
     hidden?: boolean;
+    /** Keep a controller-only React root alive without creating a main NSWindow. Implies hidden. */
+    windowless?: boolean;
     glass?: boolean;
     autosaveName?: string;
     backgroundColors?: { light: string; dark: string };

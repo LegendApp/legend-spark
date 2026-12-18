@@ -48,6 +48,15 @@ handling. `reopenBehavior: "manual"` leaves all window action to the app. `"visi
 already visible window without reopening a closed main window, letting the app
 choose what to create when no windows remain.
 
+For a controller that renders `null` and opens all UI in managed windows, set
+`macos.lifecycle.mainWindow.windowless` to `true`. Spark keeps the React root
+alive after the last document closes and skips creating the main `NSWindow`.
+This implies `hidden: true`. The root still receives the logical ID `main`, but
+`listWindows()` omits it and window operations targeting `main` have no target.
+Startup plugins receive `prepareApplication` only. The test driver retains its
+offscreen window for rendering. Use `hidden: true` alone if the app needs to
+show the main window later.
+
 Closing normally closes the main window. `closeBehavior: "hide"` keeps it alive
 for background work, and `"request"` emits `closeRequested` with `windowId: "main"`
 for an app-owned close decision. It does not register a quit guard.

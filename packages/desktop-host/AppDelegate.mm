@@ -19,6 +19,7 @@
 @property (nonatomic, assign) BOOL sparkPrimaryInstance;
 @property (nonatomic, weak) NSWindow *sparkLastFocusedWindow;
 @property (nonatomic, strong) NSColor *sparkStartupColor;
+@property (nonatomic, strong) NSView *sparkControllerRoot;
 @property (nonatomic, weak) RCTSurfacePresenter *sparkDriverPresenter;
 @end
 
@@ -86,6 +87,7 @@
 - (void)sparkPrepareMainWindow {
   if (self.window) return;
   NSDictionary *policy = SparkLifecycleConfiguration()[@"mainWindow"] ?: @{};
+  if ([policy[@"windowless"] boolValue] && !SparkTestDriverActive()) return;
   NSDictionary *options = SparkWindowConfiguration();
   self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1000, 700)
     styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable
@@ -126,6 +128,12 @@
 - (void)loadReactNativeWindow:(NSDictionary *)launchOptions {
   [self sparkPrepareMainWindow];
   NSView *root = [self.rootViewFactory viewWithModuleName:self.moduleName initialProperties:self.initialProps launchOptions:launchOptions];
+  if (!self.window) {
+    // The hosting view stops its Fabric surface on deallocation. Keep it alive
+    // across document closes even though it has no window to retain it.
+    self.sparkControllerRoot = root;
+    return;
+  }
   if (SparkTestDriverActive()) [self sparkObserveDriverMounts:self.rootViewFactory.reactHost];
   root.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
   NSDictionary *options = SparkWindowConfiguration();

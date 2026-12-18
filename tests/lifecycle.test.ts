@@ -14,7 +14,17 @@ test("native startup policy survives config and identity conversion", () => {
   const config = toExpo({ name: "Editor", projectId: "test.editor", version: "1", macos: { bundleIdentifier: "test.editor", lifecycle } }).expo;
   expect(identity(config).SparkLifecycleConfiguration).toEqual(lifecycle);
 });
+test("a windowless controller implies a hidden main window without changing the source config", () => {
+  const mainWindow = { windowless: true, reopenBehavior: "manual" };
+  const config = toExpo({ name: "Editor", projectId: "test.editor", version: "1", macos: {
+    bundleIdentifier: "test.editor", lifecycle: { mainWindow },
+  } }).expo;
+  expect(identity(config).SparkLifecycleConfiguration.mainWindow).toEqual({ ...mainWindow, hidden: true });
+  expect(mainWindow).not.toHaveProperty("hidden");
+  expect(validateLifecycle({ mainWindow: { hidden: true } })).toEqual({ mainWindow: { hidden: true } });
+});
 test.each([
+  { mainWindow: { windowless: "yes" } }, { mainWindow: { windowless: true, hidden: false } },
   { quitGuard: true }, { plugins: ["Missing.Name"] }, { plugins: ["Same", "Same"] },
   { mainWindow: { hidden: "yes" } }, { mainWindow: { closeBehavior: "quit" } },
   { mainWindow: { backgroundColors: { light: "white", dark: "black" } } },
