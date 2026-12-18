@@ -815,3 +815,102 @@ behavior. Keep `waitForIndexReady()` before changing index layers and
 Rebuild the native runtime with `spark build --dev`. Open a workspace and verify
 that the first query finds a known file. If you opted out, check that progress
 appears while a large folder is scanning and that closing it releases the finder.
+
+## 0.0.11
+
+Breaking: yes. Existing macOS Release apps using default MMKV storage may
+need a data migration before deployment. Custom MMKV paths are unaffected.
+
+### Check default MMKV storage before shipping
+
+Some optimized builds stripped the native storage lookup. Check these paths
+under `~/Library/Application Support/` for each affected bundle identifier.
+
+| Build | Default store |
+| --- | --- |
+| Earlier builds that fell back to the bundle directory | `<bundle id>/mmkv` |
+| Rebuilt apps and earlier builds that retained the lookup | `<bundle id>/Spark/mmkv` |
+
+Quit the app and back up both directories. If the fallback contains live data,
+migrate those stores in your app before opening MMKV on the new build.
+Preserve store IDs, encryption keys and companion files. If both locations
+contain data, resolve conflicts explicitly without overwriting either store.
+Neither `spark upgrade` nor the 0.0.4 legacy directory migration moves this
+sibling directory. If only the Spark location is in use, no move is needed.
+
+Test an upgrade from your previous Release build with known values. Verify
+that you can read them, write a new value and read both after relaunch.
+Rebuild custom runtimes with `spark build --dev` and standalone apps with
+`spark build` to pick up the native changes.
+
+### Restored windows
+
+If your app supplies a default size for a secondary window, users now keep their resized window on relaunch. Leave the options as they are to get that behavior. If the app must set the entire frame on each launch, supply a position with a connected display ID as well.
+
+```ts
+// Before, size alone could replace the restored dimensions.
+const options = { macos: { restoreOnLaunch: true }, size: { width: 960, height: 720 } };
+```
+
+```ts
+// After, explicitly replace the restored frame.
+const options = {
+  macos: { restoreOnLaunch: true },
+  position: { displayId, x: 80, y: 80 },
+  size: { width: 960, height: 720 },
+};
+```
+
+A position alone moves the restored window without resizing it. Resize a secondary window, collapse its sidebar and relaunch. Check the restored frame and sidebar, then reopen the sidebar. If you override the frame, verify its position and dimensions.
+
+### Optional windowless controller
+
+Keep `mainWindow: { hidden: true }` if you might show the main window later. If your root renders `null` and opens documents in managed windows, you can use `mainWindow: { windowless: true }` under `macos.lifecycle` instead. This implies a hidden root. The logical ID remains `main`, but no native main window appears in `listWindows()` or accepts window operations. Startup plugins receive only `prepareApplication`.
+
+Launch outside the test driver, which keeps an offscreen window. Close the last document and open another. Verify that the controller is still active and that no main window appears.
+
+### Optional managed entry
+
+Keep custom, Expo Router and mobile entries unchanged. To opt in from the previous blank TypeScript template, keep the project's `withDesktop` Metro configuration and replace the explicit registration in `index.ts`.
+
+```ts
+// Before
+require("@legendapp/spark/runtime-entry");
+if (!(globalThis as any).__THREADED_RUNTIME_ENV__) {
+  const { registerRootComponent } = require("expo");
+  registerRootComponent(require("./App").default);
+}
+```
+
+```ts
+// After
+require("@legendapp/spark/app-entry").registerApp(() => require("./App").default);
+```
+
+Keep the app import inside the loader so secondary runtimes skip it. In
+`desktop.config.json`, omitting `macos.expoModules` or using `"auto"` selects
+direct registration when the production graph reaches no Expo package. If
+the graph is unavailable, Spark keeps Expo. Set it to `true` to retain Expo,
+or `false` to require direct registration and fail on Expo imports or an
+unavailable graph. Development uses Expo unless you set it to `false`.
+
+### macOS Release dependencies
+
+Previously the default build linked Expo pods and installed Worklets even
+when unused. Release builds can now omit Expo pods with direct registration
+and omit unused Worklets independently. Required native dependencies keep
+the relevant packages. If your native code depends on either outside the
+detected graph, merge the relevant setting into `desktop.config.json`.
+
+```json
+{
+  "macos": { "expoModules": true },
+  "include": ["react-native-worklets"]
+}
+```
+
+Run `spark analyze` and inspect `appEntry`, `expoNative` and, when installed,
+`worklets` in `.spark/selection-report.json`. Launch a Release build and check
+startup, workers, URL handling, text decoding and any Expo or Worklets features.
+For search fields, test typing, clearing and submitting. For FFF, confirm a
+known file appears after the initial scan.

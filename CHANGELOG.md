@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.0.11
+
+macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
+
+- [Breaking] Optimized macOS builds now consistently use the default MMKV store under `<bundle id>/Spark/mmkv`. If a previous build used `<bundle id>/mmkv`, back up both stores and plan a migration before deployment. See [the upgrade guide](packages/desktop/skills/spark/UPGRADING.md#0011).
+- New blank TypeScript apps select React Native or Expo registration from the production imports. macOS Release builds omit unused Expo pods and Worklets when native dependencies allow it.
+- Fresh macOS starters can bundle without PowerShell even when Expo Desktop installs React Native Windows indirectly.
+- [Behavior change] Restored macOS windows keep their saved dimensions when given only a default size. Supply both position and size to override the saved frame. Collapsed sidebars stay closed during startup.
+- Set `macos.lifecycle.mainWindow.windowless` to run a macOS controller that opens managed windows without creating a native main window.
+- Use `<TextInput variant="search" />` for a single-line search field. macOS centers its editor and buttons together.
+- App-supplied menu icons remain visible on macOS 27. SQLite now passes an explicit read-only flag when opening databases. The macOS FFF search library is smaller.
+
 ## 0.0.10
 
 - [Behavior change] On macOS, `FileFinder.create()` now waits for the initial file scan. Pass `waitForScan: false` to keep the previous behavior and show progress during the scan.

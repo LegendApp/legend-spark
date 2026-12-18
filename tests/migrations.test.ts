@@ -159,3 +159,20 @@ test("0.0.4 records the breaking native-data review without changing app depende
   expect(readFileSync(file, "utf8")).toBe(before);
   expect(planMigrations(root, "0.0.4").versions).toEqual([]);
 });
+
+test("0.0.11 warns about both macOS MMKV stores once and leaves migration to the app", () => {
+  const root = app("0.0.11");
+  stamp(root, "0.0.10");
+  refreshPointers(root);
+  const plan = planMigrations(root, "0.0.11");
+  expect(plan.versions).toEqual(["0.0.11"]);
+  expect(plan.changes.map(change => change.file)).toEqual([".spark/upgrade-notes.md"]);
+  expect(existsSync(path.join(root, ".spark/upgrade-notes.md"))).toBe(false);
+  expect(plan.manualSteps).toHaveLength(1);
+  expect(plan.manualSteps[0].notes).toContain("UPGRADING.md#0011");
+  migrateProject(root, "0.0.11", false);
+  const notes = readFileSync(path.join(root, ".spark/upgrade-notes.md"), "utf8");
+  expect(notes).toContain("<bundle id>/mmkv");
+  expect(notes).toContain("<bundle id>/Spark/mmkv");
+  expect(planMigrations(root, "0.0.11").versions).toEqual([]);
+});

@@ -116,6 +116,9 @@ const migrations = [
     context.manualStep('For macOS settings windows, upgrade @legendapp/list to 3.7.3 or later. Page jumps use Legend List\'s updated handling of temporary render pins. See the linked upgrade notes.');
     context.manualStep('createSettingsWindowOptions() now hides native titlebar text by default. The in-pane SettingsPage heading carries the title. Pass { macos: { titleBar: { titleVisibility: "visible" } } } to keep showing the native title. See the linked upgrade notes.');
   } },
+  { version: '0.0.11', automatic: false, breaking: true, apply(context) {
+    context.manualStep('For macOS Release apps using default MMKV storage, quit the app and back up both <bundle id>/mmkv and <bundle id>/Spark/mmkv under ~/Library/Application Support. If the first contains live data, plan a migration before deployment. Preserve IDs, keys and companion files, resolve conflicts and verify values after relaunch. Spark does not move these stores automatically.');
+  } },
 ];
 
 /** @param {string} root */
