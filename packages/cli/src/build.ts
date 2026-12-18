@@ -375,6 +375,11 @@ async function buildUnlocked(
   // With a source map, hermesc keeps line info in the map instead of the app's bytecode.
   const sourceMap = path.join(derived, releaseMapName);
   rmSync(sourceMap, { force: true });
+  if (mode === "release") {
+    const intermediates = path.join(derived, "Build/Intermediates.noindex");
+    mkdirSync(intermediates, { recursive: true });
+    writeFileSync(path.join(intermediates, "spark-exports.txt"), "_SparkStorageNamespace\n");
+  }
   await run(
     root,
     [

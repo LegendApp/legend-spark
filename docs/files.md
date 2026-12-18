@@ -31,6 +31,16 @@ Rebuild custom runtimes for this change. Generated Info.plist metadata records `
 
 When the new Spark directory is absent, startup adopts a legacy project-hash or display-name directory only if its `.spark-bundle-identifier` marker matches this bundle, or it is unmarked and the running bundle ID equals the configured default. Spark records the owner and atomically renames the owned directory before storage opens. A different owner is never moved or adopted. Existing destination data is never overwritten. Ambiguous sources, unreadable ownership, missing default identity for unmarked data, and migration IO errors stop startup with an error. Resolve those explicitly rather than deleting data. Quit older app builds before upgrading and retain a backup.
 
+Before upgrading an existing macOS Release app that uses default MMKV storage, check both
+`~/Library/Application Support/<bundle id>/mmkv` and
+`~/Library/Application Support/<bundle id>/Spark/mmkv`. Optimized builds could strip
+`SparkStorageNamespace`, causing MMKV to fall back to the first directory. Rebuilt
+apps use the second. The legacy project migration above does not move this sibling
+directory. Back up both locations with the app closed. If the fallback contains
+live data, plan an app-specific migration before deployment. Preserve store IDs,
+keys and companion files, resolve any conflicting stores explicitly, and verify
+existing values across relaunches. Custom MMKV paths are unaffected.
+
 The shared `~/Documents/mmkv` location predating Spark's namespaced MMKV patch is not migrated automatically; see the packaged upgrade guide. `SparkProjectIdentifier` remains the public project identity and continues to name Keychain services and default keys.
 
 ## Scanning

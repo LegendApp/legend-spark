@@ -2,6 +2,8 @@
 export const macOSReleaseSettings = [
   "DEPLOYMENT_POSTPROCESSING=YES",
   "DEAD_CODE_STRIPPING=YES",
+  // Preserve the storage lookup used by patched MMKV through Xcode's final strip.
+  'STRIPFLAGS=-i -s "$(OBJROOT)/spark-exports.txt"',
   "LLVM_LTO=YES_THIN",
   "GCC_OPTIMIZATION_LEVEL=z",
   // ld (ld-27037, Xcode 27) gives _objc_msgSend two GOT slots and, from identical inputs, assigns the fast Objective-C

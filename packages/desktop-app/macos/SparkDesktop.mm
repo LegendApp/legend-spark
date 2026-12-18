@@ -80,6 +80,8 @@ static NSString *SparkConfiguredBundleIdentifier(void) {
 #endif
   return [NSBundle.mainBundle objectForInfoDictionaryKey:@"SparkDefaultBundleIdentifier"];
 }
+// Patched MMKV resolves this by name, including in optimized Release executables.
+__attribute__((used, visibility("default")))
 NSString *SparkStorageNamespace(void) {
   NSString *value = [SparkBundleIdentifier() stringByAppendingPathComponent:@"Spark"];
   if ([SparkContext()[@"runtime"][@"mode"] isEqual:@"go"]) value = [value stringByAppendingPathComponent:SparkNamespace()];
