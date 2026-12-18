@@ -12,6 +12,7 @@ FOUNDATION_EXPORT BOOL SparkSafeMode(void);
 FOUNDATION_EXPORT NSDictionary *SparkLaunchState(void);
 // Runs the quit guards; on approval the started instance takes over, on veto it is killed.
 FOUNDATION_EXPORT void SparkRelaunch(NSArray<NSString *> *arguments, void (^completion)(NSDictionary *result, NSError *error));
+FOUNDATION_EXPORT NSPasteboard *SparkClipboardPasteboard(void);
 FOUNDATION_EXPORT NSDictionary *SparkContext(void);
 FOUNDATION_EXPORT NSDictionary *SparkInitialProps(NSString *windowID, NSDictionary *props);
 FOUNDATION_EXPORT NSString *SparkNamespace(void);

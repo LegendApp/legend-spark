@@ -441,8 +441,7 @@ matrix: { appearance: [light, dark], locale: [en, ar] }
 
 `scripts/e2e/golden/diff.ts`, on 8-bit RGBA:
 
-1. Sizes must match. A capture with a different pixel size fails (a 1x display gives
-   half-size captures).
+1. Sizes must match. The macOS driver renders at 2× on every display.
 2. Masked pixels are skipped: each `mask` element's frame, mapped through the capture's
    `frame` and `scale`, and each `maskRects` rectangle, both grown to whole pixels.
 3. A pixel whose bytes differ is converted to CIELAB (values are read as sRGB; golden and
@@ -500,7 +499,7 @@ bun run ks:capture --wait-for infra-shell-root --name catalog --appearance dark 
 bun run e2e:golden approve /tmp/goldens/catalog.png --to macos/dark/en/infra-shell-catalog
 ```
 
-Committed goldens:
+Catalog goldens
 
 | Golden | Screen | Source |
 |---|---|---|
@@ -529,9 +528,9 @@ A golden only works if the same build renders the same pixels every time. The dr
 | Window activation state | Always capture in the same state | Yes: driven apps never activate, so title bars are always inactive |
 | Appearance and locale | Apply the matrix values before the first capture | `setAppAppearance` once the first render settles; locale is a launch argument (`-AppleLanguages`) |
 | Backing scale | Capture at a fixed scale; goldens are @2x | Renders the view tree at 2x on every display |
-| Color space | Keep it fixed per machine | Captures are tagged with the window's color space (Display P3 on most Macs) |
+| Color space | Compare both images in the same space | The macOS driver renders in sRGB |
 | Fonts and OS rendering | Record goldens on the gate target's OS; a macOS major update can change text rendering | Not handled; the store has no OS version segment |
-| Content composited by the window server | Not capturable in-process | Behind-window vibrancy renders as flat gray; shadows and rounded corners are not captured |
+| Content composited by the window server | Check the inactive window appearance | Inactive table selections use the system selection color. Behind-window vibrancy renders as flat gray. Shadows and rounded window corners are omitted. |
 
 ## Lint rules
 

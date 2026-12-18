@@ -7,7 +7,7 @@ RCT_EXPORT_MODULE(NativeDesktopClipboard)
 - (void)binaryCall:(NSString *)method args:(NSString *)json bytes:(NSData *)bytes resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject { NSMutableDictionary *args = [SparkArgs(json) mutableCopy]; if (bytes) args[@"imagePNG"] = bytes; [self perform:method args:args binary:YES resolve:resolve reject:reject]; }
 - (void)perform:(NSString *)method args:(NSDictionary *)args binary:(BOOL)binary resolve:(RCTPromiseResolveBlock)resolve reject:(RCTPromiseRejectBlock)reject {
   dispatch_async(dispatch_get_main_queue(), ^{
-    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    NSPasteboard *board = SparkClipboardPasteboard();
     if ([method isEqual:@"hasString"]) {
       resolve(SparkJSON(@([board availableTypeFromArray:@[NSPasteboardTypeString, NSPasteboardTypeHTML, NSPasteboardTypeRTF]] != nil))); return;
     }

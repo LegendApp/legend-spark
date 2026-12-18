@@ -157,6 +157,39 @@ static BOOL SparkCaptureName(id name) {
   NSCharacterSet *allowed = [NSCharacterSet characterSetWithCharactersInString:@"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-"];
   return [name rangeOfCharacterFromSet:allowed.invertedSet].location == NSNotFound && [name characterAtIndex:0] != '-';
 }
+// AppKit relies on the window server to tint a black selection layer. For offscreen captures
+// use the system selection color on the filtered layer only, leaving cells untouched.
+static void SparkCoverFilteredLayer(CALayer *layer, NSAppearance *appearance, NSMutableArray<dispatch_block_t> *restore) {
+  if (layer.hidden) return;
+  if (!layer.compositingFilter) {
+    for (CALayer *sublayer in [layer.sublayers copy]) SparkCoverFilteredLayer(sublayer, appearance, restore);
+    return;
+  }
+  CALayer *cover = [CALayer layer];
+  cover.frame = layer.frame; cover.cornerRadius = layer.cornerRadius; cover.cornerCurve = layer.cornerCurve; cover.maskedCorners = layer.maskedCorners;
+  [appearance performAsCurrentDrawingAppearance:^{ cover.backgroundColor = NSColor.unemphasizedSelectedContentBackgroundColor.CGColor; }];
+  [layer.superlayer insertSublayer:cover above:layer];
+  layer.hidden = YES;
+  [restore addObject:^{ layer.hidden = NO; [cover removeFromSuperlayer]; }];
+}
+static void SparkPrepareCapture(NSView *view, NSMutableArray<dispatch_block_t> *restore) {
+  if (view.isHidden) return;
+  // Hidden windows get no reliable display-link tick. Let the masked-view patch render the current mask after layout.
+  static Class maskedView = NSClassFromString(@"RNCMaskedView");
+  static SEL refresh = NSSelectorFromString(@"updateMask");
+  if ([view isKindOfClass:maskedView] && [view respondsToSelector:refresh]) ((void (*)(id, SEL))objc_msgSend)(view, refresh);
+  NSTableRowView *row = [view isKindOfClass:NSTableRowView.class] ? (NSTableRowView *)view : nil;
+  if (row.selected && !row.emphasized) {
+    NSMutableSet<NSView *> *cells = [NSMutableSet new];
+    for (NSInteger column = 0; column < row.numberOfColumns; column++) if ([row viewAtColumn:column]) [cells addObject:[row viewAtColumn:column]];
+    for (NSView *child in row.subviews) {
+      if ([cells containsObject:child] || child.isHidden || !child.layer) continue;
+      [child.layer displayIfNeeded]; // AppKit adds the material layer when the view's layer first displays.
+      SparkCoverFilteredLayer(child.layer, row.effectiveAppearance, restore);
+    }
+  }
+  for (NSView *child in view.subviews) SparkPrepareCapture(child, restore);
+}
 // cacheDisplayInRect: draws the view tree, so it works for windows never shown on
 // screen. CALayer rendering does not (docs/test-driver.md has the measurements).
 static NSBitmapImageRep *SparkRender(NSView *view) {
@@ -169,7 +202,16 @@ static NSBitmapImageRep *SparkRender(NSView *view) {
   rep = [rep bitmapImageRepByRetaggingWithColorSpace:NSColorSpace.sRGBColorSpace];
   if (!rep) return nil;
   rep.size = size;
-  [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+  NSMutableArray<dispatch_block_t> *restore = [NSMutableArray new];
+  [CATransaction begin];
+  [CATransaction setDisableActions:YES];
+  @try {
+    SparkPrepareCapture(view, restore);
+    [view cacheDisplayInRect:view.bounds toBitmapImageRep:rep];
+  } @finally {
+    for (dispatch_block_t undo in restore) undo();
+    [CATransaction commit];
+  }
   return rep;
 }
 // Captures are created only inside the runner's private run directory.
@@ -321,8 +363,9 @@ static NSRect SparkTopLeft(NSRect screen) { screen.origin.y = SparkScreenTop() -
 static NSArray<NSWindow *> *SparkInteractionWindows(void) {
   NSMutableArray<NSWindow *> *windows = [NSMutableArray new];
   for (NSWindow *window in NSApp.orderedWindows) if (window.contentView) [windows addObject:window];
+  // AppKit omits attached sheets from orderedWindows, even while their controls accept clicks.
   for (NSWindow *window in NSApp.windows)
-    if (!window.isVisible && window.identifier.length && window.contentView && ![windows containsObject:window]) [windows addObject:window];
+    if ((window.sheetParent || (!window.isVisible && window.identifier.length)) && window.contentView && ![windows containsObject:window]) [windows addObject:window];
   return windows;
 }
 static NSString *SparkWindowKey(NSWindow *window, NSArray<NSWindow *> *windows) {

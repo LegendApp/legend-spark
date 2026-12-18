@@ -195,6 +195,14 @@ driver session and target only its process.
 `capture` renders the window's frame view (`contentView.superview`, including the title
 bar) with `cacheDisplayInRect:` into a 2× sRGB bitmap. The scale is fixed so a
 1× host and a Retina host use the same pixel coordinates for golden comparisons.
+During capture, the driver uses the system's inactive selection color for filtered
+table row backgrounds. Offscreen drawing skips the window server's tint and would
+otherwise render them black. The original layers are restored after capture.
+Hidden windows may miss display-link ticks, so the driver also asks the masked-view
+module to refresh its mask after layout and before drawing.
+
+Spark and Expo clipboard calls use a private macOS pasteboard for the lifetime
+of a driver session. Normal launches keep using the system clipboard.
 
 Measured in `tests/test-driver.native.mm`, a window that was never shown:
 

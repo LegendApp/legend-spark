@@ -13,7 +13,7 @@ matrix:
 - launchApp: { openUrl: "spark-ks://windows/window-manager" }
 - assertVisible: { id: windows-window-manager-root }
 # The frame readout is centered and its length changes with the display ID and position, so its whole row is masked.
-- assertScreenshot: { golden: windows-window-manager, mask: [{ id: infra-shell-sidebar }], maskRects: [{ x: 0, y: 196, w: 1000, h: 22 }] }
+- assertScreenshot: { golden: windows-window-manager, mask: [{ id: infra-shell-sidebar }, { id: windows-window-manager-frame-row }] }
 - launchApp: { openUrl: "spark-ks://windows/window-controls", stopApp: false }
 - assertVisible: { id: windows-window-controls-root }
 - assertScreenshot: { golden: windows-window-controls, mask: [{ id: infra-shell-sidebar }] }

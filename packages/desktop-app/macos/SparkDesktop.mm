@@ -15,6 +15,22 @@ static BOOL launchComplete = NO;
 // Non-nil only in a second process, which forwards its open requests instead of handling them.
 static NSMutableArray<NSURL *> *forwardedURLs;
 
+NSPasteboard *SparkClipboardPasteboard(void) {
+#if SPARK_TEST_DRIVER
+  if (SparkTestDriverActive()) {
+    // Share one private board across modules and React reloads for this driver session.
+    static NSPasteboard *board;
+    if (!board) {
+      board = [NSPasteboard pasteboardWithUniqueName];
+      [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification object:nil queue:nil
+        usingBlock:^(NSNotification *) { [board releaseGlobally]; }];
+    }
+    return board;
+  }
+#endif
+  return NSPasteboard.generalPasteboard;
+}
+
 NSString *SparkJSON(id value) {
   NSData *data = [NSJSONSerialization dataWithJSONObject:value ?: NSNull.null options:NSJSONWritingFragmentsAllowed error:nil];
   return data ? [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] : @"null";
