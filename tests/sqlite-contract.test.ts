@@ -92,6 +92,14 @@ test("SQLite validates options before loading a backend and preserves native cod
   expect(open).not.toHaveBeenCalled();
   expect(getDirectory).not.toHaveBeenCalled();
 
+  getDirectory.mockResolvedValue("/data");
+  open.mockReturnValue({ close() {} });
+  for (const readOnly of [undefined, false, true]) {
+    const connection = await openDatabase("options.sqlite", { readOnly });
+    expect(open).toHaveBeenLastCalledWith({ name: "options.sqlite", location: "/data", readOnly: readOnly ?? false });
+    await connection.close();
+  }
+
   const cause = Object.assign(new Error("database busy"), { code: "E_BUSY" });
   const db = createDatabase({ execute: vi.fn(() => Promise.reject(cause)), close() {} });
   let error!: Error & { code?: string; cause?: unknown };
