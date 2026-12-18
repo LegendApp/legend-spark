@@ -39,16 +39,19 @@ function fixture(nested = false) {
   return { root, spark, packages };
 }
 
-test("a Spark app can discover a hoisted Windows package without loading Windows tools on macOS", () => {
+test.each(["direct", "hoisted", "nested"])("Spark guards the %s Windows config Metro discovers on macOS", layout => {
   const { root, packages } = fixture();
   try {
     const app = path.join(root, "apps/universal");
     mkdirSync(app, { recursive: true });
-    writeFileSync(path.join(app, "package.json"), JSON.stringify({
-      dependencies: { "@legendapp/spark": "1.0.0", "react-native-windows": "0.83.2" },
+    const template = "expo-desktop-template-bare-minimum";
+    const owner = path.join(packages, template);
+    mkdirSync(owner);
+    writeFileSync(path.join(owner, "package.json"), JSON.stringify({
+      name: template, dependencies: { "react-native-windows": "0.83.2" },
     }));
-    const windows = path.join(packages, "react-native-windows");
-    mkdirSync(windows);
+    const windows = path.join(layout === "nested" ? path.join(owner, "node_modules") : packages, "react-native-windows");
+    mkdirSync(windows, { recursive: true });
     writeFileSync(path.join(windows, "package.json"), JSON.stringify({ name: "react-native-windows", version: "0.83.2" }));
     writeFileSync(path.join(windows, "react-native.config.js"), `
       if (process.platform !== "win32") throw new Error("Windows CLI loaded off Windows");
@@ -57,11 +60,20 @@ test("a Spark app can discover a hoisted Windows package without loading Windows
     const discover = (platform: string) => JSON.parse(execFileSync("node", ["-e", `
       Object.defineProperty(process, "platform", { value: process.argv[1] });
       console.log(JSON.stringify(require("react-native-windows/react-native.config.js")));
-    `, platform], { cwd: app, encoding: "utf8", stdio: "pipe" }));
+    `, platform], { cwd: layout === "direct" ? app : owner, encoding: "utf8", stdio: "pipe" }));
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "react-native-windows": "0.83.2" } }));
     prepareNativePatches(root);
-    expect(() => discover("darwin")).toThrow("Windows CLI loaded off Windows");
+    const dependencies = { "@legendapp/spark": "1.0.0" };
+    writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies }));
     prepareNativePatches(app);
+    expect(() => discover("darwin")).toThrow("Windows CLI loaded off Windows");
+    const desktop = layout === "direct" ? { "react-native-windows": "0.83.2" } : { [template]: "55.83.10" };
+    writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: { ...dependencies, ...desktop } }));
+    prepareNativePatches(app);
+    const config = path.join(windows, "react-native.config.js");
+    const guarded = readFileSync(config, "utf8");
+    prepareNativePatches(app);
+    expect(readFileSync(config, "utf8")).toBe(guarded);
     expect(discover("darwin")).toEqual({});
     expect(discover("win32").platforms.windows.npmPackageName).toBe("react-native-windows");
   } finally { rmSync(root, { recursive: true, force: true }); }

@@ -229,13 +229,27 @@ function appPatchIssues(root) {
 // Metro scans platform configs even when Expo excludes RNW from autolinking.
 function guardWindowsConfig(root, app = readManifest(path.join(root, "package.json"))) {
   const name = "react-native-windows";
-  let directory = path.join(root, "node_modules", name);
-  if (!app.sparkWorkspacePatches) {
-    if (!app.dependencies?.[name] && !app.devDependencies?.[name] && !app.peerDependencies?.[name]) return;
-    const req = createRequire(path.resolve(root, "package.json"));
-    try { directory = path.dirname(resolveManifest(req, name)); }
-    catch (error) { if (error.code === "MODULE_NOT_FOUND") return; throw error; }
+  if (app.sparkWorkspacePatches) return guardWindowsDirectory(path.join(root, "node_modules", name));
+  const req = createRequire(path.resolve(root, "package.json"));
+  const declares = pkg => app.dependencies?.[pkg] || app.devDependencies?.[pkg] || app.peerDependencies?.[pkg];
+  const resolve = (owner, pkg) => {
+    try { return resolveManifest(owner, pkg); }
+    catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
+  };
+  const direct = declares(name) && resolve(req, name);
+  if (direct) guardWindowsDirectory(path.dirname(direct));
+
+  // The macOS starter gets RNW through Expo Desktop. Resolve from its owner so
+  // nested installs work and unrelated workspace packages stay untouched.
+  const template = "expo-desktop-template-bare-minimum";
+  const file = declares(template) && resolve(req, template);
+  if (file && readManifest(file).dependencies?.[name]) {
+    const transitive = resolve(createRequire(file), name);
+    if (transitive && transitive !== direct) guardWindowsDirectory(path.dirname(transitive));
   }
+}
+
+function guardWindowsDirectory(directory) {
   const file = path.join(directory, "react-native.config.js");
   if (!fs.existsSync(file)) return;
   const source = fs.readFileSync(file, "utf8");
