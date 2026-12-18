@@ -11,7 +11,7 @@ export async function createSpark(args: string[]) {
   const { requested, forwarded } = creatorArguments(args);
   const { positionals, values } = cliArguments(["create", ...forwarded]);
   if (values.help) {
-    console.log("Usage: npm create @legendapp/spark@next MyApp -- [--next | --latest | --spark-version <version|tag>] [--universal] [--platform macos|windows|ios|android|web] [--example document-editor|notes-lite|music-lite|diff-lite] [--bundle-id com.yourcompany.myapp] [--packages manifest.json] [--package-manager npm|pnpm|yarn|bun]");
+    console.log("Usage: npm create @legendapp/spark@latest MyApp -- [--next | --latest | --spark-version <version|tag>] [--universal] [--platform macos|windows|ios|android|web] [--example document-editor|notes-lite|music-lite|diff-lite] [--bundle-id com.yourcompany.myapp] [--packages manifest.json] [--package-manager npm|pnpm|yarn|bun]");
     return;
   }
   if (values.example && !examples.includes(values.example as Example)) throw new Error(`Use --example ${examples.join(" | ")}`);
@@ -33,7 +33,7 @@ export async function createSpark(args: string[]) {
       throw new Error(error.message.replace("Use create --universal", `Use npx @legendapp/create-spark@${VERSION} ${positionals[1] ?? "MyApp"} --universal`));
     }
     if (error instanceof Error && error.message.includes("Run spark --help")) {
-      throw new Error(error.message.replace("Run spark --help", "Run npm create @legendapp/spark@next -- --help"));
+      throw new Error(error.message.replace("Run spark --help", "Run npm create @legendapp/spark@latest -- --help"));
     }
     throw error;
   }

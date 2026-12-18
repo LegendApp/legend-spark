@@ -4,7 +4,7 @@ Create a Legend Spark app with the CLI and native desktop APIs from `@legendapp/
 Requires Node 24.19.0 or newer on macOS 14+ with Apple Silicon.
 
 ```sh
-npm create @legendapp/spark@next MyApp
+npm create @legendapp/spark@latest MyApp
 cd MyApp
 npm run macos
 ```

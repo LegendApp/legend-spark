@@ -9,7 +9,7 @@ Legend Spark adds native desktop APIs and a managed development workflow to Reac
 Requires Node 24.19.0 or newer. The single `@legendapp/spark` npm package contains the CLI and private implementation modules; no separate Spark module installs are needed. Bun is optional.
 
 ```sh
-npm create @legendapp/spark@next MyApp
+npm create @legendapp/spark@latest MyApp
 cd MyApp
 npm run macos
 ```
@@ -18,7 +18,7 @@ The published CLI uses matching GitHub release assets for patched native depende
 
 Source/local archives without embedded release metadata require a registered local SDK; see the repository setup guide.
 
-macOS 14+ on Apple Silicon is the primary experimental target. Windows development implementations still need native acceptance; Windows production builds and a downloadable Windows Runner are not supplied by this prerelease workflow. Mobile and web use Expo workflows with selected shared adapters.
+macOS 14+ on Apple Silicon is the primary experimental target. Windows development implementations still need native acceptance; Windows production builds and a downloadable Windows Runner are not supplied by this release workflow. Mobile and web use Expo workflows with selected shared adapters.
 
 [Documentation](https://legend.so/spark) · [Source and setup guide](https://github.com/LegendApp/legend-spark) · [Known Windows limitations](https://github.com/LegendApp/legend-spark/blob/main/docs/windows-issues.md)
 

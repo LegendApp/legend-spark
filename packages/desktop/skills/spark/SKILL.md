@@ -28,8 +28,8 @@ macOS is the shipped target; Windows is development-only; Spark's desktop APIs d
 
 ## Create and develop
 
-- Require Node 24.19.0 or newer. Create with `npm create @legendapp/spark@next MyApp` (stable releases use `@latest`). Names must be alphanumeric. `npx @legendapp/create-spark@next MyApp` is equivalent; an installed CLI also supports `spark create MyApp`.
-- Creator options follow npm's separator: `npm create @legendapp/spark@next MyApp -- --platform windows --package-manager pnpm`. npm, pnpm, Yarn, and Bun are supported. Keep the app's chosen manager and lockfile.
+- Require Node 24.19.0 or newer. Create with `npm create @legendapp/spark@latest MyApp`. Names must be alphanumeric. `npx @legendapp/create-spark@latest MyApp` is equivalent; an installed CLI also supports `spark create MyApp`.
+- Creator options follow npm's separator: `npm create @legendapp/spark@latest MyApp -- --platform windows --package-manager pnpm`. npm, pnpm, Yarn, and Bun are supported. Keep the app's chosen manager and lockfile.
 - In the app, use its installed CLI through scripts: `npm run dev`, `npm run build`, `npm run package`, or the equivalent manager command. For other commands use `npx --no-install spark <command>` with npm, `pnpm exec spark <command>`, `yarn spark <command>`, or `bun run spark <command>`.
 - `spark dev` starts Expo's terminal and Metro. A compatible Spark Runner needs no native compilation and downloads on first published macOS launch. `d` opens desktop, `g` switches Runner/custom build, `b` builds and opens a custom development runtime. Expo owns reload (`r`), debugger (`j`), dev menu (`m`), editor (`o`), and mobile/web keys. Ctrl+C stops the session and its native app.
 - `spark dev --no-open` waits for a launch key. Expo start flags pass through. `spark dev --go` selects mobile Expo Go, not Spark Runner.

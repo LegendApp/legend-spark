@@ -307,7 +307,7 @@ test("Create Spark archive is peer-free and runs without installing the framewor
     const help = spawnProcess(["node", path.join(destination, manifest.bin["create-spark"]), "--help"], { cwd: root });
     const [out, err, code] = await Promise.all([new Response(help.stdout).text(), new Response(help.stderr).text(), help.exited]);
     expect(code, err).toBe(0);
-    expect(out).toContain("npm create @legendapp/spark@next MyApp");
+    expect(out).toContain("npm create @legendapp/spark@latest MyApp");
     for (const platform of ["ios", "android", "web"]) {
       const app = path.join(root, `App${platform}`);
       const create = spawnProcess(["node", path.join(destination, manifest.bin["create-spark"]), app, "--platform", platform], { cwd: root });

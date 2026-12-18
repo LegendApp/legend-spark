@@ -10,10 +10,10 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 
 ## Quick start
 
-Install Node 24.19.0 or newer, then create an app from the prerelease channel:
+Install Node 24.19.0 or newer, then create an app from the stable channel.
 
 ```sh
-npm create @legendapp/spark@next MyApp
+npm create @legendapp/spark@latest MyApp
 cd MyApp
 npm run macos
 ```
@@ -70,7 +70,7 @@ New apps include thin AI instruction pointers in `AGENTS.md`, `CLAUDE.md`, and `
 
 Run the app's installed `spark upgrade --dry-run` to preview the newest release on its current channel (`next` for preview versions, `latest` for stable versions). `spark upgrade` updates the SDK and tested pins, installs with the app's detected npm/pnpm/Yarn/Bun manager, then applies versioned migrations and refreshes the AI pointers. `spark dev`, `spark build`, and `spark doctor` repair safe migration drift automatically; other pending changes stop with upgrade guidance. See [upgrading apps](docs/development.md#upgrade-an-app).
 
-The published CLI resolves patched dependencies from the matching GitHub prerelease and downloads the macOS ARM64 Spark Runner from that GitHub prerelease on first desktop launch. A source/local archive without embedded release metadata still needs a registered local SDK. Windows preview, not yet verified; this release workflow does not supply a Windows Runner.
+The published CLI resolves patched dependencies from the matching GitHub release and downloads the macOS ARM64 Spark Runner from that GitHub release on first desktop launch. A source/local archive without embedded release metadata still needs a registered local SDK. Windows preview, not yet verified; this release workflow does not supply a Windows Runner.
 
 ## Quick start from source
 
@@ -321,7 +321,7 @@ bun run test:all
 
 macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 
-This is a prerelease; APIs and tooling may change. Intel macOS has architecture selection tooling but no verified native build/runtime support; see [Intel macOS](docs/macos-intel.md). Windows currently covers development builds, with details in the [Windows guide](docs/windows-slice.md). Linux and Mac App Store distribution are unsupported. Mobile/web development delegates to Expo.
+APIs and tooling may change during 0.x. Intel macOS has architecture selection tooling but no verified native build/runtime support; see [Intel macOS](docs/macos-intel.md). Windows currently covers development builds, with details in the [Windows guide](docs/windows-slice.md). Linux and Mac App Store distribution are unsupported. Mobile/web development delegates to Expo.
 
 The checkout uses Expo SDK 55, React Native 0.83, and Expo Desktop 1.0.6. See the [integration boundary](docs/expo-desktop-integration.md) for upstream requirements.
 
@@ -359,14 +359,14 @@ Use the [implementation plan](docs/implementation-plan.md) for original decision
 
 ## Shared application and SDK transfer
 
-`npm create @legendapp/spark@next MyEditor -- --example document-editor` creates a [shared document editor](docs/document-editor.md) using Expo adapters on mobile, browser file operations on web, and native desktop dialogs. The macOS example exercises windows, menus, shortcuts, file-open events, and unsaved-change guards. Windows includes native control/API/file-dialog implementations, with remaining native acceptance and lifecycle gaps listed in [known Windows issues](docs/windows-issues.md).
+`npm create @legendapp/spark@latest MyEditor -- --example document-editor` creates a [shared document editor](docs/document-editor.md) using Expo adapters on mobile, browser file operations on web, and native desktop dialogs. The macOS example exercises windows, menus, shortcuts, file-open events, and unsaved-change guards. Windows includes native control/API/file-dialog implementations, with remaining native acceptance and lifecycle gaps listed in [known Windows issues](docs/windows-issues.md).
 
 [SDK export/import](docs/sdk-distribution.md) packages the CLI, module archives, and optional Spark Runner runtimes into a transferable directory. The recipient installs it without this checkout; Expo Desktop beta still owns creation and desktop generation, and spark retains native compatibility checks.
 
 ## Small application examples
 
 [Notes Lite, Music Lite, and Diff Lite](docs/example-apps.md) are standalone universal
-CLI examples, created with `npm create @legendapp/spark@next MyApp -- --example notes-lite` (or
+CLI examples, created with `npm create @legendapp/spark@latest MyApp -- --example notes-lite` (or
 `music-lite` / `diff-lite`). They share application models and screens, with
 platform files for native lifecycle, selected-file access, and playback. Source
 ships with the CLI and depends only on public package imports.

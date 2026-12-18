@@ -46,7 +46,7 @@ test("installation errors propagate to the launcher", async () => {
 
 test.each([
   ["Use create --universal for mobile/web targets", `Use npx @legendapp/create-spark@${VERSION} MyApp --universal for mobile/web targets`],
-  ["Invalid project. Run spark --help.", "Invalid project. Run npm create @legendapp/spark@next -- --help."],
+  ["Invalid project. Run spark --help.", "Invalid project. Run npm create @legendapp/spark@latest -- --help."],
 ])("creator error uses launcher flag syntax: %s", async (message, expected) => {
   vi.mocked(create).mockRejectedValueOnce(new Error(message));
   await expect(createSpark(["MyApp", "--platform", "ios"])).rejects.toThrow(expected);
