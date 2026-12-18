@@ -53,6 +53,20 @@ test("pre-modules, unresolved optional imports, Spark shims and app sources name
   expect(analyzeEntryGraph(file("missing.ts"), graph({}), root)).toEqual({ captured: false });
 });
 
+test("dynamic import helpers and the direct entry prelude do not mask application imports", () => {
+  const winter = file("node_modules/expo/src/winter/index.ts");
+  const helper = file("node_modules/expo/internal/async-require-module.js");
+  const analyze = (...imports: string[]) => analyzeEntryGraph(file("index.ts"), graph({
+    [file("index.ts")]: [entries.direct, file("App.tsx")],
+    [entries.direct]: [winter],
+    [file("App.tsx")]: [helper, file("lazy.ts")],
+    [file("lazy.ts")]: imports,
+  }), root);
+  expect(selectAppEntry("auto", analyze()).entry).toBe("direct");
+  expect(selectAppEntry("auto", analyze(winter)).entry).toBe("expo");
+  expect(() => selectAppEntry(false, analyze(expoConstants))).toThrow("lazy.ts -> node_modules/expo-constants");
+});
+
 test("lazy imports and Expo entries count, scoped packages included", () => {
   const router = file("node_modules/expo-router/entry.js");
   expect(analyzeEntryGraph(router, graph({ [router]: [] }), root).expo).toEqual([{ package: "expo-router", chain: ["node_modules/expo-router/entry.js"] }]);
@@ -70,7 +84,7 @@ test("selection policy: auto, forced Expo, strict opt-out and an uncaptured grap
   expect(() => selectAppEntry(false, reached)).toThrow(/macos\.expoModules is false, but the production JavaScript reaches an Expo package:\n  expo-constants: index\.ts -> App\.tsx -> node_modules\/expo-constants\/build\/Constants\.js\nFix: remove those imports, or set macos\.expoModules to "auto"/);
   expect(() => selectAppEntry(false, { ...reached, managed: false })).toThrow("instead of Expo's registerRootComponent");
   expect(selectAppEntry("auto", undefined)).toMatchObject({ entry: "expo", managed: false, reason: "the production graph was not captured; Expo registration is kept" });
-  expect(selectAppEntry(false, { captured: false })).toMatchObject({ entry: "direct" });
+  expect(() => selectAppEntry(false, { captured: false })).toThrow("production graph was not captured");
   expect(() => selectAppEntry("yes", clean)).toThrow('macos.expoModules must be "auto", true or false');
 });
 

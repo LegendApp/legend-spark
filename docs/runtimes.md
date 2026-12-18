@@ -93,8 +93,9 @@ On macOS, `spark build` and `spark package` choose the registration from the dis
 That bundle resolves the managed entry to its direct form, so only the app's own imports can reach Expo. Spark
 walks Metro's actual module graph from the entry file, including indirect and lazy imports. It stops at the first
 module from an installed `expo`, `expo-*` or `@expo/*` package and records the shortest import chain. Polyfills
-and serializer pre-modules are not dependencies of the entry, so they are ignored. These include Expo's require
-runtime, `expo/virtual/streams` and the `expo/src/winter` runtime that Expo runs before the main module. Spark's
+and serializer pre-modules are ignored, as is the helper Metro adds for dynamic imports. Direct registration
+keeps `expo/src/winter` for globals such as `TextDecoder` and `URL`. Only the managed entry’s import of this
+prelude is excluded from detection. Spark's
 `expo-clipboard` and `expo-document-picker` redirects resolve to Spark packages and are not Expo usage.
 
 `macos.expoModules` in `desktop.config.json` controls the result:
@@ -106,7 +107,7 @@ runtime, `expo/virtual/streams` and the `expo/src/winter` runtime that Expo runs
 | `false` | Always `AppRegistry`. The build fails if an Expo package is reachable and lists each import chain |
 
 Spark captures the graph through Expo's Metro serializer. If the graph is not captured, for example because the
-configuration has no Expo serializer, `"auto"` keeps Expo registration. `false` still registers directly, without checking for Expo imports.
+configuration has no Expo serializer, `"auto"` keeps Expo registration. `false` fails the build because Spark cannot verify the imports.
 `.spark/selection-report.json` records the decision under `appEntry`: the registration, mode, reason and any
 reachable Expo packages. The build log prints it when the app uses the managed entry. Native module selection is
 unchanged: installed Expo native packages remain in the app.

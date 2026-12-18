@@ -6,6 +6,9 @@ const { assertLoader, isSecondaryRuntime, rootComponent } = require("./app-entry
 exports.registerApp = load => {
   assertLoader(load);
   if (isSecondaryRuntime()) return;
+  // Metro runs this prelude only if it is in the graph. Preserve the globals
+  // (TextDecoder, URL, etc.) the Expo entry supplied before loading the app.
+  require("expo/src/winter");
   const component = rootComponent(load());
   require("react-native").AppRegistry.registerComponent("main", () => component);
 };

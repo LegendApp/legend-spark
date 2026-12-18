@@ -38,6 +38,10 @@ function analyzeEntryGraph(entryPoint, graph, root) {
     for (const dependency of graph.dependencies.get(file)?.dependencies?.values() ?? []) {
       const target = dependency.absolutePath;
       if (typeof target !== "string" || parents.has(target)) continue;
+      // Metro rewrites import() to use this helper. It does not initialize Expo.
+      if (target.endsWith(path.sep + path.join("node_modules", "expo", "internal", "async-require-module.js"))) continue;
+      // Ignore only the managed entry's prelude edge, never the app's own Expo imports.
+      if (file === entries.direct && target.endsWith(path.sep + path.join("node_modules", "expo", "src", "winter", "index.ts"))) continue;
       parents.set(target, file);
       queue.push(target);
     }
@@ -64,9 +68,8 @@ function selectAppEntry(expoModules, analysis) {
   const result = (entry, reason) => ({ entry, expoModules: mode, managed, reason, expo });
   if (mode === true) return result("expo", "macos.expoModules is true");
   if (!captured) {
-    return mode === false
-      ? result("direct", "macos.expoModules is false; the production graph was not captured, so Expo imports were not checked")
-      : result("expo", "the production graph was not captured; Expo registration is kept");
+    if (mode === false) throw new Error('macos.expoModules is false, but the production graph was not captured. Use withDesktop with the Expo Metro serializer or set macos.expoModules to "auto".');
+    return result("expo", "the production graph was not captured; Expo registration is kept");
   }
   if (!expo.length) return result("direct", mode === false ? "macos.expoModules is false and no Expo package is reachable" : "no Expo package is reachable from the app entry");
   if (mode === "auto") return result("expo", `${expo[0].package} is reachable: ${expo[0].chain.join(" -> ")}`);
