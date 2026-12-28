@@ -82,7 +82,8 @@
     "./markdown": "./markdown.ts",
     "./html": "./html.ts",
     "./printing": "./printing.ts",
-    "./displays": "./displays.ts"
+    "./displays": "./displays.ts",
+    "./ios": "./ios.ts"
   },
   "files": [
     "*.ts",

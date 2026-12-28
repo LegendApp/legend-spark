@@ -16,12 +16,21 @@ const archives = { "@legendapp/spark": localArchive(path.join(framework, "artifa
 mkdirSync(root, { recursive: true }); writeFileSync(path.join(root, ".spark-api-probe"), "managed\n");
 writeJson(path.join(root, "package.json"), {
   name: "spark-api-platform-probe", private: true, version: "1.0.0", main: "index.ts",
-  dependencies: { ...archives, "@expo/ui": "55.0.17", expo: "55.0.32", "expo-clipboard": "55.0.17", "expo-secure-store": "55.0.18", "expo-linking": "55.0.17", react: "19.2.0", "react-native": "0.83.10", "react-dom": "19.2.0", "react-native-web": "0.21.0" },
+  dependencies: { ...archives, "@expo/ui": "55.0.17", expo: "55.0.32", "expo-clipboard": "55.0.17", "expo-secure-store": "55.0.18", "expo-linking": "55.0.17", "expo-symbols": "55.0.9", "expo-glass-effect": "55.0.11", react: "19.2.0", "react-native": "0.83.10", "react-dom": "19.2.0", "react-native-web": "0.21.0" },
   overrides: { ...archives, expo: "55.0.32", "expo-constants": "55.0.17", "expo-modules-core": "55.0.27" },
 });
 writeJson(path.join(root, "app.json"), { expo: { name: "API Platform Probe", slug: "spark-api-probe", platforms: ["ios", "android", "web"] } });
 writeFileSync(path.join(root, "metro.config.js"), 'const {getDefaultConfig} = require("expo/metro-config"); module.exports = getDefaultConfig(__dirname);\n');
-writeFileSync(path.join(root, "index.ts"), 'import * as clipboard from "@legendapp/spark/clipboard";\nimport * as secureStore from "@legendapp/spark/secure-storage";\nimport * as linking from "@legendapp/spark/links";\nimport { Button } from "@legendapp/spark/ui";\n(globalThis as any).__API_PROBE__ = {clipboard, secureStore, linking, Button};\n');
+writeFileSync(path.join(root, "index.ts"), 'import * as clipboard from "@legendapp/spark/clipboard";\nimport * as secureStore from "@legendapp/spark/secure-storage";\nimport * as linking from "@legendapp/spark/links";\nimport { Button } from "@legendapp/spark/ui";\nimport "./desktop";\n(globalThis as any).__API_PROBE__ = {clipboard, secureStore, linking, Button};\n');
+// Desktop APIs that iOS serves without a native module. expo-document-picker and expo-sharing stay uninstalled: they are optional.
+const iosEntries = {
+  app: "desktop-app/src/native-app.ios.ts", "app/documents": "documents/src/requests.ios.ts", "context-menu": "context-menu/src/NativeContextMenu.ios.ts",
+  dialogs: "file-dialog/src/NativeFileDialog.ios.ts", files: "file-system/src/index.ios.ts", fff: "fff/src/index.ios.ts", ios: "desktop-app/src/ios/sandbox.ios.ts",
+  processes: "processes/src/index.ios.ts", system: "system/src/NativeDesktopSystem.ios.ts", "ui/glass": "ui/src/glass-effect-view/index.ios.tsx",
+  "ui/search": "ui/src/text-input-search/index.ios.tsx", "ui/symbol": "ui/src/sf-symbol/index.ios.tsx",
+};
+writeFileSync(path.join(root, "desktop.ts"), "export {};\n");
+writeFileSync(path.join(root, "desktop.ios.ts"), `${Object.keys(iosEntries).map((entry, index) => `import * as entry${index} from "@legendapp/spark/${entry}";`).join("\n")}\n(globalThis as any).__API_PROBE_IOS__ = [${Object.keys(iosEntries).map((_, index) => `entry${index}`)}];\n`);
 const manager = packageManager(root);
 const pkg = readJson(path.join(root, "package.json"));
 applyOverrides(pkg, pkg.overrides, manager);
@@ -33,9 +42,13 @@ for (const platform of ["ios", "android", "web"]) {
   const sourceMap = path.join(output, `${platform}.map`);
   await run(root, [binary(root, "expo"), "export:embed", "--entry-file", "index.ts", "--platform", platform, "--dev", "true", "--max-workers", "2", "--bundle-output", path.join(output, `${platform}.js`), "--sourcemap-output", sourceMap], { capture: true });
   const sources: string[] = readJson(sourceMap).sources;
-  if (sources.some(source => source.includes("NativeDesktop") || (source.includes("desktop-app/src") && !source.includes("desktop-app/src/contracts/")) || source.includes("SparkButtonNativeComponent"))) throw new Error(`${platform} bundle loads desktop native modules`);
+  if (platform !== "ios" && sources.some(source => source.includes("NativeDesktop") || (source.includes("desktop-app/src") && !source.includes("desktop-app/src/contracts/")) || source.includes("SparkButtonNativeComponent"))) throw new Error(`${platform} bundle loads desktop native modules`);
   for (const name of ["clipboard", "secure-storage", "desktop-links"]) {
     if (!sources.some(source => source.includes(`@legendapp/spark-${name}/src/index.${platform}.ts`))) throw new Error(`${platform} did not select ${name}'s platform adapter`);
+  }
+  if (platform === "ios") for (const file of Object.values(iosEntries)) {
+    if (!sources.some(source => source.includes(`@legendapp/spark-${file}`))) throw new Error(`iOS did not select ${file}`);
+    if (sources.some(source => source.includes(`@legendapp/spark-${file.replace(".ios.", ".")}`))) throw new Error(`iOS loads the desktop module beside ${file}`);
   }
   if (!sources.some(source => source.includes(`@legendapp/spark-ui/src/index.${platform}.tsx`))) throw new Error(`${platform} did not select the UI adapter`);
   const expoUI = sources.filter(source => source.includes("@expo/ui/"));

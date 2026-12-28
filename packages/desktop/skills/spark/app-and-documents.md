@@ -65,4 +65,4 @@ if (getPrintingAvailability('printPanel').available) {
 
 ## Platforms
 
-`/app`: macOS and Windows. `/app/documents`: macOS and Windows hosts. `/links`: macOS, Windows (live URL activation pending), and iOS/Android/web through `expo-linking`.
+`/app` and `/app/documents`: macOS, Windows and iOS. On iOS `getAppContext()` needs `expo-application`, `quit`, `relaunch`, `hide`, `activate` and `beforeQuit` reject (save on `deactivate`), and the document controller ignores menus. `/links`: macOS, Windows (live URL activation pending), and iOS/Android/web through `expo-linking`.

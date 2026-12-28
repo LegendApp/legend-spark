@@ -43,7 +43,7 @@ const initialURL = await Linking.getInitialURL();
 subscription.remove();
 ```
 
-The kitchen sink uses the existing `@legendapp/spark/clipboard`, `/secure-storage`, and `/links` entry points, which reexport the same APIs. The desktop umbrella is still desktop-focused; using the three individual packages does not imply that the rest of that umbrella is portable.
+The kitchen sink uses the existing `@legendapp/spark/clipboard`, `/secure-storage`, and `/links` entry points, which reexport the same APIs. [Spark on iOS](ios.md) lists what else runs there.
 
 | Platform | Clipboard | Secure storage | Linking |
 | --- | --- | --- | --- |

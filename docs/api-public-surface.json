@@ -357,6 +357,18 @@
     "HtmlInputRef",
     "HtmlProps"
   ],
+  "./ios": [
+    "FileProvider",
+    "FileProviderEntry",
+    "ProcessProvider",
+    "fromSandboxPath",
+    "getDocumentsDirectory",
+    "getTrashDirectory",
+    "isImportedCopy",
+    "registerFileProvider",
+    "registerProcessProvider",
+    "toSandboxPath"
+  ],
   "./links": [
     "Subscription",
     "URLListener",

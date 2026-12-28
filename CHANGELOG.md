@@ -14,6 +14,8 @@
 - [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
+- ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).
+- shortcuts: `formatHotkey` uses the Mac symbols on iOS.
 
 ### New public API
 
@@ -25,6 +27,7 @@ Everything here is for macOS unless it says otherwise.
 - `SidebarSplitView`: `contentGlassTint`, `contentGlassUnderSidebar`, `sharedGlassTint`, `dividerColor` and `startupPending`.
 - Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
 - Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
+- `@legendapp/spark/ios` (iOS): `getDocumentsDirectory`, `getTrashDirectory`, `toSandboxPath`, `fromSandboxPath` and `isImportedCopy` for the app's own folders, and `registerFileProvider` with `FileProvider` and `FileProviderEntry`, and `registerProcessProvider` with `ProcessProvider`, which bring files and programs from another computer.
 - `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
 
 ## 0.0.11

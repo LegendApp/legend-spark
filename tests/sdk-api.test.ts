@@ -506,7 +506,7 @@ test("dialogs distinguish cancellation, malformed output and unavailable targets
   expect(await messages.showMessage({ title: "Closed", checkbox: { label: "Remember" } })).toEqual({ buttonId: null, checked: true });
   handlers.set("NativeDesktopMessageDialog.show", () => ({ button: 9, checked: false }));
   await expect(messages.showMessage({ title: "Invalid" })).rejects.toMatchObject({ code: "E_INVALID_DATA" });
-  platform.OS = "ios";
+  platform.OS = "web";
   expect(dialogs.getFileDialogAvailability()).toEqual({ available: false, reason: "unsupported-platform" });
   await expect(dialogs.openFileDialog()).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   await expect(messages.showMessage({ title: "Unsupported" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });

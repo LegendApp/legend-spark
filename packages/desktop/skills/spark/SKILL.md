@@ -24,7 +24,7 @@ Before writing code against a `@legendapp/spark/*` import, read the reference fo
 | Third-party libraries (camera, images, storage…), Spark errors and availability | [library-compat.md](library-compat.md) |
 | Running Claude/Codex CLIs, in-app customization | [ai-customize.md](ai-customize.md) |
 
-macOS is the shipped target; Windows is development-only; Spark's desktop APIs do not cover mobile/web beyond the Expo-shaped adapters.
+macOS is the shipped target; Windows is development-only; Files, dialogs, context menus, app events, open requests and a few others also run on iOS through optional Expo peers (`/ios` adds sandbox paths and providers). Other desktop APIs do not cover mobile/web beyond the Expo-shaped adapters.
 
 ## Create and develop
 

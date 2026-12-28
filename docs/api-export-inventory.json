@@ -82,6 +82,7 @@
     "./html",
     "./printing",
     "./displays",
-    "./app-entry"
+    "./app-entry",
+    "./ios"
   ]
 }
