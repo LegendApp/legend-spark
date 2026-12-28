@@ -59,6 +59,16 @@ test("split views preserve zero metrics and expose explicit readiness without na
   const panes = rendered.root.findAllByType("View"); expect(panes[0].props.style.width).toBe(0); expect(panes[0].props.style.height).toBe(0); expect(onResize.mock.calls[1][0].phase).toBe("ready");
   native.props.onSplitViewDidResize({ nativeEvent: { ...data, contentWidth: NaN } }); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" })); expect(onResize).toHaveBeenCalledTimes(2);
 });
+test("split views pass glass, divider and startup options and validate their colors", async () => {
+  const panes = { sidebar: "Sidebar", content: "Content" };
+  await mount(React.createElement(SidebarSplitView, { ...panes, contentGlassTint: { color: "#ffffff80" }, contentGlassUnderSidebar: true, sharedGlassTint: { color: "#000000", opacity: 0.3 }, dividerColor: { light: "#ffffff", dark: "#000000" }, startupPending: true }));
+  const native = () => rendered.root.findByType("SidebarSplitView").props;
+  expect(native()).toMatchObject({ contentGlassTintColor: "#ffffff80", contentGlassTintOpacity: 1, contentGlassUnderSidebar: true, sharedGlassTintColor: "#000000", sharedGlassTintOpacity: 0.3, dividerColor: "#ffffff", dividerColorDark: "#000000", startupPending: true });
+  await act(async () => rendered.update(React.createElement(SidebarSplitView, { ...panes, dividerColor: "#00000000" })));
+  expect(native()).toMatchObject({ dividerColor: "#00000000" }); expect(native().dividerColorDark).toBeUndefined();
+  for (const bad of [{ dividerColor: "red" }, { dividerColor: { light: "#ffffff" } }, { contentGlassTint: { color: "blue" } }, { sharedGlassTint: { color: "#ffffff", opacity: 2 } }])
+    await expect(mount(React.createElement(SidebarSplitView, { ...panes, ...bad } as never))).rejects.toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
+});
 test("split views report native sidebar collapse and validate the callback", async () => {
   const onSidebarCollapsedChange = vi.fn(), onError = vi.fn();
   await mount(React.createElement(SidebarSplitView, { sidebar: "Sidebar", content: "Content", onSidebarCollapsedChange, onError }));
@@ -168,13 +178,53 @@ test("sidebar data selection can be cleared and unknown/disabled choices reject"
   expect(onSelectionChange).toHaveBeenCalledWith({ id: null, ids: [] }); native = rendered.root.findByType("Sidebar").props; expect(native.selectedIdsJson).toBe('["a"]'); expect(native.allowsMultipleSelection).toBe(false); expect(native.selectionRevision).toBe(1);
   native.onSidebarSelectionChange({ nativeEvent: { id: "b", idsJson: '["b"]' } }); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" })); expect(onSelectionChange).toHaveBeenCalledTimes(1);
 });
-test("sidebar list style defaults to the source list, passes plain through and rejects unknown styles", async () => {
+test("sidebar list style defaults to the source list, passes the others through and rejects unknown styles", async () => {
   const items = [{ id: "a", label: "A" }], onSelectionChange = vi.fn();
   await mount(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange }));
   expect(rendered.root.findByType("Sidebar").props.listStyle).toBe("sidebar");
   await act(async () => rendered.update(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange, listStyle: "plain" })));
   expect(rendered.root.findByType("Sidebar").props.listStyle).toBe("plain");
-  await expect(mount(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange, listStyle: "inset" } as never))).rejects.toThrow("Invalid sidebar list style");
+  await act(async () => rendered.update(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange, listStyle: "inset" })));
+  expect(rendered.root.findByType("Sidebar").props.listStyle).toBe("inset");
+  await expect(mount(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange, listStyle: "grouped" } as never))).rejects.toThrow("Invalid sidebar list style");
+});
+test("sidebar data rows carry symbols, colors and an app-managed disclosure", async () => {
+  const onSelectionChange = vi.fn(), onExpandedChange = vi.fn();
+  const row = { id: "src", label: "src", symbol: "folder", symbolColor: "#336699", symbolSize: 13, color: "#112233CC", indent: -4, disclosure: "collapsed", disclosureColor: "#445566" } as const;
+  await mount(React.createElement(Sidebar, { items: [row], selectedId: null, onSelectionChange, onExpandedChange }));
+  const { label, ...rest } = row;
+  expect(JSON.parse(rendered.root.findByType("Sidebar").props.itemsJson)).toEqual([{ ...rest, title: label, selectable: true }]);
+  await act(async () => rendered.root.findByType("Sidebar").props.onSidebarExpandedChange({ nativeEvent: { id: "src", expanded: true } }));
+  expect(onExpandedChange).toHaveBeenCalledExactlyOnceWith({ id: "src", expanded: true });
+  for (const bad of [{ symbolColor: "red" }, { color: "#123" }, { disclosure: "open" }, { symbolSize: 0 }, { indent: Number.NaN }])
+    await expect(mount(React.createElement(Sidebar, { items: [{ ...row, ...bad }], selectedId: null, onSelectionChange } as never))).rejects.toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
+});
+test("sidebar children beside items draw existing rows only", async () => {
+  const onSelectionChange = vi.fn(), items = [{ id: "header", label: "Files", selectable: false }, { id: "a", label: "A" }];
+  const child = (id: string) => React.createElement(SidebarItem, { id, selectable: id === "a" }, "Drawn");
+  await mount(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange, children: child("header") }));
+  expect(rendered.root.findAllByType("SidebarItem")).toHaveLength(1);
+  await expect(mount(React.createElement(Sidebar, { items, selectedId: "a", onSelectionChange, children: child("other") }))).rejects.toThrow("must draw an item row");
+});
+test("sidebar reports presses, right-clicks and dropped files, and rejects malformed ones", async () => {
+  const onSelectionChange = vi.fn(), onPressStart = vi.fn(), onContextMenu = vi.fn(), onFileDrop = vi.fn(), onError = vi.fn();
+  const items = [{ id: "/a", label: "A" }, { id: "/b", label: "B", selectable: false }];
+  await mount(React.createElement(Sidebar, { items, selectedId: null, contextMenuTargetId: "/a", onSelectionChange, onPressStart, onContextMenu, onFileDrop, onError }));
+  const native = rendered.root.findByType("Sidebar").props;
+  expect(native).toMatchObject({ contextMenuTargetId: "/a", contextHighlightEnabled: true, fileDropEnabled: true });
+  native.onSidebarPressStart({ nativeEvent: { id: "/a" } }); native.onSidebarPressStart({ nativeEvent: { id: "/b" } }); native.onSidebarPressStart({ nativeEvent: { id: "gone" } });
+  expect(onPressStart.mock.calls).toEqual([[{ id: "/a" }]]);
+  const click = { id: "/b", x: 1, y: 2, pageX: 3, pageY: 4, altKey: false, ctrlKey: true, metaKey: false, shiftKey: false };
+  native.onSidebarContextMenu({ nativeEvent: click });
+  expect(onContextMenu).toHaveBeenCalledExactlyOnceWith({ id: "/b", position: { x: 1, y: 2 }, windowPosition: { x: 3, y: 4 }, modifiers: { alt: false, control: true, meta: false, shift: false } });
+  native.onSidebarFileDrop({ nativeEvent: { id: "/b", pathsJson: '["/tmp/x"]', duplicate: true } });
+  expect(onFileDrop).toHaveBeenCalledExactlyOnceWith({ id: "/b", paths: ["/tmp/x"], duplicate: true });
+  expect(onError).not.toHaveBeenCalled();
+  native.onSidebarContextMenu({ nativeEvent: { ...click, x: "1" } });
+  for (const pathsJson of ["", "[]", '["relative"]', "{}"]) native.onSidebarFileDrop({ nativeEvent: { id: "/b", pathsJson, duplicate: false } });
+  expect(onError).toHaveBeenCalledTimes(5); expect(onFileDrop).toHaveBeenCalledTimes(1);
+  await act(async () => rendered.update(React.createElement(Sidebar, { items, selectedId: null, onSelectionChange })));
+  expect(rendered.root.findByType("Sidebar").props.fileDropEnabled).toBe(false);
 });
 test("sidebar selection has no silent write path", async () => {
   await expect(mount(React.createElement(Sidebar, { items: [{ id: "a", label: "A" }], selectedId: null } as never))).rejects.toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));

@@ -18,6 +18,27 @@ static CGFloat const RNSidebarCountGap = 6;
 
 @class RNSidebar;
 @class RNSidebarItem;
+@class RNSidebarNode;
+
+typedef NS_ENUM(NSInteger, RNSidebarDisclosure) {
+  RNSidebarDisclosureAbsent,
+  RNSidebarDisclosureNone,
+  RNSidebarDisclosureCollapsed,
+  RNSidebarDisclosureExpanded,
+};
+
+// Chevron, symbol and title metrics of rich data rows.
+static CGFloat const RNSidebarDisclosureWidth = 16;
+static CGFloat const RNSidebarDisclosureSize = 10;
+static CGFloat const RNSidebarSymbolWidth = 16;
+static CGFloat const RNSidebarSymbolGap = 5;
+static CGFloat const RNSidebarRichTrailingInset = 8;
+
+@protocol RNSidebarRowActions <NSObject>
+- (void)toggleDisclosureOfNode:(RNSidebarNode *)node;
+- (void)tableRightMouseUp:(NSEvent *)event;
+- (void)tableMouseDown:(NSEvent *)event;
+@end
 
 // One row of the outline: a data item or a React row, linked to its parent by ID.
 @interface RNSidebarNode : NSObject
@@ -29,6 +50,16 @@ static CGFloat const RNSidebarCountGap = 6;
 @property (nonatomic, assign) NSInteger count;
 @property (nonatomic, strong) NSMutableArray<RNSidebarNode *> *children;
 @property (nonatomic, weak) RNSidebarItem *view;
+// Rich data rows: an indent, an app-managed chevron and an SF Symbol before the title, and custom colors.
+@property (nonatomic, copy) NSString *symbol;
+@property (nonatomic, strong) NSColor *symbolColor;
+@property (nonatomic, assign) CGFloat symbolSize;
+@property (nonatomic, strong) NSColor *textColor;
+@property (nonatomic, assign) CGFloat indent;
+@property (nonatomic, assign) BOOL hasIndent;
+@property (nonatomic, assign) RNSidebarDisclosure disclosure;
+@property (nonatomic, strong) NSColor *disclosureColor;
+@property (nonatomic, readonly) BOOL isRich;
 @end
 
 @implementation RNSidebarNode
@@ -41,8 +72,85 @@ static CGFloat const RNSidebarCountGap = 6;
     _selectable = YES;
     _count = -1;
     _children = [NSMutableArray new];
+    _symbolSize = 14;
   }
   return self;
+}
+
+- (BOOL)isRich
+{
+  return _symbol.length > 0 || _hasIndent || _disclosure != RNSidebarDisclosureAbsent;
+}
+@end
+
+// #RRGGBB or #RRGGBBAA, as the JavaScript API validates; anything else is no color.
+static NSColor *RNSidebarColorFromHex(id value)
+{
+  if (![value isKindOfClass:NSString.class]) return nil;
+  NSString *hex = (NSString *)value;
+  if (![hex hasPrefix:@"#"] || (hex.length != 7 && hex.length != 9)) return nil;
+  unsigned long long rgba = 0;
+  NSScanner *scanner = [NSScanner scannerWithString:[hex substringFromIndex:1]];
+  if (![scanner scanHexLongLong:&rgba] || !scanner.atEnd) return nil;
+  if (hex.length == 7) rgba = (rgba << 8) | 0xff;
+  return [NSColor colorWithSRGBRed:((rgba >> 24) & 0xff) / 255.0 green:((rgba >> 16) & 0xff) / 255.0
+                              blue:((rgba >> 8) & 0xff) / 255.0 alpha:(rgba & 0xff) / 255.0];
+}
+
+static NSImageView *RNSidebarSymbolView(void)
+{
+  NSImageView *view = [NSImageView new];
+  view.imageScaling = NSImageScaleProportionallyDown;
+  view.hidden = YES;
+  return view;
+}
+
+// Draws the symbol as SFSymbol does: a square of its point size in medium scale, centered in its box.
+static void RNSidebarSetSymbol(NSImageView *view, NSString *name, CGFloat size, NSColor *color)
+{
+  view.hidden = name.length == 0;
+  if (view.hidden) { view.image = nil; return; }
+  NSImage *image = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+  [image setTemplate:YES];
+  view.image = image;
+  view.symbolConfiguration = [NSImageSymbolConfiguration configurationWithPointSize:size weight:NSFontWeightRegular scale:NSImageSymbolScaleMedium];
+  view.contentTintColor = color ?: NSColor.secondaryLabelColor;
+}
+
+// The chevron of a row whose expansion the app manages; VoiceOver can press it.
+@interface RNSidebarDisclosureView : NSImageView
+@property (nonatomic, weak) RNSidebarNode *node;
+@property (nonatomic, weak) id<RNSidebarRowActions> actions;
+@end
+
+@implementation RNSidebarDisclosureView
+- (NSView *)hitTest:(NSPoint)point
+{
+  return nil;
+}
+
+- (BOOL)isAccessibilityElement
+{
+  return !self.hidden;
+}
+
+- (NSAccessibilityRole)accessibilityRole
+{
+  return NSAccessibilityButtonRole;
+}
+
+- (NSString *)accessibilityLabel
+{
+  RNSidebarNode *node = _node;
+  return [NSString stringWithFormat:@"%@ %@", node.disclosure == RNSidebarDisclosureExpanded ? @"Collapse" : @"Expand", node.title ?: @""];
+}
+
+- (BOOL)accessibilityPerformPress
+{
+  RNSidebarNode *node = _node;
+  if (!node) return NO;
+  [_actions toggleDisclosureOfNode:node];
+  return YES;
 }
 @end
 
@@ -82,16 +190,62 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
 // layout direction.
 @interface RNSidebarDataCell : NSTableCellView
 @property (nonatomic, strong) NSTextField *countField;
+@property (nonatomic, strong) RNSidebarDisclosureView *disclosureView;
+@property (nonatomic, strong) NSImageView *symbolView;
+@property (nonatomic, strong) RNSidebarNode *node;
 @end
 
 @implementation RNSidebarDataCell
+- (void)bindNode:(RNSidebarNode *)node actions:(id<RNSidebarRowActions>)actions
+{
+  _node = node;
+  if (!node.isRich && !_symbolView) return;
+  if (!_symbolView) {
+    _disclosureView = [RNSidebarDisclosureView new];
+    _disclosureView.imageScaling = NSImageScaleProportionallyDown;
+    _symbolView = RNSidebarSymbolView();
+    [self addSubview:_disclosureView];
+    [self addSubview:_symbolView];
+  }
+  _disclosureView.node = node;
+  _disclosureView.actions = actions;
+  BOOL chevron = node.disclosure == RNSidebarDisclosureCollapsed || node.disclosure == RNSidebarDisclosureExpanded;
+  RNSidebarSetSymbol(_disclosureView, chevron ? (node.disclosure == RNSidebarDisclosureExpanded ? @"chevron.down" : @"chevron.right") : nil,
+                     RNSidebarDisclosureSize, node.disclosureColor);
+  RNSidebarSetSymbol(_symbolView, node.symbol, node.symbolSize, node.symbolColor);
+}
+
+// Lays out a box of the given width at x from the leading edge, mirrored in right-to-left layouts.
+- (NSRect)leadingRect:(CGFloat)x width:(CGFloat)width height:(CGFloat)height
+{
+  BOOL rightToLeft = self.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
+  CGFloat y = round((NSHeight(self.bounds) - height) / 2);
+  return NSMakeRect(rightToLeft ? NSWidth(self.bounds) - x - width : x, y, width, height);
+}
+
 - (void)layoutTitle
 {
   NSTextField *title = self.textField;
   CGFloat height = title.intrinsicContentSize.height;
   BOOL rightToLeft = self.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
-  CGFloat reserve = MAX(RNSidebarCellInset, RNSidebarCountReserve(_countField));
   title.alignment = RNSparkLeadingTextAlignment(self.userInterfaceLayoutDirection);
+  if (_node.isRich) {
+    CGFloat x = _node.indent;
+    if (_node.disclosure != RNSidebarDisclosureAbsent) {
+      _disclosureView.frame = [self leadingRect:x + (RNSidebarDisclosureWidth - RNSidebarDisclosureSize) / 2 width:RNSidebarDisclosureSize height:RNSidebarDisclosureSize];
+      x += RNSidebarDisclosureWidth;
+    }
+    if (_node.symbol.length > 0) {
+      CGFloat size = _node.symbolSize;
+      _symbolView.frame = [self leadingRect:x + (RNSidebarSymbolWidth - size) / 2 width:size height:size];
+      x += RNSidebarSymbolWidth + RNSidebarSymbolGap;
+    }
+    CGFloat reserve = MAX(RNSidebarRichTrailingInset, RNSidebarCountReserve(_countField));
+    title.frame = [self leadingRect:x width:MAX(0, NSWidth(self.bounds) - x - reserve) height:height];
+    RNSidebarLayoutCount(self, _countField);
+    return;
+  }
+  CGFloat reserve = MAX(RNSidebarCellInset, RNSidebarCountReserve(_countField));
   title.frame = NSMakeRect(rightToLeft ? reserve : RNSidebarCellInset, round((NSHeight(self.bounds) - height) / 2),
                            MAX(0, NSWidth(self.bounds) - RNSidebarCellInset - reserve), height);
   RNSidebarLayoutCount(self, _countField);
@@ -106,6 +260,8 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
 @interface RNSidebarRowView : NSTableRowView
 @property (nonatomic, weak) NSOutlineView *outlineView;
 @property (nonatomic, assign) BOOL contextHighlighted;
+// The row the app shows a menu for, outlined inside its cell.
+@property (nonatomic, assign) BOOL menuTarget;
 @end
 
 @implementation RNSidebarRowView
@@ -127,9 +283,27 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
   self.needsDisplay = YES;
 }
 
+- (void)setMenuTarget:(BOOL)menuTarget
+{
+  if (_menuTarget == menuTarget) return;
+  _menuTarget = menuTarget;
+  self.needsDisplay = YES;
+}
+
 - (void)drawRect:(NSRect)dirtyRect
 {
   [super drawRect:dirtyRect];
+
+  if (_menuTarget && self.numberOfColumns > 0) {
+    NSView *cell = [self viewAtColumn:0];
+    if (cell) {
+      // A 2 pt border 2 pt inside the cell's sides and 1 pt inside its top and bottom, with a 6 pt outer radius.
+      NSBezierPath *path = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(cell.frame, 3, 2) xRadius:5 yRadius:5];
+      [NSColor.controlAccentColor setStroke];
+      path.lineWidth = 2;
+      [path stroke];
+    }
+  }
 
   if (!_contextHighlighted) {
     return;
@@ -144,7 +318,8 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
 @end
 
 @interface RNSidebarTableView : NSOutlineView
-@property (nonatomic, assign) BOOL rightMouseDown;
+@property (nonatomic, readonly) BOOL handlingRightClick;
+@property (nonatomic, weak) id<RNSidebarRowActions> actions;
 @end
 
 @implementation RNSidebarTableView
@@ -153,17 +328,27 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
   return YES;
 }
 
+- (void)mouseDown:(NSEvent *)event
+{
+  // AppKit tracks the mouse until its release inside super.
+  [_actions tableMouseDown:event];
+  [super mouseDown:event];
+}
+
 - (void)rightMouseDown:(NSEvent *)event
 {
-  _rightMouseDown = YES;
+  _handlingRightClick = YES;
   [self.window makeFirstResponder:self];
   [super rightMouseDown:event];
+  _handlingRightClick = NO;
 }
 
 - (void)rightMouseUp:(NSEvent *)event
 {
+  _handlingRightClick = YES;
+  [_actions tableRightMouseUp:event];
   [super rightMouseUp:event];
-  _rightMouseDown = NO;
+  _handlingRightClick = NO;
 }
 @end
 
@@ -237,7 +422,7 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
 }
 @end
 
-@interface RNSidebar () <NSOutlineViewDataSource, NSOutlineViewDelegate, RCTSidebarViewProtocol>
+@interface RNSidebar () <NSOutlineViewDataSource, NSOutlineViewDelegate, RCTSidebarViewProtocol, RNSidebarRowActions>
 - (void)sidebarItemDidChange:(RNSidebarItem *)item;
 - (void)setContextHighlightedItem:(nullable RNSidebarItem *)item;
 @end
@@ -409,6 +594,7 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
   CGFloat _defaultRowHeight;
   NSSize _lastReportedSize;
   RNSidebarItem *_contextHighlightedItem;
+  NSString *_contextMenuTargetId;
   CGFloat _lastReportedRowWidth;
   BOOL _updatingSelection;
   BOOL _applyingExpansion;
@@ -434,6 +620,7 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
     _lastReportedSize = NSZeroSize;
     _lastReportedRowWidth = 0;
     _rightToLeft = NO;
+    _contextMenuTargetId = @"";
     self.wantsLayer = YES;
     [self setupSidebar];
 #else
@@ -468,6 +655,9 @@ static void RNSidebarLayoutCount(NSView *cell, NSTextField *field)
   _tableView.floatsGroupRows = NO;
   _tableView.autoresizesOutlineColumn = NO;
   _tableView.target = self;
+  _tableView.actions = self;
+  _tableView.action = @selector(rowClicked:);
+  [_tableView setDraggingSourceOperationMask:NSDragOperationMove | NSDragOperationCopy forLocal:YES];
   _tableView.doubleAction = @selector(rowDoubleClicked:);
 
   _tableView.style = NSTableViewStyleSourceList;
@@ -541,6 +731,17 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
     item.group = [dictionary[@"group"] isKindOfClass:NSNumber.class] && [dictionary[@"group"] boolValue];
     item.count = [dictionary[@"count"] isKindOfClass:NSNumber.class] ? MAX(-1, [dictionary[@"count"] integerValue]) : -1;
     item.parentId = [dictionary[@"parentId"] isKindOfClass:NSString.class] ? dictionary[@"parentId"] : @"";
+    item.symbol = [dictionary[@"symbol"] isKindOfClass:NSString.class] ? dictionary[@"symbol"] : nil;
+    item.symbolColor = RNSidebarColorFromHex(dictionary[@"symbolColor"]);
+    if ([dictionary[@"symbolSize"] isKindOfClass:NSNumber.class]) item.symbolSize = MAX(1, [dictionary[@"symbolSize"] doubleValue]);
+    item.textColor = RNSidebarColorFromHex(dictionary[@"color"]);
+    item.hasIndent = [dictionary[@"indent"] isKindOfClass:NSNumber.class];
+    item.indent = item.hasIndent ? [dictionary[@"indent"] doubleValue] : 0;
+    NSString *disclosure = [dictionary[@"disclosure"] isKindOfClass:NSString.class] ? dictionary[@"disclosure"] : nil;
+    item.disclosure = [disclosure isEqualToString:@"expanded"] ? RNSidebarDisclosureExpanded
+      : [disclosure isEqualToString:@"collapsed"] ? RNSidebarDisclosureCollapsed
+      : [disclosure isEqualToString:@"none"] ? RNSidebarDisclosureNone : RNSidebarDisclosureAbsent;
+    item.disclosureColor = RNSidebarColorFromHex(dictionary[@"disclosureColor"]);
     [items addObject:item];
   }
 
@@ -556,7 +757,16 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
 - (NSArray<RNSidebarNode *> *)buildRoots
 {
   NSMutableArray<RNSidebarNode *> *nodes = [NSMutableArray new];
-  if (self.usesReactChildren) {
+  if (_dataItems.count > 0) {
+    // SidebarItem children draw the data rows with their IDs; the rest use native cells.
+    NSMutableDictionary<NSString *, RNSidebarItem *> *views = [NSMutableDictionary new];
+    for (RNSidebarItem *view in _itemViews) views[view.itemId] = view;
+    for (RNSidebarNode *node in _dataItems) {
+      [node.children removeAllObjects];
+      node.view = views[node.itemId];
+    }
+    [nodes addObjectsFromArray:_dataItems];
+  } else if (self.usesReactChildren) {
     for (RNSidebarItem *view in _itemViews) {
       RNSidebarNode *node = [RNSidebarNode new];
       node.itemId = view.itemId;
@@ -567,9 +777,6 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
       node.view = view;
       [nodes addObject:node];
     }
-  } else {
-    for (RNSidebarNode *node in _dataItems) [node.children removeAllObjects];
-    [nodes addObjectsFromArray:_dataItems];
   }
 
   NSMutableDictionary<NSString *, RNSidebarNode *> *byId = [NSMutableDictionary new];
@@ -644,6 +851,7 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
 
 - (void)setContextHighlightedItem:(RNSidebarItem *)item
 {
+  if (item && !std::static_pointer_cast<const SidebarProps>(_props)->contextHighlightEnabled) return;
   RNSidebarItem *previous = _contextHighlightedItem;
   _contextHighlightedItem = item;
 
@@ -841,7 +1049,8 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
 
   // Group rows use the source list's section-header type: 11 pt semibold, secondary label color.
   cell.textField.font = node.group ? [NSFont systemFontOfSize:11 weight:NSFontWeightSemibold] : [NSFont systemFontOfSize:13 weight:NSFontWeightRegular];
-  cell.textField.textColor = node.group ? NSColor.secondaryLabelColor : NSColor.labelColor;
+  cell.textField.textColor = node.textColor ?: (node.group ? NSColor.secondaryLabelColor : NSColor.labelColor);
+  [cell bindNode:node actions:self];
   cell.userInterfaceLayoutDirection = _tableView.userInterfaceLayoutDirection;
   cell.textField.stringValue = node.title;
   RNSidebarSetCount(cell.countField, node.count);
@@ -851,7 +1060,7 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
 
 - (BOOL)outlineView:(NSOutlineView *)outlineView shouldSelectItem:(id)item
 {
-  if (_tableView.rightMouseDown) {
+  if (_tableView.handlingRightClick) {
     return NO;
   }
 
@@ -871,6 +1080,7 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   rowView.outlineView = outlineView;
   RNSidebarItem *view = ((RNSidebarNode *)item).view;
   rowView.contextHighlighted = view && view == _contextHighlightedItem;
+  rowView.menuTarget = [((RNSidebarNode *)item).itemId isEqualToString:_contextMenuTargetId];
   return rowView;
 }
 
@@ -946,6 +1156,114 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   [self expansionDidChange:notification expanded:NO];
 }
 
+- (id<NSPasteboardWriting>)outlineView:(NSOutlineView *)outlineView pasteboardWriterForItem:(id)item
+{
+  RNSidebarNode *node = item;
+  if (!std::static_pointer_cast<const SidebarProps>(_props)->fileDropEnabled || !node.selectable || !node.itemId.isAbsolutePath) return nil;
+  return [NSURL fileURLWithPath:node.itemId isDirectory:NO];
+}
+
+- (RNSidebarNode *)fileDropTarget:(id<NSDraggingInfo>)info
+{
+  NSPoint point = [_tableView convertPoint:info.draggingLocation fromView:nil];
+  NSInteger row = [_tableView rowAtPoint:point];
+  return row < 0 ? nil : [_tableView itemAtRow:row];
+}
+
+- (NSDragOperation)outlineView:(NSOutlineView *)outlineView validateDrop:(id<NSDraggingInfo>)info proposedItem:(id)item proposedChildIndex:(NSInteger)index
+{
+  RNSidebarNode *target = [self fileDropTarget:info];
+  if (!target || !std::static_pointer_cast<const SidebarProps>(_props)->fileDropEnabled) return NSDragOperationNone;
+  [outlineView setDropItem:target dropChildIndex:NSOutlineViewDropOnItemIndex];
+  if (NSEvent.modifierFlags & NSEventModifierFlagCommand) return NSDragOperationCopy;
+  // AppKit can omit Move for external URLs even when the source offered it.
+  if (info.draggingSourceOperationMask & NSDragOperationMove) return NSDragOperationMove;
+  return (info.draggingSourceOperationMask & NSDragOperationGeneric) ? NSDragOperationGeneric : NSDragOperationCopy;
+}
+
+- (BOOL)outlineView:(NSOutlineView *)outlineView acceptDrop:(id<NSDraggingInfo>)info item:(id)item childIndex:(NSInteger)index
+{
+  RNSidebarNode *target = [self fileDropTarget:info];
+  const auto emitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
+  if (!target || !emitter || !std::static_pointer_cast<const SidebarProps>(_props)->fileDropEnabled) return NO;
+  NSArray *urls = [info.draggingPasteboard readObjectsForClasses:@[NSURL.class] options:@{NSPasteboardURLReadingFileURLsOnlyKey: @YES}];
+  NSMutableArray *paths = [NSMutableArray new];
+  for (NSURL *url in urls) if (url.path) [paths addObject:url.path];
+  if (!paths.count) return NO;
+  emitter->onSidebarFileDrop(SidebarEventEmitter::OnSidebarFileDrop{
+    .id = std::string(target.itemId.UTF8String),
+    .pathsJson = RNSidebarJsonFromStrings(paths),
+    .duplicate = (NSEvent.modifierFlags & NSEventModifierFlagCommand) != 0,
+  });
+  return YES;
+}
+
+- (void)toggleDisclosureOfNode:(RNSidebarNode *)node
+{
+  const auto eventEmitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
+  if (!eventEmitter || node.itemId.length == 0 || (node.disclosure != RNSidebarDisclosureCollapsed && node.disclosure != RNSidebarDisclosureExpanded)) return;
+  eventEmitter->onSidebarExpandedChange(SidebarEventEmitter::OnSidebarExpandedChange{
+    .expanded = node.disclosure == RNSidebarDisclosureCollapsed,
+    .id = std::string(node.itemId.UTF8String),
+  });
+}
+
+// A click anywhere on a data row with a chevron toggles it, as on a disclosure button.
+- (void)rowClicked:(id)sender
+{
+  NSInteger row = _tableView.clickedRow;
+  RNSidebarNode *node = row < 0 ? nil : [_tableView itemAtRow:row];
+  if (node && !node.view) [self toggleDisclosureOfNode:node];
+}
+
+// SidebarItem rows report their own right-clicks; data rows report through the sidebar.
+- (void)tableMouseDown:(NSEvent *)event
+{
+  const NSEventModifierFlags modifiers = NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagControl;
+  if (event.clickCount != 1 || (event.modifierFlags & modifiers)) return;
+  NSInteger row = [_tableView rowAtPoint:[_tableView convertPoint:event.locationInWindow fromView:nil]];
+  RNSidebarNode *node = row < 0 ? nil : [_tableView itemAtRow:row];
+  const auto eventEmitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
+  if (!eventEmitter || !node.selectable || node.group || [_tableView isRowSelected:row]) return;
+  eventEmitter->onSidebarPressStart(SidebarEventEmitter::OnSidebarPressStart{
+    .id = std::string(node.itemId.UTF8String),
+  });
+}
+
+- (void)tableRightMouseUp:(NSEvent *)event
+{
+  const auto eventEmitter = std::static_pointer_cast<const SidebarEventEmitter>(_eventEmitter);
+  NSInteger row = [_tableView rowAtPoint:[_tableView convertPoint:event.locationInWindow fromView:nil]];
+  RNSidebarNode *node = row < 0 ? nil : [_tableView itemAtRow:row];
+  NSView *cell = node ? [_tableView viewAtColumn:0 row:row makeIfNecessary:NO] : nil;
+  if (!eventEmitter || !node || node.view || !cell) return;
+  NSPoint locationInCell = [cell convertPoint:event.locationInWindow fromView:nil];
+  if (!cell.isFlipped) locationInCell.y = NSHeight(cell.bounds) - locationInCell.y;
+  CGFloat contentViewHeight = self.window.contentView.bounds.size.height;
+  NSPoint locationInWindow = event.locationInWindow;
+  NSEventModifierFlags modifierFlags = event.modifierFlags;
+  eventEmitter->onSidebarContextMenu(SidebarEventEmitter::OnSidebarContextMenu{
+    .altKey = (modifierFlags & NSEventModifierFlagOption) != 0,
+    .ctrlKey = (modifierFlags & NSEventModifierFlagControl) != 0,
+    .id = std::string(node.itemId.UTF8String),
+    .metaKey = (modifierFlags & NSEventModifierFlagCommand) != 0,
+    .pageX = locationInWindow.x,
+    .pageY = contentViewHeight > 0 ? contentViewHeight - locationInWindow.y : locationInWindow.y,
+    .shiftKey = (modifierFlags & NSEventModifierFlagShift) != 0,
+    .x = locationInCell.x,
+    .y = locationInCell.y,
+  });
+}
+
+- (void)updateContextMenuTarget
+{
+  [_tableView enumerateAvailableRowViewsUsingBlock:^(NSTableRowView *rowView, NSInteger row) {
+    if ([rowView isKindOfClass:RNSidebarRowView.class]) {
+      ((RNSidebarRowView *)rowView).menuTarget = [[self itemIdAtRow:row] isEqualToString:self->_contextMenuTargetId];
+    }
+  }];
+}
+
 - (void)rowDoubleClicked:(id)sender
 {
   NSInteger row = _tableView.clickedRow;
@@ -968,6 +1286,10 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   const auto previous = std::static_pointer_cast<SidebarProps const>(oldProps);
 
 #if TARGET_OS_OSX
+  if (!previous || previous->fileDropEnabled != newProps.fileDropEnabled) {
+    if (newProps.fileDropEnabled) [_tableView registerForDraggedTypes:@[NSPasteboardTypeFileURL]];
+    else [_tableView unregisterDraggedTypes];
+  }
   _defaultRowHeight = newProps.defaultRowHeight > 0 ? newProps.defaultRowHeight : 28;
   const BOOL itemsChanged = !previous || newProps.itemsJson != previous->itemsJson;
   // Only a change of the collapsed IDs is applied, so an unchanged prop never undoes a user's toggle.
@@ -980,6 +1302,10 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   if (expansionChanged) _collapsedIds = [NSMutableSet setWithArray:RNSidebarStringsFromJson(newProps.collapsedIdsJson)];
   _selectedIds = RNSidebarStringsFromJson(newProps.selectedIdsJson);
   _tableView.allowsMultipleSelection = newProps.allowsMultipleSelection;
+  if (!newProps.contextHighlightEnabled && _contextHighlightedItem) [self setContextHighlightedItem:nil];
+  NSString *contextMenuTargetId = [NSString stringWithUTF8String:newProps.contextMenuTargetId.c_str()];
+  const BOOL menuTargetChanged = ![contextMenuTargetId isEqualToString:_contextMenuTargetId];
+  _contextMenuTargetId = contextMenuTargetId;
   // The inset is compared with the last applied value, since oldProps is null when a moved view is re-inserted;
   // reapplying it would replace the inset AppKit has since fitted to the window and move every row.
   if (newProps.contentInsetTop != _contentInsetTop) {
@@ -988,9 +1314,24 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
     [self setNeedsLayout:YES];
   }
   if (!previous || newProps.listStyle != previous->listStyle) {
-    _tableView.style = newProps.listStyle == SidebarListStyle::Plain ? NSTableViewStylePlain : NSTableViewStyleSourceList;
+    switch (newProps.listStyle) {
+      case SidebarListStyle::Plain:
+        if (_tableView.style == NSTableViewStyleInset) {
+          _tableView.backgroundColor = NSColor.controlBackgroundColor;
+        }
+        _tableView.style = NSTableViewStylePlain;
+        break;
+      case SidebarListStyle::Inset:
+        _tableView.style = NSTableViewStyleInset;
+        _tableView.backgroundColor = NSColor.clearColor;
+        break;
+      case SidebarListStyle::Sidebar:
+        _tableView.style = NSTableViewStyleSourceList;
+        break;
+    }
     [self setNeedsLayout:YES];
   }
+  if (menuTargetChanged && !rowsChanged) [self updateContextMenuTarget];
   if (rowsChanged) [self reloadRows];
   else if (newProps.selectedIdsJson != previous->selectedIdsJson || newProps.selectionRevision != previous->selectionRevision ||
            newProps.allowsMultipleSelection != previous->allowsMultipleSelection) [self updateSelection];
@@ -1057,6 +1398,7 @@ static std::string RNSidebarJsonFromStrings(NSArray<NSString *> *strings)
   _lastReportedSize = NSZeroSize;
   _lastReportedRowWidth = 0;
   _contextHighlightedItem = nil;
+  _contextMenuTargetId = @"";
   _updatingSelection = NO;
   _tableView.allowsMultipleSelection = NO;
   _scrollView.contentInsets = NSEdgeInsetsZero;

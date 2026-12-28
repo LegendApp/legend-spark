@@ -3,12 +3,12 @@
 #include <string>
 namespace facebook::react {
 struct Props { using Shared = std::shared_ptr<Props const>; virtual ~Props() = default; };
-// Codegen defaults: empty strings, zero numbers, false booleans.
-enum class SidebarListStyle { Sidebar, Plain };
+// Codegen defaults: empty strings, zero numbers, false booleans unless the spec names another.
+enum class SidebarListStyle { Sidebar, Plain, Inset };
 struct SidebarProps : Props {
   SidebarListStyle listStyle = SidebarListStyle::Sidebar;
-  std::string itemsJson, selectedIdsJson, collapsedIdsJson;
-  bool allowsMultipleSelection = false;
+  std::string itemsJson, selectedIdsJson, collapsedIdsJson, contextMenuTargetId;
+  bool allowsMultipleSelection = false, contextHighlightEnabled = true, fileDropEnabled = false;
   int selectionRevision = 0;
   double contentInsetTop = 0, defaultRowHeight = 0;
 };

@@ -11,12 +11,18 @@ struct SidebarEventEmitter : EventEmitter {
   struct OnSidebarSelectionChange { std::string id, idsJson; };
   struct OnSidebarExpandedChange { bool expanded; std::string id; };
   struct OnSidebarDoubleClick { std::string id; };
+  struct OnSidebarPressStart { std::string id; };
+  struct OnSidebarFileDrop { std::string id, pathsJson; bool duplicate; };
+  struct OnSidebarContextMenu { bool altKey, ctrlKey; std::string id; bool metaKey; double pageX, pageY; bool shiftKey; double x, y; };
   mutable std::vector<double> rowWidths;
-  mutable std::vector<std::string> selections, expansions, doubleClicks;
+  mutable std::vector<std::string> selections, expansions, doubleClicks, pressStarts, fileDrops, contextMenus;
   void onSidebarLayout(OnSidebarLayout event) const {}
   void onSidebarRowLayout(OnSidebarRowLayout event) const { rowWidths.push_back(event.width); }
   void onSidebarSelectionChange(OnSidebarSelectionChange event) const { selections.push_back(event.id + " " + event.idsJson); }
   void onSidebarExpandedChange(OnSidebarExpandedChange event) const { expansions.push_back((event.expanded ? "+" : "-") + event.id); }
+  void onSidebarPressStart(OnSidebarPressStart event) const { pressStarts.push_back(event.id); }
+  void onSidebarFileDrop(OnSidebarFileDrop event) const { fileDrops.push_back(event.id + " " + event.pathsJson + (event.duplicate ? " copy" : "")); }
+  void onSidebarContextMenu(OnSidebarContextMenu event) const { contextMenus.push_back(event.id); }
   void onSidebarDoubleClick(OnSidebarDoubleClick event) const { doubleClicks.push_back(event.id); }
 };
 struct SidebarItemEventEmitter : EventEmitter {

@@ -12,8 +12,30 @@ export type SidebarExpandedChangeEvent = Readonly<{
   id: string;
 }>;
 
+export type SidebarFileDropEvent = Readonly<{
+  id: string;
+  pathsJson: string;
+  duplicate: boolean;
+}>;
+
 export type SidebarDoubleClickEvent = Readonly<{
   id: string;
+}>;
+
+export type SidebarPressStartEvent = Readonly<{
+  id: string;
+}>;
+
+export type SidebarContextMenuEvent = Readonly<{
+  altKey: boolean;
+  ctrlKey: boolean;
+  id: string;
+  metaKey: boolean;
+  pageX: Double;
+  pageY: Double;
+  shiftKey: boolean;
+  x: Double;
+  y: Double;
 }>;
 
 export type SidebarLayoutEvent = Readonly<{
@@ -29,12 +51,18 @@ export interface NativeProps extends ViewProps {
   allowsMultipleSelection?: boolean;
   collapsedIdsJson?: string;
   contentInsetTop?: Double;
+  contextHighlightEnabled?: WithDefault<boolean, true>;
+  contextMenuTargetId?: string;
   defaultRowHeight?: Double;
+  fileDropEnabled?: boolean;
   itemsJson?: string;
-  listStyle?: WithDefault<"sidebar" | "plain", "sidebar">;
+  listStyle?: WithDefault<"sidebar" | "plain" | "inset", "sidebar">;
+  onSidebarContextMenu?: DirectEventHandler<SidebarContextMenuEvent>;
   onSidebarDoubleClick?: DirectEventHandler<SidebarDoubleClickEvent>;
+  onSidebarFileDrop?: DirectEventHandler<SidebarFileDropEvent>;
   onSidebarExpandedChange?: DirectEventHandler<SidebarExpandedChangeEvent>;
   onSidebarLayout?: DirectEventHandler<SidebarLayoutEvent>;
+  onSidebarPressStart?: DirectEventHandler<SidebarPressStartEvent>;
   onSidebarRowLayout?: DirectEventHandler<SidebarRowLayoutEvent>;
   onSidebarSelectionChange?: DirectEventHandler<SidebarSelectionChangeEvent>;
   selectedIdsJson?: string;

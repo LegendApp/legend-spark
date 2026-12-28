@@ -24,6 +24,10 @@ using namespace facebook::react;
 - (void)updateSelection;
 - (NSString *)itemIdAtRow:(NSInteger)row;
 @end
+@protocol SidebarRowActionsProbe
+- (void)tableMouseDown:(NSEvent *)event;
+- (void)tableRightMouseUp:(NSEvent *)event;
+@end
 @interface CountingSidebar : RNSidebar
 @property int parses, reloads, selections, layouts;
 @end
@@ -460,6 +464,76 @@ int main() { @autoreleasepool {
     Lay(below, window, LayoutDirection::LeftToRight);
     NSRect visibleRect = Table(below).visibleRect;
     CHECK(NSContainsRect(visibleRect, [Table(below) rectOfRow:Table(below).selectedRow]));
+  }
+
+  // Data rows draw a chevron and symbol after an indent, mirrored right to left, and toggle through the app.
+  for (auto direction : {LayoutDirection::LeftToRight, LayoutDirection::RightToLeft}) {
+    RNSidebar *view = [RNSidebar new];
+    auto props = std::make_shared<SidebarProps>();
+    props->itemsJson = R"([{"id":"src","title":"src","selectable":false,"indent":4,"disclosure":"collapsed","symbol":"folder","symbolColor":"#ff0000"},{"id":"plain","title":"plain"}])";
+    [view updateProps:props oldProps:nullptr];
+    auto events = Lay(view, window, direction);
+    NSView *cell = [Table(view) viewAtColumn:0 row:0 makeIfNecessary:YES];
+    NSView *chevron = [cell valueForKey:@"disclosureView"], *symbol = [cell valueForKey:@"symbolView"], *title = [cell valueForKey:@"textField"];
+    CHECK(!chevron.hidden && !symbol.hidden);
+    CHECK(direction == LayoutDirection::LeftToRight ? NSMinX(chevron.frame) < NSMinX(symbol.frame) && NSMaxX(symbol.frame) < NSMinX(title.frame)
+                                                    : NSMinX(chevron.frame) > NSMinX(symbol.frame) && NSMinX(symbol.frame) > NSMaxX(title.frame));
+    CHECK(RowsFit(view));
+    CHECK([chevron accessibilityPerformPress] && events->expansions == std::vector<std::string>{"+src"});
+    [view removeFromSuperview];
+  }
+  // A press reports a selectable row before it is selected; a right-click reports it without selecting it.
+  {
+    RNSidebar *view = [RNSidebar new];
+    auto props = std::make_shared<SidebarProps>();
+    props->itemsJson = R"([{"id":"a","title":"A"},{"id":"b","title":"B"},{"id":"fixed","title":"Fixed","selectable":false}])";
+    props->selectedIdsJson = R"(["a"])";
+    [view updateProps:props oldProps:nullptr];
+    auto events = Lay(view, window, LayoutDirection::LeftToRight);
+    id<SidebarRowActionsProbe> actions = (id<SidebarRowActionsProbe>)view;
+    auto event = [&](NSInteger row, NSEventType type, NSEventModifierFlags flags, NSInteger clicks) {
+      NSRect frame = [Table(view) convertRect:[Table(view) rectOfRow:row] toView:nil];
+      return [NSEvent mouseEventWithType:type location:NSMakePoint(NSMidX(frame), NSMidY(frame)) modifierFlags:flags timestamp:0 windowNumber:window.windowNumber context:nil eventNumber:0 clickCount:clicks pressure:1];
+    };
+    for (NSInteger row = 0; row < 3; row++) [actions tableMouseDown:event(row, NSEventTypeLeftMouseDown, 0, 1)];
+    [actions tableMouseDown:event(1, NSEventTypeLeftMouseDown, NSEventModifierFlagCommand, 1)];
+    [actions tableMouseDown:event(1, NSEventTypeLeftMouseDown, 0, 2)];
+    CHECK(events->pressStarts == std::vector<std::string>{"b"});
+    [actions tableRightMouseUp:event(2, NSEventTypeRightMouseUp, 0, 1)];
+    CHECK(events->contextMenus == std::vector<std::string>{"fixed"} && events->selections.empty());
+    // The row an app shows a menu for keeps its outline through a reload, and loses it with the prop.
+    auto target = std::make_shared<SidebarProps>(*props); target->contextMenuTargetId = "b";
+    [view updateProps:target oldProps:props];
+    auto outlined = [&](NSInteger row) { return [[[Table(view) rowViewAtRow:row makeIfNecessary:YES] valueForKey:@"menuTarget"] boolValue]; };
+    CHECK(!outlined(0) && outlined(1));
+    [view reloadRows];
+    CHECK(outlined(1));
+    [view updateProps:props oldProps:target];
+    CHECK(!outlined(1));
+    // Files drag only from rows named by an absolute path, and only while the app takes drops.
+    CHECK(Table(view).registeredDraggedTypes.count == 0);
+    auto drops = std::make_shared<SidebarProps>(*props); drops->fileDropEnabled = true;
+    drops->itemsJson = R"([{"id":"/tmp/a.txt","title":"A"},{"id":"b","title":"B"}])"; drops->selectedIdsJson = "[]";
+    [view updateProps:drops oldProps:props];
+    CHECK([Table(view).registeredDraggedTypes containsObject:NSPasteboardTypeFileURL]);
+    CHECK([[(NSURL *)[view outlineView:Table(view) pasteboardWriterForItem:[Table(view) itemAtRow:0]] path] isEqual:@"/tmp/a.txt"]);
+    CHECK(![view outlineView:Table(view) pasteboardWriterForItem:[Table(view) itemAtRow:1]]);
+    [view updateProps:props oldProps:drops];
+    CHECK(Table(view).registeredDraggedTypes.count == 0);
+    [view removeFromSuperview];
+  }
+  // SidebarItem children draw the data rows with their IDs; the other rows keep native cells.
+  {
+    RNSidebar *view = [RNSidebar new];
+    auto props = std::make_shared<SidebarProps>();
+    props->itemsJson = R"([{"id":"head","title":"Head","selectable":false},{"id":"a","title":"A"}])";
+    [view updateProps:props oldProps:nullptr];
+    Lay(view, window, LayoutDirection::LeftToRight);
+    RNSidebarItem *head = Item(view, 0, "head", false, 40, false, 40);
+    [window layoutIfNeeded];
+    CHECK(Table(view).numberOfRows == 2);
+    CHECK([head isDescendantOf:[Table(view) viewAtColumn:0 row:0 makeIfNecessary:YES]] && [Title(view, 1) isEqual:@"A"]);
+    [view removeFromSuperview];
   }
 
   if (failures) return 1;
