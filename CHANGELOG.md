@@ -9,13 +9,23 @@
 - app: Files on Windows network paths open. An open request that can't be read is skipped and logged instead of blocking the others.
 - processes: Windows keeps the result of a program that ends before its input is closed.
 - cli: A failing native method on Windows rejects with a real `Error` that has a message, code and stack.
+- patches: Native modules that use Nitro's promises, dates, errors or type names link on Windows, and Nitro compiles there with Visual Studio 2026.
 - ui: Windows drop targets work in scrolled views, and a drag that leaves the window or is cancelled ends.
-- files: Add `listEntries`, `FileInfo.identity` and `trash(path, { expectedIdentity })`, which leaves a file alone if it was replaced since the app read it (macOS).
-- ui: macOS `Sidebar` items accept symbols, colors, indentation and disclosures. Rows report presses, context menus and dropped files, and lists can use the `inset` style.
-- ui: `SidebarSplitView` can tint its glass, extend content glass under the sidebar, color its divider and hold the startup shell until content is ready (macOS).
 - [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
-- windows: Open a macOS window directly behind another one with `showBehind`, without taking its focus. New Windows windows are drawn in their own background color and carry the app's icon.
+- windows: New Windows windows are drawn in their own background color and carry the app's icon.
+
+### New public API
+
+Everything here is for macOS unless it says otherwise.
+
+- `@legendapp/spark/files`: `listEntries(path)` with `DirectoryEntryInfo`, which is `list` with each entry's type; `FileInfo.identity`; and `trash(path, { expectedIdentity })` with `TrashOptions`, which leaves a file alone if it was replaced since the app read it.
+- `Sidebar`: `onPressStart` with `SidebarPressStartEvent`; `onContextMenu`; `contextMenuTargetId`; `contextHighlightEnabled`; `onFileDrop` with `SidebarFileDropEvent`; `listStyle="inset"`; and `SidebarItem` children beside `items`.
+- `Sidebar` items: `symbol`, `symbolColor`, `symbolSize`, `color`, `indent`, `disclosure` and `disclosureColor`.
+- `SidebarSplitView`: `contentGlassTint`, `contentGlassUnderSidebar`, `sharedGlassTint`, `dividerColor` and `startupPending`.
+- Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
+- Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
+- `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
 
 ## 0.0.11
 
