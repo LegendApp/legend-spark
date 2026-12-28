@@ -14,7 +14,8 @@
   "peerDependencies": {
     "react": "^19.2.0",
     "react-native": "0.83.10",
-    "expo-modules-core": "~55.0.0"
+    "expo-modules-core": "~55.0.0",
+    "react-native-windows": "0.83.2"
   },
   "codegenConfig": {
     "name": "RNDesktopSystemSpec",
@@ -39,6 +40,9 @@
   "private": true,
   "peerDependenciesMeta": {
     "expo-modules-core": {
+      "optional": true
+    },
+    "react-native-windows": {
       "optional": true
     }
   }

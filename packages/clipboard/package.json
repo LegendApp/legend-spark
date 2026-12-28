@@ -14,7 +14,8 @@
   "peerDependencies": {
     "react": "^19.2.0",
     "react-native": "0.83.10",
-    "expo-clipboard": "~55.0.17"
+    "expo-clipboard": "~55.0.17",
+    "react-native-windows": "0.83.2"
   },
   "codegenConfig": {
     "name": "RNDesktopClipboardSpec",
@@ -38,6 +39,9 @@
   },
   "peerDependenciesMeta": {
     "expo-clipboard": {
+      "optional": true
+    },
+    "react-native-windows": {
       "optional": true
     }
   },

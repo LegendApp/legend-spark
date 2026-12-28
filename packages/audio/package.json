@@ -13,10 +13,14 @@
   "peerDependencies": {
     "react": "^19.2.0",
     "react-native": "0.83.10",
-    "expo-audio": "55.0.18"
+    "expo-audio": "55.0.18",
+    "react-native-windows": "0.83.2"
   },
   "peerDependenciesMeta": {
     "expo-audio": {
+      "optional": true
+    },
+    "react-native-windows": {
       "optional": true
     }
   },

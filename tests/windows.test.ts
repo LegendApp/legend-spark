@@ -1,5 +1,5 @@
 import { test, expect, onTestFinished, vi } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nativePackages, runtimeFor, incompatible, writeJson, VERSION } from "../packages/cli/src/project.ts";
@@ -112,6 +112,15 @@ test("the config plugin embeds the shared runtime and keeps repeatable host hook
   expect(globals.find(node => node.WindowsPackageType).WindowsPackageType).toEqual([{ "#text": "None" }]);
   const solution = 'Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\nProject("TYPE") = "Pack", "Pack.wapproj", "{PACK}"\r\nEndProject\r\nProject("TYPE") = "Linked", "..\\node_modules\\linked\\Linked.vcxproj", "{LINK}"\r\nEndProject\r\n{PACK}.Debug = Debug\r\n{LINK}.Debug = Debug\r\n';
   expect(withoutPackaging(solution)).toBe('Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\n');
+});
+test("React Native Windows generates code for every module of Spark", () => {
+  // Its generator runs in the module's folder, and only where the module names React Native Windows.
+  for (const directory of readdirSync("packages")) {
+    const windows = path.join("packages", directory, "windows");
+    if (!existsSync(windows) || !readdirSync(windows, { recursive: true }).some(file => String(file).endsWith(".vcxproj"))) continue;
+    const manifest = JSON.parse(readFileSync(path.join("packages", directory, "package.json"), "utf8"));
+    expect([directory, manifest.peerDependencies["react-native-windows"], manifest.peerDependenciesMeta["react-native-windows"]]).toEqual([directory, "0.83.2", { optional: true }]);
+  }
 });
 test("Windows preview builds fail explicitly before running native tools", async () => {
   await expect(buildWindows("unused", "preview", false)).rejects.toThrow("no preview builds");

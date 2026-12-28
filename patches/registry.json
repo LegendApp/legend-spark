@@ -8,7 +8,7 @@
           "version": "18.2.1",
           "minSpark": "0.0.4",
           "patch": "workspace/op-engineering-op-sqlite@18.2.1.patch",
-          "sha256": "b25d750bf7cefb93080bea9cc408c9b81e48d9256fbffc14ad09990287c5c578"
+          "sha256": "bd24ee4e4dad5544e2ac587edf62f1cf73312d86eadeaeb9d4e600f83b7f1055"
         }
       ]
     },
@@ -469,7 +469,7 @@
           ],
           "sha256": "7c3f29fb56bad17bd47bce1aa71e2ef210d45467a1ec3bcdd18611ad83c45eab",
           "sdkPatch": "workspace/react-native-nitro-modules@0.37.0.patch",
-          "sdkSha256": "c3cb89f067ff495a0d89548e807fd48fa7ee5970d7db3d65c362e2e16d0278f7"
+          "sdkSha256": "07351fdcdc77c06835c3233732644129e7deeea846449262dfab7c440be4acb1"
         }
       ]
     },

@@ -14,7 +14,8 @@
   "peerDependencies": {
     "react": "^19.2.0",
     "react-native": "0.83.10",
-    "expo-secure-store": "~55.0.18"
+    "expo-secure-store": "~55.0.18",
+    "react-native-windows": "0.83.2"
   },
   "codegenConfig": {
     "name": "RNDesktopSecureStorageSpec",
@@ -38,6 +39,9 @@
   },
   "peerDependenciesMeta": {
     "expo-secure-store": {
+      "optional": true
+    },
+    "react-native-windows": {
       "optional": true
     }
   },

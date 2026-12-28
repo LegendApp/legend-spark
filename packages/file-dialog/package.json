@@ -21,7 +21,8 @@
     "react": "^19.2.0",
     "react-native": "0.83.10",
     "expo-document-picker": "~55.0.17",
-    "expo-file-system": "~55.0.26"
+    "expo-file-system": "~55.0.26",
+    "react-native-windows": "0.83.2"
   },
   "license": "MIT",
   "files": [
@@ -47,6 +48,9 @@
       "optional": true
     },
     "expo-file-system": {
+      "optional": true
+    },
+    "react-native-windows": {
       "optional": true
     }
   }

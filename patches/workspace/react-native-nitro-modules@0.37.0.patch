@@ -730,10 +730,10 @@ index 0000000..23aece1
 +#include "resource.h"
 diff --git a/windows/SparkNitro/SparkNitro.vcxproj b/windows/SparkNitro/SparkNitro.vcxproj
 new file mode 100644
-index 0000000..a311622
+index 0000000..9f03c6f
 --- /dev/null
 +++ b/windows/SparkNitro/SparkNitro.vcxproj
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,149 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- This project was created with react-native-windows 0.81.35 -->
 +<Project DefaultTargets="Build" ToolsVersion="15.0" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
@@ -754,6 +754,7 @@ index 0000000..a311622
 +  <PropertyGroup Label="ReactNativeWindowsProps">
 +    <ReactNativeWindowsDir Condition="'$(ReactNativeWindowsDir)' == ''">$([MSBuild]::GetDirectoryNameOfFileAbove($(MSBuildThisFileDirectory), 'node_modules\react-native-windows\package.json'))\node_modules\react-native-windows\</ReactNativeWindowsDir>
 +    <RunAutolinkCheck>false</RunAutolinkCheck>
++    <RunCodegenWindows>false</RunCodegenWindows>
 +  </PropertyGroup>
 +  <Import Project="$(ReactNativeWindowsDir)\PropertySheets\External\Microsoft.ReactNative.WindowsSdk.Default.props" />
 +  <ItemGroup Label="ProjectConfigurations">

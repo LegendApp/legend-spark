@@ -224,9 +224,11 @@
         "expo-audio": "55.0.18",
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
       "optionalPeers": [
         "expo-audio",
+        "react-native-windows",
       ],
     },
     "packages/auth-session": {
@@ -274,9 +276,11 @@
         "expo-clipboard": "~55.0.17",
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
       "optionalPeers": [
         "expo-clipboard",
+        "react-native-windows",
       ],
     },
     "packages/codex": {
@@ -331,7 +335,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/create-spark": {
       "name": "@legendapp/create-spark",
@@ -444,9 +452,11 @@
         "expo-linking": "~55.0.17",
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
       "optionalPeers": [
         "expo-linking",
+        "react-native-windows",
       ],
     },
     "packages/desktop-shortcuts": {
@@ -500,7 +510,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/expo-compat": {
       "name": "@legendapp/spark-expo-compat",
@@ -542,10 +556,12 @@
         "expo-file-system": "~55.0.26",
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
       "optionalPeers": [
         "expo-document-picker",
         "expo-file-system",
+        "react-native-windows",
       ],
     },
     "packages/file-system": {
@@ -557,7 +573,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/global-shortcuts": {
       "name": "@legendapp/spark-global-shortcuts",
@@ -568,7 +588,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/html": {
       "name": "@legendapp/spark-html",
@@ -610,7 +634,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/native-menu": {
       "name": "@legendapp/spark-native-menu",
@@ -633,7 +661,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/printing": {
       "name": "@legendapp/spark-printing",
@@ -655,7 +687,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/rich-text": {
       "name": "@legendapp/spark-rich-text",
@@ -678,9 +714,11 @@
         "expo-secure-store": "~55.0.18",
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
       "optionalPeers": [
         "expo-secure-store",
+        "react-native-windows",
       ],
     },
     "packages/settings": {
@@ -731,9 +769,11 @@
         "expo-modules-core": "~55.0.0",
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
       "optionalPeers": [
         "expo-modules-core",
+        "react-native-windows",
       ],
     },
     "packages/tray": {
@@ -745,7 +785,11 @@
       "peerDependencies": {
         "react": "^19.2.0",
         "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
       },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
     "packages/ui": {
       "name": "@legendapp/spark-ui",

@@ -13,7 +13,13 @@
   ],
   "peerDependencies": {
     "react": "^19.2.0",
-    "react-native": "0.83.10"
+    "react-native": "0.83.10",
+    "react-native-windows": "0.83.2"
+  },
+  "peerDependenciesMeta": {
+    "react-native-windows": {
+      "optional": true
+    }
   },
   "codegenConfig": {
     "name": "RNDesktopFileSystemSpec",
