@@ -1,5 +1,6 @@
 import { installedRelease } from "./release.ts";
 import { architecture, type DesktopPlatform } from "./platform.ts";
+import { windowsExecutable } from "./windows-release.ts";
 import { existsSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -36,7 +37,7 @@ export function readRuntime(app: string): Runtime | undefined {
     const windows = existsSync(path.join(app, "spark-runtime.json"));
     const runtime = readJson(path.join(app, windows ? "spark-runtime.json" : "Contents/Resources/spark-runtime.json"));
     if (runtime.schema !== 1 || runtime.framework !== VERSION || !["macos", "windows"].includes(runtime.platform) || !["arm64", "x64"].includes(runtime.arch) || !runtime.modules || typeof runtime.modules !== "object" || typeof runtime.fingerprint !== "string") return undefined;
-    if (!existsSync(path.join(app, windows ? "MyApp.exe" : "Contents/MacOS")) || windows !== (runtime.platform === "windows")) return undefined;
+    if (!(windows ? windowsExecutable(app) : existsSync(path.join(app, "Contents/MacOS"))) || windows !== (runtime.platform === "windows")) return undefined;
     return runtime;
   } catch { return undefined; }
 }

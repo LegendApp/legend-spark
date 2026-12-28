@@ -349,6 +349,15 @@
               "pattern": "\\."
             }
           },
+          "extensions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,30}$"
+            },
+            "description": "File name extensions without a dot, for Windows. Optional when Spark knows the content types' extensions."
+          },
           "role": {
             "enum": [
               "Editor",
@@ -601,6 +610,47 @@
           }
         }
       ]
+    },
+    "windows": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Release builds and installers for Windows (docs/packaging.md#windows-installers).",
+      "properties": {
+        "icon": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A PNG or ICO file, relative to the project. Default: expo.icon."
+        },
+        "publisher": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Who makes the app, as Windows' list of installed apps shows it."
+        },
+        "installer": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "languages": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Languages the installer speaks, such as en, de or pt-BR. Windows' language selects one; the first is the fallback. Default: English."
+            },
+            "commandLineTools": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": "Names from helpers that the installer makes available as commands in new terminals."
+            }
+          }
+        }
+      }
     }
   },
   "allOf": [

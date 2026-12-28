@@ -26,7 +26,21 @@ function validateOwned(value) {
   }
   if (value.documentTypes !== undefined) {
     if (!Array.isArray(value.documentTypes)) throw new SparkError("documentTypes must be an array");
-    for (const document of value.documentTypes) object(document, "documentType", ["name", "contentTypes", "role"]);
+    for (const document of value.documentTypes) {
+      object(document, "documentType", ["name", "contentTypes", "extensions", "role"]);
+      if (document.extensions !== undefined && (!Array.isArray(document.extensions) || !document.extensions.length || document.extensions.some(name => typeof name !== "string" || !/^[a-z0-9][a-z0-9_-]{0,30}$/i.test(name)))) throw new SparkError("documentType.extensions must list file name extensions without a dot");
+    }
+  }
+  if (value.windows !== undefined) {
+    object(value.windows, "windows", ["icon", "publisher", "installer"]);
+    for (const key of ["icon", "publisher"]) if (value.windows[key] !== undefined && (typeof value.windows[key] !== "string" || !value.windows[key].trim())) throw new SparkError(`windows.${key} must be a nonempty string`);
+    if (value.windows.installer !== undefined) {
+      object(value.windows.installer, "windows.installer", ["languages", "commandLineTools"]);
+      for (const key of ["languages", "commandLineTools"]) {
+        const names = value.windows.installer[key];
+        if (names !== undefined && (!Array.isArray(names) || new Set(names).size !== names.length || names.some(name => typeof name !== "string" || !name.trim()))) throw new SparkError(`windows.installer.${key} must list unique nonempty strings`);
+      }
+    }
   }
   if (value.signing !== undefined) {
     object(value.signing, "signing", ["macos"]);
@@ -43,13 +57,14 @@ function validateOwned(value) {
 }
 function validateSettings(value, platform) {
   if (value === undefined) return;
-  object(value, "extra.spark", ["projectId", "window", "documentTypes", "menuBarOnly", "updates", "include", "signing", "helpers", "customize", "supportedPlatforms"]);
+  object(value, "extra.spark", ["projectId", "window", "documentTypes", "menuBarOnly", "updates", "include", "signing", "helpers", "customize", "windows", "supportedPlatforms"]);
   validateOwned(value);
   require("@legendapp/spark-window-options").validateWindow(value.window ?? {});
   if (platform === "windows" && value.window?.titleBarStyle === "overlay") throw new SparkError("Windows does not support overlay title bars");
   if (value.include !== undefined && (!Array.isArray(value.include) || value.include.some(name => typeof name !== "string"))) throw new SparkError("include must be a list of package names");
   if (value.supportedPlatforms !== undefined) validatePlatforms(value.supportedPlatforms);
   require("./helpers.cjs").validateHelpers(value.helpers);
+  for (const name of value.windows?.installer?.commandLineTools ?? []) if (!Object.hasOwn(value.helpers ?? {}, name)) throw new SparkError(`windows.installer.commandLineTools names ${name}, which is not in helpers`);
   require("./customize.cjs").validateCustomize(value.customize);
   require("./updates.cjs").updateConfiguration({ extra: { spark: value } });
 }

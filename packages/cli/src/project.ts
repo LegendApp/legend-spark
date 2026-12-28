@@ -423,6 +423,22 @@ export function patchedContents(root: string, installed: Package[], platform: De
   }
   return installed.flatMap(pkg => files.has(pkg.name) ? [[pkg.name, hashFiles(pkg.root, [...files.get(pkg.name)!], false, [], true)]] : []);
 }
+/** MSBuild properties of a release. */
+export const windowsReleaseSettings = [
+  // Spark bundles the JavaScript itself, from the graph that chose the native modules.
+  "UseBundle=false",
+  // Every module is a small DLL of its own, so optimizing across files gains little and makes linking take minutes.
+  "WholeProgramOptimization=false",
+];
+
+export function windowsIconFile(root: string, expo: any): string | undefined {
+  const icon = expo.extra?.spark?.windows?.icon ?? expo.icon;
+  if (icon === undefined) return undefined;
+  const file = path.resolve(root, icon);
+  if (!/\.(?:png|ico)$/i.test(file) || !existsSync(file)) throw new Error(`The app's icon must be an existing PNG or ICO file: ${icon}`);
+  return file;
+}
+
 export function runtimeFor(
   root: string,
   packages: NativePackage[],
@@ -464,6 +480,7 @@ export function runtimeFor(
         ...(platform === "macos" && mode === "dev" ? { developmentIdentity: localSigningIdentity(root, mode) } : {}),
         // sourceMap: Release bundles keep line info in main.jsbundle.map beside the app.
         ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings, sourceMap: true } : {}),
+        ...(platform === "windows" && mode === "release" ? { releaseSettings: windowsReleaseSettings, icon: hashFiles(root, [windowsIconFile(root, config.expo)].flatMap(file => file ? [path.relative(root, file)] : [])) } : {}),
         // Apps that are published don't name the folders of whoever built them.
         ...(platform === "macos" && (mode === "release" || mode === "go") ? { sourcePaths: "relative" } : {}),
         modules,

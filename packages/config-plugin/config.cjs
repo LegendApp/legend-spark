@@ -89,7 +89,7 @@ function applySelection(root, expo) {
 }
 function toExpo(value, target) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Desktop config must be an object");
-  const allowed = ["$schema", "name", "projectId", "version", "window", "macos", "platforms", "scheme", "documentTypes", "menuBarOnly", "updates", "include", "signing", "helpers", "customize", "expo", "expoByPlatform"];
+  const allowed = ["$schema", "name", "projectId", "version", "window", "macos", "platforms", "scheme", "documentTypes", "menuBarOnly", "updates", "include", "signing", "helpers", "customize", "windows", "expo", "expoByPlatform"];
   for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new Error(`Unknown desktop configuration field: ${key}`);
   for (const key of ["name", "projectId", "version"]) if (typeof value[key] !== "string" || !value[key].trim()) throw new Error(`Desktop config needs ${key}`);
   const platforms = value.platforms ?? ["macos"];
@@ -98,7 +98,7 @@ function toExpo(value, target) {
   const selected = selectTarget(platforms, target);
   if (platforms.includes("macos") && (!value.macos || typeof value.macos.bundleIdentifier !== "string" || !/^[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(value.macos.bundleIdentifier))) throw new Error("macos.bundleIdentifier must be a reverse-DNS identifier");
   const extra = { projectId: value.projectId };
-  for (const key of ["window", "documentTypes", "menuBarOnly", "updates", "include", "signing", "helpers", "customize"]) if (value[key] !== undefined) extra[key] = value[key];
+  for (const key of ["window", "documentTypes", "menuBarOnly", "updates", "include", "signing", "helpers", "customize", "windows"]) if (value[key] !== undefined) extra[key] = value[key];
   validateSettings(extra, selected);
   const overrides = value.expoByPlatform ?? {};
   if (!overrides || typeof overrides !== "object" || Array.isArray(overrides) || Object.keys(overrides).some(p => !platforms.includes(p))) throw new Error("expoByPlatform keys must be supported platforms");

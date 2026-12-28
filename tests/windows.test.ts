@@ -5,7 +5,7 @@ import path from "node:path";
 import { nativePackages, runtimeFor, incompatible, writeJson, VERSION } from "../packages/cli/src/project.ts";
 import { readRuntime, findGo, registerRuntime } from "../packages/cli/src/local.ts";
 import { architecture, projectPlatform, windowsArchitecture } from "../packages/cli/src/platform.ts";
-import { buildWindows, isWindowsDebugProduct, preserveWindowsBuildOutputs } from "../packages/cli/src/windows.ts";
+import { buildWindows, isWindowsProduct, preserveWindowsBuildOutputs } from "../packages/cli/src/windows.ts";
 const { patchHost, withoutPackaging, unpackagedApp } = require("../packages/config-plugin/windows.plugin.cjs");
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "spark-windows-test-"));
@@ -66,6 +66,16 @@ test("runtime surface hooks are conditional, repeatable, and removable", () => {
   expect(patchHost(first, core, metadata)).not.toContain("RegisterRuntimeSurface");
   expect(() => patchHost(source.replace("AddAttributedModules(packageBuilder, true);", ""), core + worker, metadata)).toThrow("cannot register runtime surfaces");
 });
+test("React Native draws on the host's own device, installed once before it starts", () => {
+  const source = '#include "NativeModules.h"\nwinrt::init_apartment(winrt::apartment_type::single_threaded);\nauto settings{reactNativeWin32App.ReactNativeHost().InstanceSettings()};\nappWindow.Resize({1000, 1000});\n\n  // Start the app\n  reactNativeWin32App.Start();\n';
+  const drawing = readFileSync(new URL("../packages/desktop-host/windows/drawing.inc", import.meta.url), "utf8");
+  const metadata = { mode: "dev", fingerprint: "b".repeat(64) };
+  const first = patchHost(source, drawing, metadata);
+  expect(patchHost(first, drawing, metadata)).toBe(first);
+  expect(first.match(/SparkDrawing::Install\(settings\);/g)).toHaveLength(1);
+  expect(first.indexOf("SparkDrawing::Install(settings);")).toBeLessThan(first.indexOf("  reactNativeWin32App.Start();"));
+  expect(() => patchHost(source.replace("reactNativeWin32App.Start();", ""), drawing, metadata)).toThrow("cannot install the drawing device");
+});
 test("the shared Go registry keeps Windows and macOS runtimes separate", () => {
   vi.stubEnv("SPARK_MACOS_ARCH", "arm64"); onTestFinished(() => { vi.unstubAllEnvs(); });
   const f = fixture(), previous = process.env.SPARK_HOME;
@@ -100,11 +110,20 @@ test("the config plugin embeds the shared runtime and keeps repeatable host hook
   unpackagedApp(document); const json = JSON.stringify(document); unpackagedApp(document);
   expect(JSON.stringify(document)).toBe(json);
   expect(globals.find(node => node.WindowsPackageType).WindowsPackageType).toEqual([{ "#text": "None" }]);
-  const solution = 'Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\nProject("TYPE") = "Pack", "Pack.wapproj", "{PACK}"\r\nEndProject\r\n{PACK}.Debug = Debug\r\n';
-  expect(withoutPackaging(solution)).toContain("App.vcxproj"); expect(withoutPackaging(solution)).not.toContain("PACK");
+  const solution = 'Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\nProject("TYPE") = "Pack", "Pack.wapproj", "{PACK}"\r\nEndProject\r\nProject("TYPE") = "Linked", "..\\node_modules\\linked\\Linked.vcxproj", "{LINK}"\r\nEndProject\r\n{PACK}.Debug = Debug\r\n{LINK}.Debug = Debug\r\n';
+  expect(withoutPackaging(solution)).toBe('Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\n');
 });
-test("Windows production builds fail explicitly before running native tools", async () => {
-  await expect(buildWindows("unused", "release", false)).rejects.toThrow("production builds");
+test("Windows preview builds fail explicitly before running native tools", async () => {
+  await expect(buildWindows("unused", "preview", false)).rejects.toThrow("no preview builds");
+});
+test("a Windows release loads its own bundle and a later development build Metro's again", () => {
+  const source = '#include "NativeModules.h"\nwinrt::init_apartment(winrt::apartment_type::single_threaded);\nauto settings{reactNativeWin32App.ReactNativeHost().InstanceSettings()};\n#if BUNDLE\n  settings.UseFastRefresh(false);\n#else\n  settings.UseFastRefresh(true);\n#endif\nappWindow.Resize({1000, 1000});\n';
+  const runtime = readFileSync(new URL("../packages/desktop-host/windows/runtime.inc", import.meta.url), "utf8");
+  const release = patchHost(source, runtime, { mode: "release", fingerprint: "a".repeat(64) }, { SPARK_PROJECT_NAME: "$& App" });
+  expect(release).not.toContain("UseFastRefresh(true)");
+  expect(release).toContain('"SPARK_PROJECT_NAME":"$& App","SPARK_RUNTIME_MODE":"release"');
+  const development = { mode: "dev", fingerprint: "b".repeat(64) };
+  expect(patchHost(release, runtime, development)).toBe(patchHost(source, runtime, development));
 });
 
 test("Windows canonical config does not require a macOS bundle identity", () => {
@@ -113,6 +132,8 @@ test("Windows canonical config does not require a macOS bundle identity", () => 
   expect(config.expo.platforms).toEqual(["windows"]);
   expect(config.expo.macos).toBeUndefined();
   expect(config.expo.windows.displayName).toBe("Windows");
+  // The solution loses its package project by ID, and must keep the app.
+  expect(config.expo.windows.packageGuid).not.toBe(config.expo.windows.projectGuid);
   expect(() => toExpo({ name: "Mac", version: "1.0.0", projectId: "test-mac" })).toThrow("bundleIdentifier");
 });
 
@@ -165,12 +186,13 @@ test("Windows runtime fingerprints and registry selection distinguish both archi
 });
 
 test("Windows output discovery selects Debug executables for the requested architecture", () => {
-  expect(isWindowsDebugProduct("ARM64/Debug/MyApp/MyApp.exe", "arm64")).toBe(true);
-  expect(isWindowsDebugProduct(String.raw`x64\Debug\MyApp\MyApp.exe`, "x64")).toBe(true);
-  expect(isWindowsDebugProduct("x64/Debug/MyApp/MyApp.exe", "arm64")).toBe(false);
-  expect(isWindowsDebugProduct("ARM64/Release/MyApp/MyApp.exe", "arm64")).toBe(false);
-  expect(isWindowsDebugProduct("ARM64/Debug/MyApp/Other.exe", "arm64")).toBe(false);
-  expect(isWindowsDebugProduct("Debug/MyApp.exe", "arm64")).toBe(false);
+  expect(isWindowsProduct("ARM64/Debug/MyApp/MyApp.exe", "arm64", "Debug")).toBe(true);
+  expect(isWindowsProduct(String.raw`x64\Debug\MyApp\MyApp.exe`, "x64", "Debug")).toBe(true);
+  expect(isWindowsProduct("x64/Debug/MyApp/MyApp.exe", "arm64", "Debug")).toBe(false);
+  expect(isWindowsProduct("ARM64/Release/MyApp/MyApp.exe", "arm64", "Debug")).toBe(false);
+  expect(isWindowsProduct("ARM64/Debug/MyApp/Other.exe", "arm64", "Debug")).toBe(false);
+  expect(isWindowsProduct("Debug/MyApp.exe", "arm64", "Debug")).toBe(false);
+  expect(isWindowsProduct("x64/Release/MyApp.exe", "x64", "Release")).toBe(true);
 });
 
 

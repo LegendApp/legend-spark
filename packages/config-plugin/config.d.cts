@@ -4,7 +4,13 @@ export type { WindowConfiguration } from "@legendapp/spark-window-options";
 export type SparkPlatform = "macos" | "windows" | "ios" | "android" | "web";
 export type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 export interface UpdateConfiguration { feedURL: string; publicKey: string; maximumDeltas?: number }
-export interface DocumentType { name: string; contentTypes: string[]; role?: "Editor" | "Viewer" }
+export interface DocumentType {
+  name: string;
+  contentTypes: string[];
+  /** File name extensions without a dot, for Windows. Optional when Spark knows the content types' extensions. */
+  extensions?: string[];
+  role?: "Editor" | "Viewer";
+}
 export type HelperTarget = "macos-arm64" | "macos-x64" | "windows-arm64" | "windows-x64";
 export type HelperConfiguration = string | Partial<Record<HelperTarget, { directory: string; executable: string }>>;
 export interface MacOSConfiguration {
@@ -30,6 +36,19 @@ export interface MacOSConfiguration {
 export interface SigningConfiguration {
   macos?: { identity?: string; teamId?: string; entitlementsByPath?: Record<string, Record<string, JsonValue>> };
 }
+/** Release builds and installers for Windows (docs/packaging.md#windows-installers). */
+export interface WindowsConfiguration {
+  /** A PNG or ICO file, relative to the project. Default: `expo.icon`. */
+  icon?: string;
+  /** Who makes the app, as Windows' list of installed apps shows it. */
+  publisher?: string;
+  installer?: {
+    /** Languages the installer speaks, such as `["en", "de", "pt-BR"]`. Windows' language selects one; the first is the fallback. Default: English. */
+    languages?: string[];
+    /** Names from `helpers` that the installer makes available as commands in new terminals. */
+    commandLineTools?: string[];
+  };
+}
 export type CustomizeProvider = { kind: 'cli'; tool: 'codex' | 'claude'; model?: string } | { kind: 'local' | 'remote'; endpoint: string; model: string };
 export interface CustomizeConfiguration {
   repository: string;
@@ -54,6 +73,7 @@ export interface SparkSettings {
   signing?: SigningConfiguration;
   helpers?: Record<string, HelperConfiguration>;
   customize?: false | CustomizeConfiguration;
+  windows?: WindowsConfiguration;
   supportedPlatforms?: SparkPlatform[];
 }
 /** Expo retains ownership of its configuration; Spark only adds desktop fields. */

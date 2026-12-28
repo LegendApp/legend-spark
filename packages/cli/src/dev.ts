@@ -6,6 +6,7 @@ import { acquireRunner } from "./runner-install.ts";
 import { spawnProcess } from "./process.ts";
 import { windowsMetroPort, stopWindowsMetro } from "./windows-metro.ts";
 import { architecture, projectPlatform } from "./platform.ts";
+import { windowsExecutable } from "./windows-release.ts";
 import { nodeCommand } from "./process.ts";
 import { readAppConfig } from "./project.ts";
 import { existsSync, rmSync, watch } from "node:fs";
@@ -37,11 +38,15 @@ type BundleOptions = { dev?: boolean; minify?: boolean; https?: boolean; args?: 
 export async function launch(root: string, app: string, port?: number, options: BundleOptions = {}) {
   await ensurePatchRegistry(root);
   assertNativePatchPreflight(root);
-  if (readRuntime(app)?.platform === "windows") {
+  const runtime = readRuntime(app);
+  if (runtime?.platform === "windows") {
     if (process.platform !== "win32") throw new Error("Launch the Windows runtime on Windows.");
+    const program = [windowsExecutable(app)!, ...(options.args ?? [])];
+    // A release carries its JavaScript and its identity.
+    if (runtime.mode === "release") return spawnProcess(program, { cwd: app, stdout: "inherit", stderr: "inherit" });
     const nativePort = await windowsMetroPort(root, port ?? 8081, options);
     writeJson(stateFile(root, "windows-connection.json"), { port: nativePort, dev: options.dev ?? true });
-    return spawnProcess([path.join(app, "MyApp.exe"), ...(options.args ?? [])], { cwd: app, env: { ...process.env, ...projectEnvironment(root), SPARK_METRO_PORT: String(nativePort), SPARK_SESSION_FILE: stateFile(root, "windows-connection.json") }, stdout: "inherit", stderr: "inherit" });
+    return spawnProcess(program, { cwd: app, env: { ...process.env, ...projectEnvironment(root), SPARK_METRO_PORT: String(nativePort), SPARK_SESSION_FILE: stateFile(root, "windows-connection.json") }, stdout: "inherit", stderr: "inherit" });
   }
   const info = await run(
     root,

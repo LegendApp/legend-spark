@@ -12,7 +12,11 @@ export function filesNamingHome(target: string, home = os.homedir()): string[] {
   // JavaScript and JSON double a Windows path's backslashes, and some tools write forward ones.
   const forms = [...new Set([home, home.replaceAll("\\", "\\\\"), home.replaceAll("\\", "/")])];
   const found = new Set<string>();
-  const names = (bytes: Buffer) => forms.some(form => (["utf8", "utf16le"] as const).some(encoding => {
+  // Windows ignores case in paths, and its compilers change it.
+  const ignoreCase = /^[a-z]:/i.test(home);
+  if (ignoreCase) forms.forEach((form, index) => { forms[index] = form.toLowerCase(); });
+  const lower = (bytes: Buffer) => { for (let at = 0; at < bytes.length; at++) if (bytes[at]! >= 65 && bytes[at]! <= 90) bytes[at]! += 32; return bytes; };
+  const names = (original: Buffer, bytes = ignoreCase ? lower(Buffer.from(original)) : original) => forms.some(form => (["utf8", "utf16le"] as const).some(encoding => {
     const word = Buffer.from(form, encoding);
     // "/Users/sam" isn't in "/Users/samantha".
     for (let at = bytes.indexOf(word); at >= 0; at = bytes.indexOf(word, at + 1)) {

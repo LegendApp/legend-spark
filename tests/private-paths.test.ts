@@ -34,11 +34,13 @@ test("the home folder is found in text, binaries, links and compressed files", (
   expect(filesNamingHome(root, "/")).toEqual([]);
 });
 
-test("Windows home folders are found with single, doubled and forward slashes", () => {
+test("Windows home folders are found with single, doubled and forward slashes, in any case", () => {
   write("a.pdb", Buffer.from("C:\\Users\\sam\\a", "utf16le"));
   write("b.json", JSON.stringify({ file: "C:\\Users\\sam\\b" }));
   write("c.txt", "C:/Users/sam/c");
-  expect(filesNamingHome(root, "C:\\Users\\sam")).toHaveLength(3);
+  write("d.dll", "c:\\users\\Sam\\d");
+  write("other.txt", "C:\\Users\\Samantha\\e");
+  expect(filesNamingHome(root, "C:\\Users\\sam")).toHaveLength(4);
 });
 
 test.skipIf(process.platform !== "darwin")("compiled code names its sources relative to the app, or to the home folder", () => {

@@ -17,7 +17,7 @@ test("owned configuration schema keys track the public TypeScript contract", () 
   for (const [name, shape] of [
     ["SparkApplicationConfig", schema], ["MacOSConfiguration", schema.properties.macos],
     ["MacOSLifecycle", schema.properties.macos.properties.lifecycle], ["SigningConfiguration", schema.properties.signing],
-    ["DocumentType", schema.properties.documentTypes.items], ["UpdateConfiguration", schema.properties.updates],
+    ["WindowsConfiguration", schema.properties.windows], ["DocumentType", schema.properties.documentTypes.items], ["UpdateConfiguration", schema.properties.updates],
     ["WindowConfiguration", schema.properties.window], ["CustomizeConfiguration", schema.properties.customize.oneOf[1]],
   ] as const) {
     let symbol = symbols.find(symbol => symbol.name === name)!;

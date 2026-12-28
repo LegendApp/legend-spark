@@ -9,7 +9,7 @@ import { macOSReleaseSettings, macOSSourcePathSettings } from "./macos-release.t
 import { checkReleaseTestDriver } from "./release-driver.ts";
 import { macOSXcodeArchitecture, projectPlatform } from "./platform.ts";
 import { isUniversal, isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
-import { buildWindows } from "./windows.ts";
+import { buildWindows, releaseArtifactsMatch, type WindowsBuild } from "./windows.ts";
 import { copyHelpers } from "./helpers.ts";
 import { expoNativePlan, requiredPod } from "./expo-native-modules.ts";
 import { selectAppEntry } from "./app-entry-selection.cjs";
@@ -71,21 +71,27 @@ function requiredReasons(name: string, used: Set<string>, include: string[], inc
   return reasons;
 }
 
+/** Source maps name files with either slash on Windows. */
+const slashes = (file: string) => path.sep === "\\" ? file.replaceAll("\\", "/") : file;
+
 export async function analyze(root: string, mode: "release" | "preview" = "release") {
   await ensurePatchRegistry(root);
   assertNativePatchPreflight(root);
-  if (projectPlatform(root) === "windows") throw new Error("Windows production analysis is not implemented; use spark build --dev.");
+  const platform = projectPlatform(root), macOS = platform === "macos";
   const config = readAppConfig(root);
   const include: string[] = config.expo?.extra?.spark?.include ?? [];
   const explicitExcluded: string[] = config.expo?.autolinking?.exclude ?? [];
   const customize = !!config.expo?.extra?.spark?.customize;
   const excludeWorklets = explicitExcluded.includes(workletsName);
   const forceWorklets = include.includes(workletsName);
-  const autoWorklets = mode === "release" && !customize && !excludeWorklets && !forceWorklets;
+  const autoWorklets = macOS && mode === "release" && !customize && !excludeWorklets && !forceWorklets;
   const packages = nativePackages(root, { applyExcludes: false, probeWorklets: autoWorklets || forceWorklets });
   const installedWorklets = packages.some(pkg => pkg.name === workletsName);
   prepareConfig(root);
   const dir = stateFile(root, "analysis");
+  // The Windows release ships this bundle, with its assets.
+  const assets = path.join(dir, "assets");
+  rmSync(assets, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const exportBundle = async (env: Record<string, string>) => run(
     root,
@@ -93,7 +99,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
       binary(root, "expo"),
       "export:embed",
       "--platform",
-      "macos",
+      platform,
       "--entry-file",
       // Metro resolves export entries from its server root, which can be the
       // containing workspace rather than this app's project root.
@@ -102,6 +108,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
       path.join(dir, "app.js"),
       "--sourcemap-output",
       path.join(dir, "app.map"),
+      ...(macOS ? [] : ["--assets-dest", assets]),
       "--dev",
       "false",
       "--minify",
@@ -117,15 +124,19 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     SPARK_RUNTIME_DISCOVERY: "1", SPARK_APP_ENTRY_GRAPH: entryGraph,
     ...(autoWorklets && installedWorklets ? { SPARK_PROBE_WORKLETS: "1" } : {}),
   });
-  let appEntry = selectAppEntry(config.expo?.macos?.expoModules, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
-  const discovery = readJson(path.join(dir, "app.map"));
+  let appEntry = selectAppEntry(macOS ? config.expo?.macos?.expoModules : true, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
+  const readBundleMap = () => {
+    const map = readJson(path.join(dir, "app.map"));
+    return { ...map, sources: (map.sources as string[]).map(slashes) };
+  };
+  const discovery = readBundleMap();
   const runtimeCore = packages.find(pkg => pkg.name === "@react-native-runtimes/core");
   const roots = (discovery.sources as string[]).filter(source => !source.includes("\0")).map(source => {
     const absolute = path.resolve(root, source);
     // Expo emits URL-like /node_modules and /App.tsx paths as well as absolute paths.
     return existsSync(absolute) ? absolute : path.resolve(root, source.replace(/^\//, ""));
-  }).filter(source => existsSync(source)).map(source => realpathSync(source));
-  const enabled = !!runtimeCore && (discovery.sources as string[]).some(source => (source.startsWith(runtimeCore.root + "/") || source.includes("/node_modules/@react-native-runtimes/core/")) && !source.endsWith("secondary-runtime-polyfill.js"));
+  }).filter(source => existsSync(source)).map(source => slashes(realpathSync(source)));
+  const enabled = !!runtimeCore && (discovery.sources as string[]).some(source => (source.startsWith(slashes(runtimeCore.root) + "/") || source.includes("/node_modules/@react-native-runtimes/core/")) && !source.endsWith("secondary-runtime-polyfill.js"));
   if (enabled && !(discovery.sources as string[]).some(source => ["/@legendapp/spark-cli/src/runtime-entry.cjs", "/@legendapp/spark-cli/dist/runtime-entry.cjs"].some(entry => source.endsWith(entry)))) {
     throw new Error("Runtimes requires withDesktop in metro.config.js and the worker-aware index.ts. See docs/runtimes.md migration instructions.");
   }
@@ -142,12 +153,12 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     const used = new Set<string>();
     for (const source of sources) {
       const file = sourceFile(source);
-      const resolved = file ? realpathSync(file) : source;
+      const resolved = file ? slashes(realpathSync(file)) : source;
       for (const pkg of packages) {
         // Metro's source map can contain absolute paths or project-relative node_modules paths.
         if (
-          source.startsWith(pkg.root + "/") ||
-          resolved.startsWith(pkg.root + "/") ||
+          source.startsWith(slashes(pkg.root) + "/") ||
+          resolved.startsWith(slashes(pkg.root) + "/") ||
           source.includes(`/node_modules/${pkg.name}/`) ||
           source.startsWith(`node_modules/${pkg.name}/`)
         )
@@ -162,7 +173,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
   const workletsReason = (bundle: ReturnType<typeof selectBundle>) =>
     requiredReasons(workletsName, bundle.used, include, bundle.included)[0];
   const planWorklets = () => {
-    if (!installedWorklets) return;
+    if (!installedWorklets || !macOS) return;
     if (excludeWorklets) return { omitted: true, reason: "explicit autolinking exclusion" };
     if (forceWorklets) return { omitted: false, reason: "explicit native include" };
     if (mode !== "release") return { omitted: false, reason: "preview build" };
@@ -192,7 +203,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
       ...(checkEntry ? { SPARK_APP_ENTRY_GRAPH: entryGraph } : {}),
     });
     if (checkEntry) appEntry = selectAppEntry(appEntry.expoModules, existsSync(entryGraph) ? readJson(entryGraph) : undefined);
-    const map = readJson(path.join(dir, "app.map"));
+    const map = readBundleMap();
     const excluded = excludeWorklets ? withoutWorklets : explicitExcluded;
     return { map, entry, excludedNames: excluded, ...selectBundle(map.sources, excluded) };
   };
@@ -205,9 +216,9 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     selected = await productionBundle();
   }
   const { map, used, excludedNames } = selected;
-  if (appEntry.managed) console.log(`App entry: ${appEntry.entry === "direct" ? "React Native AppRegistry" : "Expo"} registration (${appEntry.reason}).`);
+  if (macOS && appEntry.managed) console.log(`App entry: ${appEntry.entry === "direct" ? "React Native AppRegistry" : "Expo"} registration (${appEntry.reason}).`);
   if (workletsPlan) console.log(`${workletsPlan.omitted ? "Omitting" : "Keeping"} Worklets: ${workletsPlan.reason}.`);
-  const expoNative = expoNativePlan({
+  const expoNative = !macOS ? { omitted: [], reason: "Windows builds include them" } : expoNativePlan({
     mode, appEntry, included: selected.included, include,
     customize,
   });
@@ -217,7 +228,7 @@ export async function analyze(root: string, mode: "release" | "preview" = "relea
     ? selection(packages, used, include, [...excludedNames, ...expoNative.omitted])
     : selected;
   if (expoNative.omitted.length) console.log(`Omitting Expo native modules: ${expoNative.omitted.join(", ")}.`);
-  else if (mode === "release") console.log(`Keeping Expo native modules: ${expoNative.reason}.`);
+  else if (macOS && mode === "release") console.log(`Keeping Expo native modules: ${expoNative.reason}.`);
   const violations = packages.filter(pkg => explicitExcluded.includes(pkg.name)).flatMap(pkg => {
     const reasons = requiredReasons(pkg.name, used, include, result.included);
     if (!reasons.length) return [];
@@ -258,7 +269,7 @@ export function warnExampleBundleId(config: any) {
   if (id?.startsWith("com.example.")) console.warn(`Warning: the bundle ID is still the placeholder ${id}. Change bundleIdentifier in desktop.config.json to an ID you own before you distribute this app.`);
 }
 
-type BuildResult = { app: string; runtime: Runtime; releaseArtifacts?: { appHash: string; mapHash: string } };
+type BuildResult = WindowsBuild;
 
 export async function build(
   root: string,
@@ -324,7 +335,7 @@ async function buildUnlocked(
   mode: "go" | "dev" | "preview" | "release",
   force: boolean,
 ): Promise<BuildResult> {
-  if (projectPlatform(root) === "windows") return buildWindows(root, mode, force);
+  if (projectPlatform(root) === "windows") return buildWindows(root, mode, force, () => analyze(root));
   prepareConfig(root);
   if (mode === "release") warnExampleBundleId(readAppConfig(root));
   if (mode === "go") {
@@ -483,12 +494,6 @@ async function buildUnlocked(
   writeJson(resultFile, result);
   console.log(`Built ${destination}`);
   return result;
-}
-
-function releaseArtifactsMatch({ app, releaseArtifacts }: BuildResult): boolean {
-  if (!releaseArtifacts) return false;
-  const map = readMap(path.join(path.dirname(app), releaseMapName));
-  return !!map && byteHash(map) === releaseArtifacts.mapHash && artifactHash(app) === releaseArtifacts.appHash;
 }
 
 async function prepareMacOS(root: string, chosen: { included: NativePackage[]; excluded: NativePackage[]; omitExpoModules?: boolean }, force: boolean) {
