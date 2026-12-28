@@ -47,7 +47,7 @@ Our documentation provides a shared place to discover integrations, with attribu
 | [FastImage](https://github.com/DylanVann/react-native-fast-image) | `react-native-fast-image` | Install 10.9.9. Its native view is UIKit only, so on macOS Spark adds a JavaScript stand-in on React Native's `Image`: sources, `objectFit`, `tintColor`, placeholders while loading, load events, `reload()` and `preload`. Its own caches, thumbhash/blurhash placeholders, transitions and cache APIs are not available on macOS. |
 | [Release Profiler](https://github.com/margelo/react-native-release-profiler) | `react-native-release-profiler` | Install 0.4.5. Spark adds macOS to its podspec and writes traces to the app's namespaced Caches folder instead of the shared `~/Library/Caches`. |
 | [Tracking Transparency](https://github.com/mrousavy/react-native-tracking-transparency) | `react-native-tracking-transparency` | Works on macOS without a patch: it reports `unavailable`. App Tracking Transparency is a no-op on the Mac (Apple's header: the status is always `not-determined` and requests never prompt), so there is nothing native to enable. |
-| [Skia](https://github.com/Shopify/react-native-skia) | `@shopify/react-native-skia` | Supports macOS upstream (2.14.0 verified, no patch). Without Reanimated, keep other worklet Babel plugins (such as Worklets Core's) off Skia's sources: they read Skia's optional Reanimated proxy at load and the app never renders. |
+| [Skia](https://github.com/Shopify/react-native-skia) | `@shopify/react-native-skia` | Supports macOS upstream (2.14.0 verified, with [fixes](#library-fixes)). Without Reanimated, keep other worklet Babel plugins (such as Worklets Core's) off Skia's sources: they read Skia's optional Reanimated proxy at load and the app never renders. |
 | [Blurhash](https://github.com/mrousavy/react-native-blurhash) | `react-native-blurhash` | Install 2.1.3. Spark patches in an AppKit view (layer contents with `resizeMode` as contents gravity), the NSImage decoder and encoder, and the codegen component provider. |
 | [Screen Corner Radius](https://github.com/mrousavy/react-native-screen-corner-radius) | `react-native-screen-corner-radius` | Install 0.2.3. Its native module is iOS only; Spark's patch makes the import report 0 instead of throwing where the module is missing. |
 | [Nitro SQLite](https://github.com/margelo/react-native-nitro-sqlite) | `react-native-nitro-sqlite` | Supports macOS upstream (10.2.0 verified, no patch). Databases live in `~/Library/Application Support/<bundle id>`. Its SQLite symbols are prefixed, so it links beside Spark's OP-SQLite. |
@@ -106,6 +106,20 @@ loading and messaging, and independent Hermes runtime state, errors, and destruc
 See [known Windows limits](windows-issues.md). Optional OP-SQLite SQLCipher, libSQL,
 Turso, and vector builds are not enabled. WebView follows upstream Windows prop
 coverage and does not promise macOS-only WebKit features.
+
+## Library fixes
+
+Spark also carries fixes for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If it changes the same lines, as one with the same fix does, the app's patch wins: Spark leaves its fixes for that library out and says so.
+
+| Library | What Spark fixes |
+| --- | --- |
+| `react-native-macos` 0.83.0 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. `setNativeProps` is safe while animations commit and mounts with the surrounding React commit. Native-driven `Animated` uses the same module as iOS. |
+| `react-native-worklets` 0.12.2 | Animation frames that the main thread missed on macOS were replayed in a burst, and a stopped frame queue could run once more. |
+| `react-native-screens` 4.23.0 | On iOS, a large title could lay out forever, or leave a gap after it collapsed. |
+| `react-native-webgpu` 0.20.0 | Crashes when the app quits, and GPU memory counted against the JavaScript heap limit. |
+| `@shopify/react-native-skia` 2.14.0 | On macOS: blank recycled views, the wrong pixel density beside a second display, view snapshots, and a crash when a video is released during a frame. |
+| `lottie-react-native` 7.3.8 | Its macOS pod was turned off. |
+| `react-devtools-core` 6.1.5 | Development builds kept every unmounted native view in memory. |
 
 ## App patches
 

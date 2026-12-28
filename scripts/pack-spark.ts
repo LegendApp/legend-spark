@@ -61,6 +61,7 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
         cpSync(path.join(root, "patches", file), destination);
       }
     }
+    cpSync(path.join(root, "patches/fixes"), path.join(stage, "patches/fixes"), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(stage, "package.json"), "utf8"));
     manifest.spark = { ...manifest.spark, nativePatchRequirements: nativePatchRequirements(root, manifest.version) };
     const bundled = packages.filter(pkg => pkg !== publicPackage);

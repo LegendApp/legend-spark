@@ -3,7 +3,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
-const { sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch } = require("./patch-registry.cjs");
+const { sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
 
 const optionalBackends = ["react-native-enriched-markdown", "react-native-enriched-html", "react-native-webview", "@op-engineering/op-sqlite"];
 const cameraPackages = ["react-native-nitro-image", "react-native-vision-camera"];
@@ -95,7 +95,7 @@ function layerPatches(packageRoot, name, layers, { dryRun = false } = {}) {
       const target = path.resolve(packageRoot, relative);
       if (!target.startsWith(packageRoot + path.sep) || patch.newFileName === "/dev/null") throw new Error(`Invalid native patch target: ${relative}`);
       if (!files.has(relative)) files.set(relative, { target, held: [], patches: [] });
-      files.get(relative)[kind][index] = patch;
+      (files.get(relative)[kind][index] ??= []).push(patch);
     }
   };
   layers.forEach((layer, index) => {
@@ -103,11 +103,12 @@ function layerPatches(packageRoot, name, layers, { dryRun = false } = {}) {
     if (layer?.apply) add(layer.text, index, "patches");
   });
   const created = patch => patch?.oldFileName === "/dev/null";
-  const undo = (text, patch) => {
-    if (text === false || !patch) return text;
+  // A layer may patch a file twice, as Spark's patch with fixes does.
+  const undo = (text, patches = []) => patches.reduceRight((text, patch) => {
+    if (text === false) return text;
     const result = applyPatch(text, reversePatch(patch));
     return created(patch) && result !== "" ? false : result;
-  };
+  }, text);
   const writes = [];
   for (const [relative, { target, held, patches }] of files) {
     let current = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : "";
@@ -115,11 +116,12 @@ function layerPatches(packageRoot, name, layers, { dryRun = false } = {}) {
     let next = [[0, 1], [0], [1]].map(state => state.reduceRight((text, index) => undo(text, held[index]), current))
       .find(text => text !== false) ?? current;
     layers.forEach((layer, index) => {
-      if (!patches[index]) return;
-      next = created(patches[index]) && next !== "" ? false : applyPatch(next, patches[index]);
-      if (next === false) throw new Error(layer.error(relative));
+      for (const patch of patches[index] ?? []) {
+        next = created(patch) && next !== "" ? false : applyPatch(next, patch);
+        if (next === false) throw new Error(layer.error(relative));
+      }
     });
-    if (next !== current) writes.push([target, next === "" && [...held, ...patches].some(created) ? null : next]);
+    if (next !== current) writes.push([target, next === "" && [...held, ...patches].flat().some(created) ? null : next]);
   }
   if (dryRun) return;
   if (writes.length) beforePatchWrite?.();
@@ -147,10 +149,8 @@ function stamp(file, installed, update) {
 }
 
 function nativePatchInventory(sparkFile, hasCamera) {
-  const spark = readManifest(sparkFile);
   const directory = path.dirname(sparkFile);
-  const patchesRoot = spark.spark?.bundledModuleRoot
-    ? path.join(directory, "patches") : path.resolve(__dirname, "../../patches");
+  const patchesRoot = bundledPatches(sparkFile);
   const pins = {};
   if (hasCamera) {
     const cameraPins = JSON.parse(fs.readFileSync(path.join(patchesRoot, "camera/upstream.json"), "utf8"));
@@ -172,6 +172,14 @@ function nativePatchInventory(sparkFile, hasCamera) {
   return { pins, patchesRoot: source?.directory ?? patchesRoot, source };
 }
 
+// Applies Spark's patch together with its fixes for the installed version, or without them where they don't fit. An
+// app's own patch often is the same fix, so it wins over them.
+function withFixes(text, fix, apply, skipped) {
+  if (!fix) return apply(text);
+  try { return apply((text ?? "") + fix); }
+  catch { skipped?.(); return apply(text); }
+}
+
 // Use the same file checks as preparation, but never write patches or receipts into node_modules.
 function appPatchIssues(root) {
   const manifestFile = path.join(root, "package.json");
@@ -181,9 +189,10 @@ function appPatchIssues(root) {
   const ownPatches = appPatchEntries(root, app);
   if (!ownPatches.length) return [];
   const req = createRequire(manifestFile);
-  let inventory;
+  let inventory, fixes = {};
   try {
     const sparkFile = req.resolve("@legendapp/spark/package.json");
+    fixes = libraryFixes(sparkFile);
     const dependencies = { ...readManifest(sparkFile).dependencies, ...app.dependencies, ...app.devDependencies, ...app.optionalDependencies };
     inventory = nativePatchInventory(sparkFile, cameraPackages.some(name => dependencies[name]));
   } catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
@@ -209,18 +218,14 @@ function appPatchIssues(root) {
     // Package-manager patches on other libraries remain the package manager's responsibility.
     if (own.thirdParty && !pin) continue;
     const packageRoot = fs.realpathSync(path.dirname(file));
-    const enabled = !!pin && app.spark?.patches?.[name] !== false;
-    const kept = path.join(packageRoot, ".spark-app.patch");
+    const enabled = app.spark?.patches?.[name] !== false, kept = file => fs.existsSync(path.join(packageRoot, file)) ? fs.readFileSync(path.join(packageRoot, file), "utf8") : undefined;
+    const text = pin && (inventory.source ? readPatch(inventory.source, pin) : fs.readFileSync(path.join(inventory.patchesRoot, pin.patch))).toString("utf8");
     try {
-      layerPatches(packageRoot, name, [
-        pin ? {
-          text: (inventory.source ? readPatch(inventory.source, pin) : fs.readFileSync(path.join(inventory.patchesRoot, pin.patch))).toString("utf8"),
-          applied: fs.existsSync(path.join(packageRoot, ".spark-base.patch")) ? fs.readFileSync(path.join(packageRoot, ".spark-base.patch"), "utf8") : undefined, apply: enabled,
-          error: relative => `${own.file} conflicts with Spark's ${name} patch at ${relative}.`,
-        } : undefined,
-        { text: own.bytes.toString("utf8"), applied: fs.existsSync(kept) ? fs.readFileSync(kept, "utf8") : undefined, apply: true,
-          error: relative => `${own.file} ${enabled ? `conflicts with Spark's ${name} patch` : "cannot apply"} at ${relative}.` },
-      ], { dryRun: true });
+      withFixes(text, enabled ? fixes[name]?.[manifest.version] : undefined, spark => layerPatches(packageRoot, name, [
+        { text: spark, applied: kept(".spark-base.patch"), apply: enabled && !!spark, error: relative => `${own.file} conflicts with Spark's ${name} patch at ${relative}.` },
+        { text: own.bytes.toString("utf8"), applied: kept(".spark-app.patch"), apply: true,
+          error: relative => `${own.file} ${enabled && pin ? `conflicts with Spark's ${name} patch` : "cannot apply"} at ${relative}.` },
+      ], { dryRun: true }));
     } catch (error) { issues.push(`${error.message}\n  Fix: ${redo}`); }
   }
   return issues;
@@ -279,19 +284,20 @@ function prepareNativePatches(root, installed = []) {
   for (const name of [...cameraPackages, ...optionalBackends]) {
     if (app.optionalDependencies?.[name] || installed.some(pkg => pkg.name === name)) dependencies[name] = true;
   }
-  const currentSource = sourceFor(root);
-  const registryPackages = currentSource ? installedRegistryPackages(root, currentSource) : [];
+  const currentSource = sourceFor(root), fixes = libraryFixes(sparkFile);
+  const libraries = { ...fixes, ...currentSource?.registry.libraries };
+  const registryPackages = Object.keys(libraries).length ? installedRegistryPackages(root, { registry: { libraries } }) : [];
   const hasCamera = cameraPackages.some(name => dependencies[name] || registryPackages.some(pkg => pkg.name === name));
   const { pins, patchesRoot, source } = nativePatchInventory(sparkFile, hasCamera);
   if (source) {
     for (const pkg of registryPackages) {
-      if (source.registry.libraries[pkg.name].kind !== "patch" || pkg.name === "react-native-nitro-modules" && !hasCamera) continue;
+      if (source.registry.libraries[pkg.name]?.kind !== "patch" || pkg.name === "react-native-nitro-modules" && !hasCamera) continue;
       dependencies[pkg.name] = true;
       pins[pkg.name] ??= source.registry.libraries[pkg.name].versions[0];
       if (!installed.some(entry => entry.root === pkg.root)) installed.push({ name: pkg.name, root: pkg.root, json: readManifest(pkg.file) });
     }
   }
-  for (const name of Object.keys(app.spark?.patches ?? {})) if (!Object.hasOwn(source?.registry.libraries ?? pins, name)) throw new SparkError(`Unknown package.json spark.patches package: ${name}`, "E_UNSUPPORTED_OPTION");
+  for (const name of Object.keys(app.spark?.patches ?? {})) if (!Object.hasOwn(source?.registry.libraries ?? pins, name) && !Object.hasOwn(fixes, name)) throw new SparkError(`Unknown package.json spark.patches package: ${name}`, "E_UNSUPPORTED_OPTION");
   const active = Object.keys(pins).filter(name => dependencies[name] ||
     (hasCamera && name === "react-native-nitro-modules") ||
     (dependencies["react-native-vision-camera"] && name === "react-native-nitro-image"));
@@ -324,6 +330,22 @@ function prepareNativePatches(root, installed = []) {
     layerPatches(packageRoot, name, [spark, text !== undefined && { text, applied, apply: !!own, error }]);
     if (!own) fs.rmSync(kept, { force: true });
     else if (applied !== text) fs.writeFileSync(kept, own.bytes);
+  };
+  // Layers Spark's patch and fixes under the app's patch. Returns what of Spark's the package now holds.
+  const layerSpark = (packageRoot, name, version, text, enabled, own, error) => {
+    const kept = path.join(packageRoot, ".spark-base.patch");
+    const applied = fs.existsSync(kept) ? fs.readFileSync(kept, "utf8") : undefined;
+    return withFixes(text, enabled ? fixes[name]?.[version] : undefined, spark => {
+      const apply = enabled && spark !== undefined;
+      // Without Spark's patch, a package manager's patch stays the package manager's.
+      if (!apply && applied === undefined && text === undefined && own?.thirdParty) return;
+      layerApp(packageRoot, name, { text: spark, applied, apply, error }, own,
+        relative => `Cannot apply ${own.file} to ${relative}${apply ? " on top of Spark's patch" : ""}. Redo it with spark patch ${name}.`);
+      if (!apply) return void fs.rmSync(kept, { force: true });
+      fs.writeFileSync(kept, spark);
+      return spark;
+    }, () => warnOnce(own ? `${own.file} changes the same lines as Spark's fixes for ${name}@${version}, so Spark leaves its fixes out. Remove from ${own.file} what Spark fixes.`
+      : `Spark's fixes for ${name}@${version} don't fit the installed copy, perhaps because another patch changes it, so Spark leaves them out.`));
   };
   const layered = new Set(), skipped = new Set();
   const queue = [appRequire, createRequire(sparkFile)].map(req => ({ req, optionalOnly: false }));
@@ -362,25 +384,33 @@ function prepareNativePatches(root, installed = []) {
       const own = appPatch(name, manifest.version);
       const ownRoot = appRoot(name, packageRoot, manifest, own);
       const enabled = !patchDisabled(root, name, file);
-      const keptSpark = path.join(packageRoot, ".spark-base.patch");
-      const appliedSpark = fs.existsSync(keptSpark) ? fs.readFileSync(keptSpark, "utf8") : undefined;
       if (!enabled) warnOnce(`Spark's ${name} patch is disabled by spark.patches in package.json; desktop support for ${name} isn't guaranteed.`);
       if (own?.thirdParty) warnOnce(`Spark applies its ${name} patch first, then ${own.file}.`);
-      layerApp(packageRoot, name,
-        { text: bytes.toString("utf8"), applied: appliedSpark, apply: enabled, error: relative => `Cannot apply Spark's ${name} patch to ${relative}. Reinstall dependencies before retrying.` },
-        own, relative => `Cannot apply ${own.file} to ${relative}${enabled ? " on top of Spark's patch" : ""}. Redo it with spark patch ${name}.`);
-      if (enabled) fs.writeFileSync(keptSpark, bytes);
-      else fs.rmSync(keptSpark, { force: true });
+      const applied = layerSpark(packageRoot, name, manifest.version, bytes.toString("utf8"), enabled, own,
+        relative => `Cannot apply Spark's ${name} patch to ${relative}. Reinstall dependencies before retrying.`);
       layered.add(name);
       stamp(file, installed, manifest => {
         if (name !== "react-native-nitro-modules" && !pin.optional) {
           manifest.spark.sdk = true;
           manifest.spark.requires = pin.requires ?? [];
         }
-        manifest.spark.dependencyPatch = { schema: 1, version: pin.version, patchHash: enabled ? hash(bytes) : undefined,
+        manifest.spark.dependencyPatch = { schema: 1, version: pin.version, patchHash: applied && hash(applied),
           appPatchHash: own && hash(own.bytes), appRoot: ownRoot, upstreamIntegrity: pin.integrity };
       });
     }
+  }
+  // Libraries for which Spark only has fixes, in the versions they were made for.
+  for (const { name, version, file, root: packageRoot } of registryPackages) {
+    if (pins[name] || !fixes[name]?.[version]) continue;
+    const own = ownPatches[name] && [undefined, version].includes(ownPatches[name].version) ? appPatch(name, version) : undefined;
+    const ownRoot = appRoot(name, packageRoot, readManifest(file), own);
+    const applied = layerSpark(packageRoot, name, version, undefined, !patchDisabled(root, name, file), own, relative => `Cannot apply Spark's fixes for ${name} to ${relative}.`);
+    layered.add(packageRoot);
+    stamp(file, installed, manifest => {
+      if (applied || own && !own.thirdParty) manifest.spark.dependencyPatch = { schema: 1, version, patchHash: applied && hash(applied), appPatchHash: own && hash(own.bytes), appRoot: ownRoot };
+      else delete manifest.spark.dependencyPatch;
+      if (!Object.keys(manifest.spark).length) delete manifest.spark;
+    });
   }
   // App patches for libraries Spark doesn't patch apply alone; package managers own their own patches.
   for (const [name, own] of Object.entries(ownPatches)) {
@@ -394,6 +424,7 @@ function prepareNativePatches(root, installed = []) {
     }
     const manifest = readManifest(file), { version } = manifest, packageRoot = fs.realpathSync(path.dirname(file));
     appPatch(name, version);
+    if (layered.has(packageRoot)) continue;
     const ownRoot = appRoot(name, packageRoot, manifest, own);
     layerApp(packageRoot, name, undefined, own, relative => `Cannot apply ${own.file} to ${relative}. Reinstall dependencies or redo it with spark patch ${name}.`);
     stamp(file, installed, manifest => { manifest.spark.dependencyPatch = { schema: 1, version, appPatchHash: hash(own.bytes), appRoot: ownRoot }; });
@@ -405,6 +436,7 @@ function prepareNativePatches(root, installed = []) {
     try { file = resolveManifest(appRequire, name); } catch { continue; }
     if (!fs.existsSync(path.join(path.dirname(file), ".spark-app.patch"))) continue;
     const packageRoot = fs.realpathSync(path.dirname(file));
+    if (layered.has(packageRoot)) continue;
     appRoot(name, packageRoot, readManifest(file));
     layerApp(packageRoot, name);
     stamp(file, installed, manifest => {

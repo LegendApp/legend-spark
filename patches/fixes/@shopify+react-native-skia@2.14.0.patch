@@ -1,0 +1,168 @@
+diff --git a/apple/MetalWindowContext.h b/apple/MetalWindowContext.h
+--- a/apple/MetalWindowContext.h
++++ b/apple/MetalWindowContext.h
+@@ -19,11 +19,11 @@ public:
+   void present() override;
+ 
+   int getWidth() override {
+-    return _layer.frame.size.width * _layer.contentsScale;
++    return _layer.drawableSize.width;
+   };
+ 
+   int getHeight() override {
+-    return _layer.frame.size.height * _layer.contentsScale;
++    return _layer.drawableSize.height;
+   };
+ 
+   void resize(int width, int height) override { _skSurface = nullptr; }
+diff --git a/apple/MetalWindowContext.mm b/apple/MetalWindowContext.mm
+--- a/apple/MetalWindowContext.mm
++++ b/apple/MetalWindowContext.mm
+@@ -22,11 +22,19 @@
+ #if !TARGET_OS_OSX
+   _layer.contentsScale = [UIScreen mainScreen].scale;
+ #else
+-  _layer.contentsScale = [NSScreen mainScreen].backingScaleFactor;
++  // Pictures and drawables use the renderer's cached density, which can
++  // differ from the screen hosting another window in the same app.
++  _layer.contentsScale = _layer.bounds.size.width > 0
++                             ? width / _layer.bounds.size.width
++                             : 1;
+ #endif // !TARGET_OS_OSX
+   _layer.pixelFormat =
+       _highBitDepth ? MTLPixelFormatRGBA16Float : MTLPixelFormatBGRA8Unorm;
++#if TARGET_OS_OSX
++  _layer.contentsGravity = kCAGravityResize;
++#else
+   _layer.contentsGravity = kCAGravityBottomLeft;
++#endif
+   _layer.drawableSize = CGSizeMake(width, height);
+   BOOL supportsWideColor = NO;
+   if (useP3ColorSpace) {
+diff --git a/apple/RNSkAppleVideo.h b/apple/RNSkAppleVideo.h
+--- a/apple/RNSkAppleVideo.h
++++ b/apple/RNSkAppleVideo.h
+@@ -1,5 +1,7 @@
+ #pragma once
+ 
++#include <memory>
++#include <mutex>
+ #include <string>
+ 
+ #include <AVFoundation/AVFoundation.h>
+@@ -20,6 +22,12 @@ namespace RNSkia {
+ 
+ class RNSkAppleVideo : public RNSkVideo {
+ private:
++  // A display link tick can still be queued on the main thread when the video is destroyed.
++  struct DisplayLinkState : std::enable_shared_from_this<DisplayLinkState> {
++    std::mutex mutex;
++    RNSkAppleVideo *video = nullptr;
++  };
++  std::shared_ptr<DisplayLinkState> _displayLinkState;
+   std::string _url;
+   AVPlayer *_player = nullptr;
+   AVPlayerItem *_playerItem = nullptr;
+diff --git a/apple/RNSkAppleVideo.mm b/apple/RNSkAppleVideo.mm
+--- a/apple/RNSkAppleVideo.mm
++++ b/apple/RNSkAppleVideo.mm
+@@ -32,6 +32,8 @@ - (void)displayLinkFired:(CADisplayLink *)sender {
+ 
+ RNSkAppleVideo::RNSkAppleVideo(std::string url, RNSkPlatformContext *context)
+     : _url(std::move(url)), _context(context) {
++  _displayLinkState = std::make_shared<DisplayLinkState>();
++  _displayLinkState->video = this;
+   setupPlayer();
+   setupDisplayLink();
+ }
+@@ -52,6 +54,10 @@ - (void)displayLinkFired:(CADisplayLink *)sender {
+     CVDisplayLinkRelease(_displayLink);
+     _displayLink = nullptr;
+   }
++  {
++    std::lock_guard<std::mutex> lock(_displayLinkState->mutex);
++    _displayLinkState->video = nullptr;
++  }
+ #endif
+   if (_endObserver) {
+     [[NSNotificationCenter defaultCenter] removeObserver:_endObserver];
+@@ -121,7 +127,8 @@ - (void)displayLinkFired:(CADisplayLink *)sender {
+ #else
+   // Create CVDisplayLink for macOS
+   CVDisplayLinkCreateWithActiveCGDisplays(&_displayLink);
+-  CVDisplayLinkSetOutputCallback(_displayLink, &displayLinkCallback, this);
++  CVDisplayLinkSetOutputCallback(_displayLink, &displayLinkCallback,
++                                 _displayLinkState.get());
+   _displayLinkRunning = false;
+ #endif
+ }
+@@ -172,10 +179,13 @@ - (void)displayLinkFired:(CADisplayLink *)sender {
+                                              CVOptionFlags flagsIn,
+                                              CVOptionFlags *flagsOut,
+                                              void *context) {
+-  RNSkAppleVideo *video = static_cast<RNSkAppleVideo *>(context);
++  auto state = static_cast<DisplayLinkState *>(context)->shared_from_this();
+   // Dispatch to main thread since video operations need to happen there
+   dispatch_async(dispatch_get_main_queue(), ^{
+-    video->onDisplayLink();
++    std::lock_guard<std::mutex> lock(state->mutex);
++    if (state->video) {
++      state->video->onDisplayLink();
++    }
+   });
+   return kCVReturnSuccess;
+ }
+diff --git a/apple/SkiaUIView.mm b/apple/SkiaUIView.mm
+--- a/apple/SkiaUIView.mm
++++ b/apple/SkiaUIView.mm
+@@ -54,6 +54,16 @@ - (void)viewWillMoveToSuperview:(NSView *)newSuperView {
+       _impl->getDrawView()->setShowDebugOverlays(_debugMode);
+       _impl->setUseP3ColorSpace(_useP3ColorSpace);
+       _impl->setHighBitDepth(_highBitDepth);
++#if TARGET_OS_OSX
++      // A recycled Fabric view can keep its bounds without another layout.
++      // Initialize the new Metal surface from those bounds on attachment.
++      if (!NSIsEmptyRect(self.bounds)) {
++        [CATransaction begin];
++        [CATransaction setDisableActions:YES];
++        _impl->setSize(self.bounds.size.width, self.bounds.size.height);
++        [CATransaction commit];
++      }
++#endif
+     }
+   }
+ }
+diff --git a/apple/ViewScreenshotService.mm b/apple/ViewScreenshotService.mm
+--- a/apple/ViewScreenshotService.mm
++++ b/apple/ViewScreenshotService.mm
+@@ -5,6 +5,9 @@
+ #pragma clang diagnostic push
+ #pragma clang diagnostic ignored "-Wdocumentation"
+ 
++#if TARGET_OS_OSX
++#include "include/utils/mac/SkCGUtils.h"
++#endif
+ #include "include/core/SkData.h"
+ 
+ #pragma clang diagnostic pop
+@@ -89,7 +92,19 @@ - (instancetype)initWithViewRegistry:(RCTViewRegistry *)viewRegistry {
+   // ... and then create the SkImage itself!
+   return SkImages::RasterFromData(info, skData, bytesPerRow);
+ #else
+-  return nullptr;
++  NSView *view = [_viewRegistry viewForReactTag:viewTag];
++  if (view == nil || NSIsEmptyRect(view.bounds)) {
++    return nullptr;
++  }
++
++  NSBitmapImageRep *bitmap =
++      [view bitmapImageRepForCachingDisplayInRect:view.bounds];
++  if (bitmap == nil) {
++    return nullptr;
++  }
++  [view cacheDisplayInRect:view.bounds toBitmapImageRep:bitmap];
++  CGImageRef image = bitmap.CGImage;
++  return image == nil ? nullptr : SkMakeImageFromCGImage(image);
+ #endif // !TARGET_OS_OSX
+ }
+ 

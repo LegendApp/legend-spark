@@ -1,0 +1,555 @@
+diff --git a/Libraries/Animated/shouldUseTurboAnimatedModule.js b/Libraries/Animated/shouldUseTurboAnimatedModule.js
+--- a/Libraries/Animated/shouldUseTurboAnimatedModule.js
++++ b/Libraries/Animated/shouldUseTurboAnimatedModule.js
+@@ -15,7 +15,10 @@ function shouldUseTurboAnimatedModule(): boolean {
+   if (ReactNativeFeatureFlags.cxxNativeAnimatedEnabled()) {
+     return false;
+   } else {
+-    return Platform.OS === 'ios' && global.RN$Bridgeless === true;
++    return (
++      (Platform.OS === 'ios' || Platform.OS === 'macos') &&
++      global.RN$Bridgeless === true
++    );
+   }
+ }
+ 
+diff --git a/Libraries/Components/Pressable/Pressable.js b/Libraries/Components/Pressable/Pressable.js
+--- a/Libraries/Components/Pressable/Pressable.js
++++ b/Libraries/Components/Pressable/Pressable.js
+@@ -483,6 +483,12 @@ function Pressable({
+     <View
+       {...restPropsWithDefaults}
+       {...eventHandlers}
++      // [macOS] The native view offers VoiceOver a press only while there is an onClick.
++      onClick={
++        onPress == null && onPressIn == null
++          ? undefined
++          : eventHandlers?.onClick
++      }
+       ref={mergedRef}
+       style={typeof style === 'function' ? style({pressed}) : style}
+       collapsable={false}>
+diff --git a/Libraries/Pressability/Pressability.js b/Libraries/Pressability/Pressability.js
+--- a/Libraries/Pressability/Pressability.js
++++ b/Libraries/Pressability/Pressability.js
+@@ -578,10 +578,14 @@ export default class Pressability {
+           return;
+         }
+ 
+-        const {onPress, disabled} = this._config;
+-        if (onPress != null && disabled !== true) {
+-          onPress(event);
++        // [macOS An accessibility press takes the whole path of a click, as the keys below do.
++        const {onPress, onPressIn, onPressOut, disabled} = this._config;
++        if (disabled !== true) {
++          onPressIn?.(event);
++          onPress?.(event);
++          onPressOut?.(event);
+         }
++        // macOS]
+       },
+     };
+ 
+diff --git a/Libraries/Text/TextInput/Multiline/RCTUITextView.mm b/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
+--- a/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
++++ b/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
+@@ -659,7 +659,9 @@ - (void)deleteBackward {
+ }
+ #else // [macOS
+ - (BOOL)performKeyEquivalent:(NSEvent *)event {
+-  if (self.window.firstResponder == self && !self.hasMarkedText && ![self.textInputDelegate textInputShouldHandleKeyEvent:event]) {
++  // Text that is only displayed has no delegate, so JS cannot have taken the key and the menu still needs it.
++  if (self.window.firstResponder == self && !self.hasMarkedText && self.textInputDelegate &&
++      ![self.textInputDelegate textInputShouldHandleKeyEvent:event]) {
+     return YES;
+   }
+ 
+diff --git a/Libraries/Text/TextInput/RCTBackedTextInputDelegateAdapter.mm b/Libraries/Text/TextInput/RCTBackedTextInputDelegateAdapter.mm
+--- a/Libraries/Text/TextInput/RCTBackedTextInputDelegateAdapter.mm
++++ b/Libraries/Text/TextInput/RCTBackedTextInputDelegateAdapter.mm
+@@ -239,7 +239,8 @@ - (BOOL)control:(NSControl *)control textView:(NSTextView *)fieldEditor doComman
+   // enter/return
+   if (commandSelector == @selector(insertNewline:) || commandSelector == @selector(insertNewlineIgnoringFieldEditor:)) {
+     [self textFieldDidEndEditingOnExit];
+-    if ([textInputDelegate textInputShouldSubmitOnReturn]) {
++    // Only blurAndSubmit ends editing; submit keeps the field focused, as on iOS.
++    if ([textInputDelegate textInputShouldSubmitOnReturn] && [textInputDelegate textInputShouldReturn]) {
+       [[_backedTextInputView window] makeFirstResponder:nil];
+     }
+     commandHandled = YES;
+diff --git a/Libraries/Text/TextInput/Singleline/RCTUITextField.mm b/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
+--- a/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
++++ b/Libraries/Text/TextInput/Singleline/RCTUITextField.mm
+@@ -171,6 +171,15 @@ - (void)setAccessibilityElement:(BOOL)isAccessibilityElement
+   // inside the component.
+ }
+ 
++#if TARGET_OS_OSX // [macOS
++// AppKit exposes the field's cell, not the field, as the text field element, so the label must reach the cell.
++- (void)setAccessibilityLabel:(NSString *)accessibilityLabel
++{
++  [super setAccessibilityLabel:accessibilityLabel];
++  self.cell.accessibilityLabel = accessibilityLabel;
++}
++#endif // macOS]
++
+ #pragma mark - Properties
+ 
+ - (void)setAcceptDragAndDropTypes:(NSArray<NSString *> *)acceptDragAndDropTypes
+@@ -662,6 +671,12 @@ - (NSRange)selectedTextRange
+ {
+   return [[self currentEditor] selectedRange];
+ }
++
++// AppKit's text field has no `selectAll:`. Its field editor holds the text while it has the focus.
++- (void)selectAll:(id)sender
++{
++  [[self currentEditor] selectAll:sender];
++}
+ #endif // macOS]
+ 
+ #pragma mark - Layout
+diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+--- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+@@ -322,7 +322,6 @@ - (void)setContentInset:(UIEdgeInsets)contentInset
+ 
+   _contentInset = contentInset;
+   _scrollView.contentInset = contentInset;
+-  _scrollView.scrollIndicatorInsets = contentInset;
+ }
+ #endif // macOS]
+ 
+diff --git a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+--- a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+@@ -769,6 +769,15 @@ - (void)submitOnKeyDownIfNeeded:(nonnull NSEvent *)event
+   }
+ }
+ 
++- (BOOL)hasKeyDownEventOrKeyUpEvent:(NSString *)key
++{
++  const auto keyName = RCTStringFromNSString(key);
++  const auto &props = static_cast<const TextInputProps &>(*_props);
++  const auto matchesKey = [&keyName](const auto &event) { return event.key == keyName; };
++  return std::any_of(props.keyDownEvents.cbegin(), props.keyDownEvents.cend(), matchesKey) ||
++      std::any_of(props.keyUpEvents.cbegin(), props.keyUpEvents.cend(), matchesKey);
++}
++
+ - (void)textInputDidCancel
+ {
+   if (_eventEmitter) {
+@@ -972,7 +981,10 @@ - (void)focus
+   NSResponder *responder = [_backedTextInputView respondsToSelector:@selector(responder)]
+       ? _backedTextInputView.responder
+       : (NSResponder *)_backedTextInputView;
+-  [window makeFirstResponder:responder];
++  // A click also focuses a field that is being edited. Its field editor has the focus then, and taking it ends the editing.
++  if (![responder isKindOfClass:[NSTextField class]] || [(NSTextField *)responder currentEditor] == nil) {
++    [window makeFirstResponder:responder];
++  }
+ #endif // macOS]
+ 
+   const auto &props = static_cast<const TextInputProps &>(*_props);
+diff --git a/React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm
+--- a/React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm
+@@ -45,6 +45,13 @@
+ 
+ const CGFloat BACKGROUND_COLOR_ZPOSITION = -1024.0f;
+ 
++#if TARGET_OS_OSX // [macOS
++static BOOL RCTIsTab(const ViewProps &props)
++{
++  return props.role != Role::None ? props.role == Role::Tab : props.accessibilityRole == "tab";
++}
++#endif // macOS]
++
+ @implementation RCTViewComponentView {
+   RCTPlatformColor *_backgroundColor; // [macOS]
+   CALayer *_backgroundColorLayer;
+@@ -530,6 +537,15 @@ - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &
+ #endif // macOS]
+   }
+ 
++#if TARGET_OS_OSX // [macOS
++  // AppKit's tabs announce that they were selected as a change of value.
++  if (RCTIsTab(newViewProps) &&
++      oldViewProps.accessibilityState.value_or(AccessibilityState{}).selected !=
++          newViewProps.accessibilityState.value_or(AccessibilityState{}).selected) {
++    NSAccessibilityPostNotification(self, NSAccessibilityValueChangedNotification);
++  }
++#endif // macOS]
++
+ #if !TARGET_OS_OSX // [macOS]
+   // `accessibilityState`
+   if (oldViewProps.accessibilityState != newViewProps.accessibilityState) {
+@@ -1124,7 +1140,8 @@ - (RCTUIView *)currentContainerView // [macOS]
+ 
+   if (_useCustomContainerView) {
+     if (!_containerView) {
+-      _containerView = [[RCTPlatformView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, self.bounds.size.height)]; // [macOS]
++      // Flipped, and takes children by index, which a plain NSView does not. A recycled view mounts into it.
++      _containerView = [[RCTUIView alloc] initWithFrame:CGRectMake(0, 0, self.bounds.size.width, self.bounds.size.height)]; // [macOS]
+       for (RCTPlatformView *subview = nullptr in effectiveContentView.subviews) { // [macOS]
+         [_containerView addSubview:subview];
+       }
+@@ -1719,6 +1736,12 @@ - (NSString *)accessibilityValue
+   const auto &props = static_cast<const ViewProps &>(*_props);
+   const auto accessibilityState = props.accessibilityState.value_or(AccessibilityState{});
+ 
++#if TARGET_OS_OSX // [macOS
++  if (RCTIsTab(props)) {
++    return (id) @(accessibilityState.selected);
++  }
++#endif // macOS]
++
+   // Handle Switch.
+ #if !TARGET_OS_OSX // [macOS]
+   if ((self.accessibilityTraits & AccessibilityTraitSwitch) == AccessibilityTraitSwitch) {
+@@ -1868,6 +1891,39 @@ - (BOOL)didActivateAccessibilityCustomAction:(UIAccessibilityCustomAction *)acti
+ }
+ 
+ #if TARGET_OS_OSX // [macOS
++- (BOOL)handlesAccessibilityPress
++{
++  return _eventEmitter && _props->hostPlatformEvents[HostPlatformViewEvents::Offset::Click] &&
++      !_props->accessibilityState.value_or(AccessibilityState{}).disabled;
++}
++
++- (BOOL)isAccessibilitySelectorAllowed:(SEL)selector
++{
++  return selector == @selector(accessibilityPerformPress) ? [self handlesAccessibilityPress]
++                                                          : [super isAccessibilitySelectorAllowed:selector];
++}
++
++- (BOOL)accessibilityPerformPress
++{
++  if (![self handlesAccessibilityPress]) {
++    return NO;
++  }
++  // Without a pointerType this is an accessibility click, the only click Pressability runs onPress for.
++  _eventEmitter->dispatchEvent("click");
++  return YES;
++}
++
++// AppKit's tabs are radio buttons with a subrole, and their value says whether they are selected.
++- (NSAccessibilityRole)accessibilityRole
++{
++  return RCTIsTab(*_props) ? NSAccessibilityRadioButtonRole : [super accessibilityRole];
++}
++
++- (NSAccessibilitySubrole)accessibilitySubrole
++{
++  return RCTIsTab(*_props) ? NSAccessibilityTabButtonSubrole : [super accessibilitySubrole];
++}
++
+ - (void)handleCommand:(const NSString *)commandName args:(const NSArray *)args
+ {
+   if ([commandName isEqualToString:@"focus"]) {
+diff --git a/React/Fabric/RCTSurfaceTouchHandler.mm b/React/Fabric/RCTSurfaceTouchHandler.mm
+--- a/React/Fabric/RCTSurfaceTouchHandler.mm
++++ b/React/Fabric/RCTSurfaceTouchHandler.mm
+@@ -249,7 +249,13 @@ - (void)detachFromView:(RCTPlatformView *)view // [macOS]
+ - (void)_registerTouches:(NSSet<RCTUITouch *> *)touches // [macOS]
+ {
+   for (RCTUITouch *touch in touches) { // [macOS]
+-		auto activeTouch = CreateTouchWithUITouch(touch, _rootComponentView, _viewOriginOffset);
++#if TARGET_OS_OSX
++    // A duplicate down must not consume an ID that emplace cannot retain.
++    if (_activeTouches.find(touch.eventNumber) != _activeTouches.end()) {
++      continue;
++    }
++#endif
++    auto activeTouch = CreateTouchWithUITouch(touch, _rootComponentView, _viewOriginOffset);
+     activeTouch.touch.identifier = _identifierPool.dequeue();
+ #if !TARGET_OS_OSX // [macOS]
+     _activeTouches.emplace(touch, activeTouch);
+@@ -445,6 +451,11 @@ - (void)mouseDown:(NSEvent *)event
+ {
+   [super mouseDown:event];
+ 
++  // AppKit text selection can consume mouseUp in a nested tracking loop.
++  // A fresh click starts a new mouse gesture: cancel any abandoned press
++  // before allocating another identifier from the fixed-size pool.
++  [self _cancelActiveTouches];
++
+   {
+     NSSet* touches = [NSSet setWithObject:event];
+     [self _registerTouches:touches]; // [macOS]
+@@ -462,9 +473,14 @@ - (void)rightMouseDown:(NSEvent *)event
+ {
+   [super rightMouseDown:event];
+ 
++  // AppKit text selection can consume mouseUp in a nested tracking loop.
++  // A fresh click starts a new mouse gesture: cancel any abandoned press
++  // before allocating another identifier from the fixed-size pool.
++  [self _cancelActiveTouches];
++
+   {
+     NSSet* touches = [NSSet setWithObject:event];
+-		[self _registerTouches:touches]; // [macOS]
++    [self _registerTouches:touches]; // [macOS]
+     [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchStart];
+ 
+     if (self.state == NSGestureRecognizerStatePossible) {
+@@ -479,6 +495,11 @@ - (void)mouseDragged:(NSEvent *)event
+ {
+   [super mouseDragged:event];
+ 
++  // Ignore trailing events for a mouse sequence that was already cancelled.
++  if (_activeTouches.find(event.eventNumber) == _activeTouches.end()) {
++    return;
++  }
++
+   NSSet* touches = [NSSet setWithObject:event];
+   [self _updateTouches:touches]; // [macOS]
+   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchMove];
+@@ -490,6 +511,11 @@ - (void)rightMouseDragged:(NSEvent *)event
+ {
+   [super rightMouseDragged:event];
+ 
++  // Ignore trailing events for a mouse sequence that was already cancelled.
++  if (_activeTouches.find(event.eventNumber) == _activeTouches.end()) {
++    return;
++  }
++
+   NSSet* touches = [NSSet setWithObject:event];
+   [self _updateTouches:touches]; // [macOS]
+   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchMove];
+@@ -501,6 +527,11 @@ - (void)mouseUp:(NSEvent *)event
+ {
+   [super mouseUp:event];
+ 
++  // Ignore trailing events for a mouse sequence that was already cancelled.
++  if (_activeTouches.find(event.eventNumber) == _activeTouches.end()) {
++    return;
++  }
++
+   NSSet* touches = [NSSet setWithObject:event];
+   [self _updateTouches:touches]; // [macOS]
+   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchEnd];
+@@ -513,6 +544,11 @@ - (void)rightMouseUp:(NSEvent *)event
+ {
+   [super rightMouseUp:event];
+ 
++  // Ignore trailing events for a mouse sequence that was already cancelled.
++  if (_activeTouches.find(event.eventNumber) == _activeTouches.end()) {
++    return;
++  }
++
+   NSSet* touches = [NSSet setWithObject:event];
+   [self _updateTouches:touches]; // [macOS]
+   [self _dispatchActiveTouches:[self _activeTouchesFromTouches:touches] eventType:RCTTouchEventTypeTouchEnd];
+@@ -526,7 +562,11 @@ - (void)rightMouseUp:(NSEvent *)event
+ - (void)reset
+ {
+   [super reset];
++  [self _cancelActiveTouches];
++}
+ 
++- (void)_cancelActiveTouches
++{
+   if (!_activeTouches.empty()) {
+     std::vector<ActiveTouch> activeTouches;
+     activeTouches.reserve(_activeTouches.size());
+@@ -539,8 +579,10 @@ - (void)reset
+ 
+     // Force-unregistering all the touches.
+     _activeTouches.clear();
+-    _identifierPool.reset();
+   }
++  // Reset even if the map is empty: older duplicate registrations could
++  // consume an identifier without inserting a corresponding active touch.
++  _identifierPool.reset();
+ }
+ 
+ - (BOOL)canPreventGestureRecognizer:(__unused UIGestureRecognizer *)preventedGestureRecognizer
+diff --git a/ReactCommon/react/renderer/core/ShadowNode.cpp b/ReactCommon/react/renderer/core/ShadowNode.cpp
+--- a/ReactCommon/react/renderer/core/ShadowNode.cpp
++++ b/ReactCommon/react/renderer/core/ShadowNode.cpp
+@@ -140,13 +140,21 @@ std::shared_ptr<ShadowNode> ShadowNode::clone(
+     const ShadowNodeFragment& fragment) const {
+   const auto& family = *family_;
+   const auto& componentDescriptor = family.componentDescriptor_;
+-  if (family.nativeProps_DEPRECATED != nullptr) {
++  // Snapshot under the same lock as writers; never hold it while cloning children.
++  std::unique_ptr<folly::dynamic> nativeProps;
++  {
++    std::lock_guard<std::mutex> lock(family.nativePropsMutex_);
++    if (family.nativeProps_DEPRECATED) {
++      nativeProps = std::make_unique<folly::dynamic>(*family.nativeProps_DEPRECATED);
++    }
++  }
++  if (nativeProps != nullptr) {
+     auto propsParserContext = PropsParserContext{family_->getSurfaceId(), {}};
+     if (fragment.props == ShadowNodeFragment::propsPlaceholder()) {
+       // Clone existing `props_` with `family.nativeProps_DEPRECATED` to apply
+       // previously set props via `setNativeProps` API.
+       auto props = componentDescriptor.cloneProps(
+-          propsParserContext, props_, RawProps(*family.nativeProps_DEPRECATED));
++          propsParserContext, props_, RawProps(*nativeProps));
+       auto clonedNode = componentDescriptor.cloneShadowNode(
+           *this,
+           {.props = props,
+diff --git a/ReactCommon/react/renderer/core/ShadowNodeFamily.h b/ReactCommon/react/renderer/core/ShadowNodeFamily.h
+--- a/ReactCommon/react/renderer/core/ShadowNodeFamily.h
++++ b/ReactCommon/react/renderer/core/ShadowNodeFamily.h
+@@ -8,6 +8,7 @@
+ #pragma once
+ 
+ #include <memory>
++#include <mutex>
+ #include <shared_mutex>
+ 
+ #include <react/renderer/core/EventEmitter.h>
+@@ -113,6 +114,8 @@ class ShadowNodeFamily final : public jsi::NativeState {
+    * not used. It is used to backport setNativeProps API from the old
+    * architecture and will be removed in the future.
+    */
++  // setNativeProps on JS and animation commits on UI can access this concurrently.
++  mutable std::mutex nativePropsMutex_;
+   mutable std::unique_ptr<folly::dynamic> nativeProps_DEPRECATED;
+ 
+   /**
+diff --git a/ReactCommon/react/renderer/mounting/ShadowTree.cpp b/ReactCommon/react/renderer/mounting/ShadowTree.cpp
+--- a/ReactCommon/react/renderer/mounting/ShadowTree.cpp
++++ b/ReactCommon/react/renderer/mounting/ShadowTree.cpp
+@@ -247,32 +247,71 @@ std::shared_ptr<const MountingCoordinator> ShadowTree::getMountingCoordinator()
+   return mountingCoordinator_;
+ }
+ 
++/*
++ * The nodes that layout gives a frame: it stops at a hidden node.
++ */
++static void collectLaidOutNodes(
++    const ShadowNode& parent,
++    std::vector<const LayoutableShadowNode*>& nodes) {
++  for (const auto& child : parent.getChildren()) {
++    const auto* node = dynamic_cast<const LayoutableShadowNode*>(child.get());
++    if (node == nullptr || node->getLayoutMetrics() == EmptyLayoutMetrics) {
++      continue;
++    }
++    nodes.push_back(node);
++    if (node->getLayoutMetrics().displayType != DisplayType::None) {
++      collectLaidOutNodes(*child, nodes);
++    }
++  }
++}
++
+ CommitStatus ShadowTree::commit(
+     const ShadowTreeCommitTransaction& transaction,
+     const CommitOptions& commitOptions) const {
+-  [[maybe_unused]] int attempts = 0;
++  int attempts = 0;
++
++  // A failed attempt has laid out nodes that the next one reuses, and that one
++  // no longer finds them changed. Send their layout events here. Emitters skip
++  // a frame they have already sent.
++  auto finish = [&](CommitStatus status) {
++    if (status == CommitStatus::Succeeded && attempts > 0) {
++      auto revision = getCurrentRevision();
++      while (true) {
++        std::vector<const LayoutableShadowNode*> nodes{};
++        collectLaidOutNodes(*revision.rootShadowNode, nodes);
++        emitLayoutEvents(nodes);
++
++        // Another thread can have committed newer frames in the meantime.
++        auto latest = getCurrentRevision();
++        if (latest.number == revision.number) {
++          break;
++        }
++        revision = std::move(latest);
++      }
++    }
++    return status;
++  };
+ 
+   if (ReactNativeFeatureFlags::preventShadowTreeCommitExhaustion()) {
+     while (attempts < MAX_COMMIT_ATTEMPTS_BEFORE_LOCKING) {
+       auto status = tryCommit(transaction, commitOptions);
+       if (status != CommitStatus::Failed) {
+-        return status;
++        return finish(status);
+       }
+       attempts++;
+     }
+ 
+     {
+       std::unique_lock lock(commitMutexRecursive_);
+-      return tryCommit(transaction, commitOptions);
++      return finish(tryCommit(transaction, commitOptions));
+     }
+   } else {
+     while (true) {
+-      attempts++;
+-
+       auto status = tryCommit(transaction, commitOptions);
+       if (status != CommitStatus::Failed) {
+-        return status;
++        return finish(status);
+       }
++      attempts++;
+ 
+       // After multiple attempts, we failed to commit the transaction.
+       // Something internally went terribly wrong.
+diff --git a/ReactCommon/react/renderer/uimanager/UIManager.cpp b/ReactCommon/react/renderer/uimanager/UIManager.cpp
+--- a/ReactCommon/react/renderer/uimanager/UIManager.cpp
++++ b/ReactCommon/react/renderer/uimanager/UIManager.cpp
+@@ -120,6 +120,7 @@ std::shared_ptr<ShadowNode> UIManager::cloneNode(
+   auto props = ShadowNodeFragment::propsPlaceholder();
+ 
+   if (!rawProps.isEmpty()) {
++    std::lock_guard<std::mutex> lock(family.nativePropsMutex_);
+     if (family.nativeProps_DEPRECATED != nullptr) {
+       // 1. update the nativeProps_DEPRECATED props.
+       //
+@@ -428,19 +429,22 @@ void UIManager::setNativeProps_DEPRECATED(
+     const std::shared_ptr<const ShadowNode>& shadowNode,
+     RawProps rawProps) const {
+   auto& family = shadowNode->getFamily();
+-  if (family.nativeProps_DEPRECATED) {
+-    // Values in `rawProps` patch (take precedence over)
+-    // `nativeProps_DEPRECATED`. For example, if both `nativeProps_DEPRECATED`
+-    // and `rawProps` contain key 'A'. Value from `rawProps` overrides what was
+-    // previously in `nativeProps_DEPRECATED`.
+-    family.nativeProps_DEPRECATED =
+-        std::make_unique<folly::dynamic>(mergeDynamicProps(
+-            *family.nativeProps_DEPRECATED,
+-            (folly::dynamic)rawProps,
+-            NullValueStrategy::Override));
+-  } else {
+-    family.nativeProps_DEPRECATED =
+-        std::make_unique<folly::dynamic>((folly::dynamic)rawProps);
++  {
++    std::lock_guard<std::mutex> lock(family.nativePropsMutex_);
++    if (family.nativeProps_DEPRECATED) {
++      // Values in `rawProps` patch (take precedence over)
++      // `nativeProps_DEPRECATED`. For example, if both `nativeProps_DEPRECATED`
++      // and `rawProps` contain key 'A'. Value from `rawProps` overrides what was
++      // previously in `nativeProps_DEPRECATED`.
++      family.nativeProps_DEPRECATED =
++          std::make_unique<folly::dynamic>(mergeDynamicProps(
++              *family.nativeProps_DEPRECATED,
++              (folly::dynamic)rawProps,
++              NullValueStrategy::Override));
++    } else {
++      family.nativeProps_DEPRECATED =
++          std::make_unique<folly::dynamic>((folly::dynamic)rawProps);
++    }
+   }
+ 
+   shadowTreeRegistry_.visit(
+@@ -469,7 +473,11 @@ void UIManager::setNativeProps_DEPRECATED(
+ 
+               return std::static_pointer_cast<RootShadowNode>(rootNode);
+             },
+-            {/* default commit options */});
++            // setNativeProps is called from JS. Mount at the end of the
++            // event loop tick, like React commits, so this commit doesn't
++            // flush an intermediate React revision to the screen before
++            // layout effects correct it.
++            {.mountSynchronously = false});
+       });
+ }
+ 

@@ -1,0 +1,14 @@
+diff --git a/react-native.config.js b/react-native.config.js
+--- a/react-native.config.js
++++ b/react-native.config.js
+@@ -5,7 +5,9 @@ module.exports = {
+         libraryName: 'lottiereactnative',
+         componentDescriptors: ['LottieAnimationViewComponentDescriptor'],
+       },
+-      macos: null,
++      macos: {
++        podspecPath: './lottie-react-native.podspec',
++      },
+       windows: null,
+     },
+   },

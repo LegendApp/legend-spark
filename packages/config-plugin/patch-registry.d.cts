@@ -18,3 +18,5 @@ export function patchSourceSHA(root: string): string;
 export function hash(bytes: string | Uint8Array): string;
 export function patchDisabled(root: string, name: string, file?: string): boolean;
 export function readPatch(source: RegistrySource, entry: RegistryVersion): Buffer;
+export function bundledPatches(sparkFile: string): string;
+export function libraryFixes(sparkFile: string): Record<string, Record<string, string>>;

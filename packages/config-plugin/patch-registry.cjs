@@ -77,8 +77,7 @@ function bundledSource(root) {
   if (!sparkFile) return undefined;
   const spark = read(sparkFile);
   if (!spark.spark?.bundledModuleRoot && fs.realpathSync(sparkFile) !== fs.realpathSync(path.resolve(__dirname, "../desktop/package.json"))) return undefined;
-  const directory = spark.spark?.bundledModuleRoot ? path.join(path.dirname(sparkFile), "patches") : path.resolve(__dirname, "../../patches");
-  const file = path.join(directory, "registry.json");
+  const directory = bundledPatches(sparkFile), file = path.join(directory, "registry.json");
   if (!fs.existsSync(file)) return undefined;
   return { registry: validateRegistry(read(file)), directory, sha: "bundled", sparkVersion: spark.version, sparkFile: fs.realpathSync(sparkFile) };
 }
@@ -183,6 +182,21 @@ async function fetchRegistry(root, { fetcher = globalThis.fetch, cache = path.jo
   sources.set(bundled.sparkFile, source);
   return source;
 }
+function bundledPatches(sparkFile) {
+  return read(sparkFile).spark?.bundledModuleRoot ? path.join(path.dirname(sparkFile), "patches") : path.resolve(__dirname, "../../patches");
+}
+
+// General fixes for libraries that also work without them: patches/fixes/<name>@<version>.patch, with + for / in
+// scoped names. They come with Spark, not from the registry, because older versions of Spark read that too and would
+// refuse other versions of these libraries. Returns the patches by name, then version.
+function libraryFixes(sparkFile) {
+  const fixes = {}, directory = path.join(bundledPatches(sparkFile), "fixes");
+  for (const entry of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
+    const match = /^(.+)@([^@]+)\.patch$/.exec(entry);
+    if (match) (fixes[match[1].replace("+", "/")] ??= {})[match[2]] = fs.readFileSync(path.join(directory, entry), "utf8");
+  }
+  return fixes;
+}
 function installedRegistryPackages(root, source) {
   const found = [], visited = new Set(), queue = [{ file: path.join(root, "package.json"), app: true }];
   while (queue.length) {
@@ -228,12 +242,13 @@ function registryFindings(root, source = sourceFor(root)) {
   if (!source) return [];
   const app = read(path.join(root, "package.json"));
   validatePackageSettings(app.spark, root);
-  for (const name of Object.keys(app.spark?.patches ?? {})) if (!Object.hasOwn(source.registry.libraries, name)) throw new Error(`Unknown package.json spark.patches package: ${name}`);
+  const known = { ...libraryFixes(source.sparkFile), ...source.registry.libraries };
+  for (const name of Object.keys(app.spark?.patches ?? {})) if (!Object.hasOwn(known, name)) throw new Error(`Unknown package.json spark.patches package: ${name}`);
   const findings = [];
   for (const pkg of installedRegistryPackages(root, source)) {
     const owner = sharedRoot(root, pkg.file), settings = read(path.join(owner, "package.json")).spark;
     validatePackageSettings(settings, owner);
-    for (const name of Object.keys(settings?.patches ?? {})) if (!Object.hasOwn(source.registry.libraries, name)) throw new Error(`Unknown package.json spark.patches package: ${name}`);
+    for (const name of Object.keys(settings?.patches ?? {})) if (!Object.hasOwn(known, name)) throw new Error(`Unknown package.json spark.patches package: ${name}`);
     if (patchDisabled(root, pkg.name, pkg.file)) continue;
     const library = source.registry.libraries[pkg.name];
     const selected = selectPatch(library, pkg.version, source.sparkVersion);
@@ -315,4 +330,4 @@ async function ensurePatchRegistry(root, options = {}) {
   assertRegistryVersions(root);
 }
 function patchSourceSHA(root) { return sourceFor(root)?.sha ?? "bundled"; }
-module.exports = { validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, hash };
+module.exports = { validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };

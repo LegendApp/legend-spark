@@ -115,7 +115,7 @@ configuration belongs to the upstream tool; unknown Spark options reject.
 Application settings live in `desktop.config.json` or Expo's `extra.spark`, rather
 than `package.json.spark`. The latter holds native-package metadata and patch
 selection. Unknown metadata keys and malformed dependency lists reject during
-package discovery. `spark.patches` maps Spark-patched package names to booleans;
+package discovery. `spark.patches` maps the names of packages that Spark patches or [fixes](external-libraries.md#library-fixes) to booleans;
 misspelled package names and nonboolean values reject before patch files change.
 
 `nativeModules: true` is a native-package marker; codegen owns binding names.
