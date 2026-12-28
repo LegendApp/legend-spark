@@ -33,6 +33,18 @@ test("corrupt on-disk JSON rejects, preserves bytes and can be explicitly replac
   await expect(store.get("key")).rejects.toThrow(); expect(values.get("key")).toBe("{broken");
   await store.set("key", 42); expect(await store.get("key")).toBe(42);
 });
+test("a file that can't be read for a moment isn't taken for a missing one", async () => {
+  const { store, storage, values } = fixture(); values.set("key", "41"); const read = storage.read, busy = Object.assign(new Error("busy"), { code: "E_PERMISSION" });
+  storage.read = async () => { throw busy; };
+  await expect(store.get("key")).rejects.toBe(busy);
+  await expect(store.update("key", () => 0)).rejects.toBe(busy);
+  expect(values.get("key")).toBe("41");
+  storage.read = read; expect(await store.update("key", value => value as number + 1)).toBe(42);
+});
+test("damaged data survives an update", async () => {
+  const { store, values } = fixture(); values.set("key", "{broken");
+  await expect(store.update("key", () => 0)).rejects.toThrow(); expect(values.get("key")).toBe("{broken");
+});
 test("independent keys do not block each other", async () => {
   const { store } = fixture(); let release!: () => void;
   const pending = store.update("slow", () => new Promise<number>(resolve => { release = () => resolve(1); }));

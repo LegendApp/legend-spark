@@ -22,6 +22,15 @@ test.each(["{broken", "", "undefined", '"wrong shape"'])("load failure preserves
   expect(storage.write).not.toHaveBeenCalled(); expect(storage.remove).not.toHaveBeenCalled();
 });
 
+test("a file that can't be read for a moment keeps its contents and loads later", async () => {
+  const { values, storage } = fixture("41"), busy = Object.assign(new Error("busy"), { code: "E_PERMISSION" });
+  vi.mocked(storage.read).mockRejectedValueOnce(busy);
+  const options = { path, storage, initialValue: 1, decode: number, saveDefault: true };
+  await expect(createObservableFile(options)).rejects.toMatchObject({ message: "busy" });
+  expect(values.get(path)).toBe("41"); expect(storage.write).not.toHaveBeenCalled();
+  const file = await createObservableFile(options); expect(file.value$.peek()).toBe(41); await file.close();
+});
+
 test("missing uses a copied default; null, false, zero and empty string roundtrip", async () => {
   for (const value of [null, false, 0, ""]) {
     const { storage, values } = fixture();
