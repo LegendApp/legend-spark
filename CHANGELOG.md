@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- patches: Spark fixes the exact versions it uses of React Native macOS, Worklets, Screens, WebGPU, Skia, Lottie, Enriched Markdown and React DevTools. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).
+- cli: Every macOS build checks Spark's edits of React Native macOS and Expo by the files' contents, so a reinstall can't drop them. A change in any patched file rebuilds the app.
+- [Behavior change] cli: `spark package` stops before signing if a file in the app names your home folder, except where `CI` is set. Release and Runner builds use relative source paths, and Spark's own archives no longer contain any of the packager's folders.
+- [Behavior change] app: Windows asks the quit guards before a sign-out or shutdown, and waits up to ten minutes for a close or quit guard. An app whose hidden main window has no visible window left quits with its last window.
+- app: Files on Windows network paths open. An open request that can't be read is skipped and logged instead of blocking the others.
+- processes: Windows keeps the result of a program that ends before its input is closed.
+- cli: A failing native method on Windows rejects with a real `Error` that has a message, code and stack.
+- ui: Windows drop targets work in scrolled views, and a drag that leaves the window or is cancelled ends.
+- files: Add `listEntries`, `FileInfo.identity` and `trash(path, { expectedIdentity })`, which leaves a file alone if it was replaced since the app read it (macOS).
+- ui: macOS `Sidebar` items accept symbols, colors, indentation and disclosures. Rows report presses, context menus and dropped files, and lists can use the `inset` style.
+- ui: `SidebarSplitView` can tint its glass, extend content glass under the sidebar, color its divider and hold the startup shell until content is ready (macOS).
+- [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
+- menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
+- windows: Open a macOS window directly behind another one with `showBehind`, without taking its focus. New Windows windows are drawn in their own background color and carry the app's icon.
+
 ## 0.0.11
 
 macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
