@@ -4,6 +4,7 @@ const { gate } = require("./metro-gate.cjs");
 const { entries, analyzeEntryGraph, appEntryPlan } = require("./app-entry-selection.cjs");
 const ENTRY = "@legendapp/spark/runtime-entry";
 const APP_ENTRY = "@legendapp/spark/app-entry";
+const WINDOWS_REGISTRY = "@legendapp/spark/windows-turbo-module-registry";
 
 // Production discovery omits the registry: otherwise scanning an unused task
 // would itself make that task (and all its native dependencies) reachable.
@@ -42,6 +43,18 @@ function withAppEntry(config, root, excludeWorklets) {
     return serialize(entryPoint, preModules, graph, serializerOptions);
   } } };
 }
+// Native modules on Windows reject with an Error, as on every other platform.
+function withWindowsErrors(config) {
+  const resolveRequest = config.resolver?.resolveRequest;
+  let registry;
+  return { ...config, resolver: { ...config.resolver, resolveRequest(context, name, platform) {
+    if (name === WINDOWS_REGISTRY && registry) return registry;
+    const resolved = resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
+    if (platform !== "windows" || !/[\\/]react-native-windows[\\/]Libraries[\\/]TurboModule[\\/]TurboModuleRegistry\.js$/.test(resolved?.filePath)) return resolved;
+    registry = resolved;
+    return { type: "sourceFile", filePath: path.join(__dirname, "windows-turbo-modules.cjs") };
+  } } };
+}
 function withDesktop(config, options = {}) {
   if (!options || typeof options !== "object" || Array.isArray(options)) throw new Error("Expected desktop Metro options");
   for (const [key, value] of Object.entries(options)) {
@@ -58,7 +71,7 @@ function withDesktop(config, options = {}) {
     // spark dev found Watchman unresponsive; crawl and watch with Node instead.
     ...(process.env.SPARK_METRO_NO_WATCHMAN === "1" ? { useWatchman: false } : {}) } };
   const root = path.resolve(config.projectRoot || process.cwd());
-  config = require("@legendapp/spark-expo-compat/metro.cjs").withExpoCompat(config);
+  config = withWindowsErrors(require("@legendapp/spark-expo-compat/metro.cjs").withExpoCompat(config));
   // Keep the configured workspace root so lazy imports outside the app have
   // valid URLs. Only the prebuilt host's fixed entry URLs are app-relative.
   const serverRoot = path.resolve(config.server?.unstable_serverRoot || root);
