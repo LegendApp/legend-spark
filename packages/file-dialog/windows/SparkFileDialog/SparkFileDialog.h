@@ -1,5 +1,6 @@
 #pragma once
 #include "NativeModules.h"
+#include "../../../spark-desktop-host/windows/SparkComponentGeometry.h"
 #include <shobjidl.h>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -55,13 +56,14 @@ struct SparkFileDialog {
         const auto message = args.GetNamedString(L"message", L"");
         if (!message.empty()) { auto custom = dialog.as<IFileDialogCustomize>(); check_hresult(custom->AddText(100, message.c_str())); }
         auto directory = args.GetNamedString(save ? L"directory" : L"directoryURL", L"");
-        std::wstring suggestedName = args.GetNamedString(L"defaultName", L"");
+        std::wstring suggestedName(args.GetNamedString(L"defaultName", L""));
         if (!directory.empty()) {
           std::wstring value(directory);
-          if (value.rfind(L"file:", 0) == 0) { wchar_t buffer[32768]; DWORD length = 32768; check_hresult(PathCreateFromUrlW(value.c_str(), buffer, &length, 0)); value = buffer; }
+          if (value.rfind(L"file:", 0) == 0) value = SparkFileUrl::ToPath(value);
           // defaultPath may name a file for save dialogs: a live directory starts the
           // panel; otherwise the last component suggests defaultName and the parent starts it.
-          if (save && GetFileAttributesW(value.c_str()) == INVALID_FILE_ATTRIBUTES) {
+          auto attributes = GetFileAttributesW(value.c_str());
+          if (save && (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY))) {
             auto parsed = std::filesystem::path(value);
             auto parent = parsed.parent_path();
             if (suggestedName.empty()) suggestedName = parsed.filename().wstring();
@@ -88,6 +90,8 @@ struct SparkFileDialog {
           for (auto const &item : args.GetNamedArray(L"allowedFileTypes")) { if (!pattern.empty()) pattern += L";"; pattern += L"*." + std::wstring(item.GetString()); }
           if (!pattern.empty()) { labels.push_back(L"Supported files"); patterns.push_back(pattern); }
         }
+        // Without a type the box is empty.
+        if (patterns.empty() && !(flags & FOS_PICKFOLDERS)) { labels.push_back(L"All files"); patterns.push_back(L"*.*"); }
         std::vector<COMDLG_FILTERSPEC> filterSpecs;
         for (size_t index = 0; index < patterns.size(); ++index) filterSpecs.push_back(COMDLG_FILTERSPEC{labels[index].c_str(), patterns[index].c_str()});
         if (!filterSpecs.empty()) check_hresult(dialog->SetFileTypes(static_cast<UINT>(filterSpecs.size()), filterSpecs.data()));

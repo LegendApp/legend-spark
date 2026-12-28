@@ -1,5 +1,6 @@
 #pragma once
 #include "../../common/AuthLoopback.h"
+#include "../../../spark-desktop-host/windows/SparkComponentGeometry.h"
 #include <map>
 #include <memory>
 #include <cmath>
@@ -9,6 +10,7 @@
 #include <shlwapi.h>
 #pragma comment(lib, "Shlwapi.lib")
 #include <shobjidl.h>
+#include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.Security.Cryptography.h>
 #include <winrt/Windows.Security.Cryptography.Core.h>
 #pragma comment(lib, "Shell32.lib")
@@ -40,17 +42,12 @@ struct RecentDocuments {
     return Json::JsonArray::Parse(value.c_str());
   }
   void Write(Json::JsonArray const &list) { auto value = list.Stringify(); check_win32(RegSetValueExW(key, L"URLs", 0, REG_SZ, reinterpret_cast<BYTE const *>(value.c_str()), static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)))); }
-  bool ShellEnabled() { wchar_t mode[16]{}; GetEnvironmentVariableW(L"SPARK_RUNTIME_MODE", mode, 16); return std::wstring(mode) == L"dev"; }
-  static std::wstring Path(hstring const &url) {
-    DWORD size = 32768; std::wstring path(size, L'\0'); check_hresult(PathCreateFromUrlW(url.c_str(), path.data(), &size, 0)); path.resize(wcslen(path.c_str())); return path;
-  }
-  Json::JsonArray Paths() { Json::JsonArray paths; for (auto const &entry : Read()) paths.Append(Json::JsonValue::CreateStringValue(Path(entry.GetString()))); return paths; }
+  bool ShellEnabled() { wchar_t mode[16]{}; GetEnvironmentVariableW(L"SPARK_RUNTIME_MODE", mode, 16); return std::wstring(mode) != L"go"; }
+  Json::JsonArray Paths() { Json::JsonArray paths; for (auto const &entry : Read()) paths.Append(Json::JsonValue::CreateStringValue(SparkFileUrl::ToPath(entry.GetString()))); return paths; }
   void Add(hstring const &path) {
-    DWORD size = 32768; std::wstring url(size, L'\0'); check_hresult(UrlCreateFromPathW(path.c_str(), url.data(), &size, 0)); url.resize(wcslen(url.c_str()));
-    Windows::Foundation::Uri uri(url);
-    if (uri.SchemeName() != L"file") throw hresult_invalid_argument(L"Recent documents require file URLs");
-    Json::JsonArray next; next.Append(Json::JsonValue::CreateStringValue(uri.AbsoluteUri()));
-    for (auto const &entry : Read()) if (entry.GetString() != uri.AbsoluteUri() && next.Size() < 20) next.Append(entry);
+    hstring url(SparkFileUrl::FromPath(std::wstring(path)));
+    Json::JsonArray next; next.Append(Json::JsonValue::CreateStringValue(url));
+    for (auto const &entry : Read()) if (entry.GetString() != url && next.Size() < 20) next.Append(entry);
     if (ShellEnabled()) {
       com_ptr<IShellItem> item; check_hresult(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())));
       SHARDAPPIDINFO info{item.get(), appId.c_str()}; SHAddToRecentDocs(SHARD_APPIDINFO, &info);

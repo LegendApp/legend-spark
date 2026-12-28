@@ -1,5 +1,6 @@
 #pragma once
 #include "NativeModules.h"
+#include "../../../spark-desktop-host/windows/SparkComponentGeometry.h"
 #include <SparkBinaryWindows.hpp>
 #include <shlobj.h>
 #include <shlwapi.h>
@@ -35,10 +36,9 @@ inline fs::path FilePath(hstring const &input) {
   if (value.empty() || value.find(L'\0') != std::wstring::npos) throw hresult_invalid_argument(L"Expected an absolute path or file URL");
   if (value.starts_with(L"file://")) {
     Windows::Foundation::Uri uri(input);
-    if ((!uri.Host().empty() && uri.Host() != L"localhost") || !uri.Query().empty() || !uri.Fragment().empty())
+    if (!uri.Query().empty() || !uri.Fragment().empty())
       throw hresult_invalid_argument(L"Expected a local file URL without a query or fragment");
-    std::vector<wchar_t> decoded(32768); DWORD length = static_cast<DWORD>(decoded.size());
-    check_hresult(PathCreateFromUrlW(value.c_str(), decoded.data(), &length, 0)); value.assign(decoded.data());
+    value = SparkFileUrl::ToPath(value);
   }
   // Shell parsing APIs reject '/' with E_INVALIDARG, and the guard below must see the form Win32 uses.
   std::replace(value.begin(), value.end(), L'/', L'\\');
