@@ -31,6 +31,9 @@ struct SidebarSplitViewProps : Props {
   double contentTitlebarHeight = 0, contentTitlebarOverlayOpacity = 0, contentMinWidth = 0, listMinWidth = 0, listWidth = 0;
   double sidebarMinWidth = 0, sidebarTitlebarOverlayOpacity = 0, sidebarWidth = 0, inspectorMinWidth = 0, inspectorWidth = 0;
   bool hasList = false, sidebarCollapsed = false, hasInspector = false, inspectorCollapsed = false;
+  std::string contentGlassTintColor, sharedGlassTintColor, dividerColor, dividerColorDark;
+  double contentGlassTintOpacity = 0, sharedGlassTintOpacity = 0;
+  bool contentGlassUnderSidebar = false, startupPending = false;
 };
 struct DesktopDragViewProps : Props { std::string sourceJson, optionsJson; bool disabled = false; };
 struct EventEmitter { using Shared = std::shared_ptr<EventEmitter const>; virtual ~EventEmitter() = default; };
@@ -108,6 +111,8 @@ const NSUInteger RNComponentViewUpdateMaskLayoutMetrics = 1;
 @end
 @interface RNSidebarSplitViewComponent : RCTViewComponentView @end
 @interface RNDesktopDragView : RCTViewComponentView <NSDraggingSource> @end
+static NSString *const RCTContentDidAppearNotification = @"RCTContentDidAppearNotification";
+static NSString *const RCTJavaScriptDidFailToLoadNotification = @"RCTJavaScriptDidFailToLoadNotification";
 // ACTUAL_IMPLEMENTATION
 @interface RNSidebarSplitViewComponent (Testing)
 - (BOOL)applyEstimatedSplitViewLayoutForBounds:(CGRect)bounds layoutReady:(BOOL)layoutReady;
