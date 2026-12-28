@@ -33,7 +33,7 @@ for (const entry of await list(directory)) console.log(entry.name, await readTex
 - `openFileDialog` / `saveFileDialog` return `{ canceled: true }` or the paths; always check `canceled`. Filters are extensions without dots. Omit filter `name` on macOS (names reject there); nonempty filters reject for directory-only selection. `macos` dialog options reject on other targets.
 - A direct `expo-document-picker` import (declared in the app) also works on macOS: Spark redirects `getDocumentAsync` to this open panel and copies picks into the app's Caches unless `copyToCacheDirectory: false`. Unsupported MIME filters and options reject.
 - Pass `windowId` to attach as a sheet to that window; omit it for an app-modal dialog.
-- `showMessage` returns the chosen button ID (`null` on dismissal); `confirm` and `showPrompt` cover the common cases. Put `destructive: true` on a button that deletes or discards (or on `confirm`): red on macOS and iOS, a normal button on Windows. `showAboutPanel` shows the standard About panel.
+- `showMessage` returns the chosen button ID (`null` on dismissal); `confirm` and `showPrompt` cover the common cases. Put `destructive: true` on a button that deletes or discards (or on `confirm`): red on macOS and iOS, a normal button on Windows. `showAboutPanel` shows the standard About panel. On Windows these are drawn in the window that `windowId` names, or in the front one.
 
 ```ts
 import { openFileDialog } from '@legendapp/spark/dialogs';

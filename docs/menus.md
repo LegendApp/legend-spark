@@ -21,9 +21,9 @@ const result = await showContextMenu({
 if (!result.canceled) console.log(result.itemId);
 ```
 
-Coordinates are logical units from the top-left of the explicit owner's content area. Focus does not select the owner. Empty menus return `{ canceled: true }`; a missing owner rejects `E_NOT_FOUND`. An active popup rejects concurrent requests with `E_BUSY`. Selection returns `{ canceled: false, itemId }`; unknown or disabled native selections reject `E_INVALID_DATA`.
+Coordinates are logical units from the top-left of the explicit owner's content area. Focus does not select the owner. Empty menus return `{ canceled: true }`; a missing owner rejects `E_NOT_FOUND`. On macOS an active popup rejects concurrent requests with `E_BUSY`; on Windows a new menu takes the place of the open one, whose request returns `{ canceled: true }`. Selection returns `{ canceled: false, itemId }`; unknown or disabled native selections reject `E_INVALID_DATA`.
 
-Context menus currently support actions, checkboxes and separators, plus hidden/disabled flags. Submenus, roles, sliders, icons and shortcuts reject as unsupported on this surface. macOS and Windows retain native keyboard navigation and OS dismissal behavior. `getContextMenuAvailability()` is safe without an installed native module and is separate from opening a menu.
+Context menus currently support actions, checkboxes and separators, plus hidden/disabled flags. Submenus, roles, sliders, icons and shortcuts reject as unsupported on this surface. macOS shows an AppKit menu and Windows a WinUI one in the window's light or dark colors, each with the system's keyboard navigation and dismissal. `getContextMenuAvailability()` is safe without an installed native module and is separate from opening a menu.
 
 Toolbar popup adapters are still being converted to this shared model.
 

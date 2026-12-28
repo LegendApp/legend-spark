@@ -42,7 +42,7 @@ await menu.remove();
 
 ## Context menu
 
-Pass the explicit owner `windowId` and a position in that window's content coordinates. Only one popup at a time (`E_BUSY` otherwise). Check `result.canceled`.
+Pass the explicit owner `windowId` and a position in that window's content coordinates. Only one popup at a time: on macOS a second one rejects `E_BUSY`, on Windows it takes the first one's place. Check `result.canceled`.
 
 ```ts
 import { showContextMenu } from '@legendapp/spark/context-menu';

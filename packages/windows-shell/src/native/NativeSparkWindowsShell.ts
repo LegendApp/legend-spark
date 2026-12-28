@@ -8,6 +8,8 @@ export interface Spec extends TurboModule {
   readonly getTheme: () => string;
   /** "light" or "dark" when the window has an appearance of its own, or an empty text. */
   readonly getWindowAppearance: (windowId: string) => string;
+  /** The window with this ID if the user can see and use it, or for an empty text the front window that they can. An empty text if there is none. */
+  readonly findUsableWindow: (windowId: string) => string;
   /** The modifier keys held now, as in `core/modifiers`. React Native Windows leaves them out of pointer events. */
   readonly getModifiers: () => number;
   /** What the key with one of React Native's codes types by itself and with Shift, on the layout in use. Two texts, empty when it types nothing. */

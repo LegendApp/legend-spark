@@ -7,6 +7,7 @@ import { holdKeys } from "./core/keyFocus";
 import { windowsRadius, windowsType } from "./core/theme";
 import { useStableCallback } from "./hooks";
 import { layersOf, useLayers } from "./layers";
+import { findUsableWindow } from "./native/shell";
 import TabScope from "./native/SparkTabScopeNativeComponent";
 import { useShellWindowId, useWindowsTheme } from "./theme";
 import { useKeyboardReturn } from "./useKeyboardReturn";
@@ -26,6 +27,8 @@ export function Overlay({ children, modal = false, onError = console.error }: { 
 export interface DialogButton { label: string; onPress: () => void; disabled?: boolean; /** Enter chooses it. */ accent?: boolean }
 export interface DialogProps {
   title?: string;
+  /** What Narrator calls it. Defaults to `title`. */
+  accessibilityLabel?: string;
   children?: ReactNode;
   /** In the order they show. Up to three share a row. */
   buttons?: readonly DialogButton[];
@@ -33,7 +36,7 @@ export interface DialogProps {
   width?: number;
 }
 /** WinUI's ContentDialog: a card over a dimmed window that keeps the keyboard, so no shortcut or menu works. Escape cancels. */
-export function Dialog({ buttons = [], children, onCancel, title, width = 448 }: DialogProps) {
+export function Dialog({ title, accessibilityLabel = title, buttons = [], children, onCancel, width = 448 }: DialogProps) {
   const { colors } = useWindowsTheme();
   const windowId = useShellWindowId();
   const card = useRef<View>(null), accent = useRef<View>(null);
@@ -43,7 +46,7 @@ export function Dialog({ buttons = [], children, onCancel, title, width = 448 }:
   const stacked = buttons.length > 3;
   return (
     <View accessibilityViewIsModal {...keyboardReturn} style={[StyleSheet.absoluteFill, styles.smoke, { backgroundColor: colors.smoke }]} {...handlesKeys(["Escape"], onCancel)}>
-      <TabScope accessibilityLabel={title} focusable ref={card} style={[styles.card, { backgroundColor: colors.flyout, borderColor: colors.surfaceStroke, maxWidth: width }]} {...{ enableFocusRing: false }}>
+      <TabScope accessibilityLabel={accessibilityLabel} focusable ref={card} style={[styles.card, { backgroundColor: colors.flyout, borderColor: colors.surfaceStroke, maxWidth: width }]} {...{ enableFocusRing: false }}>
         <ScrollView contentContainerStyle={styles.body} style={[styles.scroll, { backgroundColor: colors.content }]}>
           {title ? <Text accessibilityRole="header" style={[windowsType.subtitle, { color: colors.text }]}>{title}</Text> : null}
           {children}
@@ -62,6 +65,12 @@ export function Dialog({ buttons = [], children, onCancel, title, width = 448 }:
       </TabScope>
     </View>
   );
+}
+
+/** Where `presentDialog` can show a dialog now: in the given window, or without one in the front window. */
+export function findDialogWindow(windowId?: string): string | undefined {
+  const found = findUsableWindow(windowId);
+  return found && layersOf(found) ? found : undefined;
 }
 
 let sequence = 0;

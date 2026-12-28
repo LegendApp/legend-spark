@@ -35,6 +35,7 @@ class NativeMenu : public std::enable_shared_from_this<NativeMenu> {
   using Done = std::function<void(std::string const &)>;
 
   static void Show(Json::JsonObject const &request, Done done) {
+    if (!IsWindowEnabled(WindowChrome::Require(to_string(request.GetNamedString(L"windowId"))))) throw hresult_error(HRESULT_FROM_WIN32(ERROR_BUSY), L"The menu's window waits for a dialog");
     if (std::exchange(pressed_, {}) == PlaceOf(request) && !spark::json::Flag(request, L"keyboard")) { done(R"({"canceled":true})"); return; }
     const auto menu = std::make_shared<NativeMenu>();
     menu->focused_ = current_ ? current_->focused_ : GetFocus();

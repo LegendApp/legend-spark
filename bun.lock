@@ -325,6 +325,7 @@
       "version": "0.0.11",
       "dependencies": {
         "@legendapp/spark-desktop-app": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
       },
       "peerDependencies": {
         "react": "^19.2.0",
@@ -602,6 +603,7 @@
       "version": "0.0.11",
       "dependencies": {
         "@legendapp/spark-desktop-app": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
       },
       "peerDependencies": {
         "react": "^19.2.0",

@@ -39,7 +39,8 @@
         "unitTests": [
           "tests/dialog-availability.test.ts",
           "tests/sdk-api.test.ts",
-          "tests/ios-modules.test.ts"
+          "tests/ios-modules.test.ts",
+          "tests/dialogs-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -84,6 +85,7 @@
         ],
         "windows": [
           "packages/file-dialog/windows/",
+          "packages/message-dialog/src/NativeDesktopMessageDialog.windows.ts",
           "packages/message-dialog/windows/"
         ],
         "ios": [
@@ -653,7 +655,8 @@
       "verification": {
         "unitTests": [
           "tests/sdk-api.test.ts",
-          "tests/ios-modules.test.ts"
+          "tests/ios-modules.test.ts",
+          "tests/dialogs-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -695,7 +698,7 @@
           "packages/context-menu/macos/"
         ],
         "windows": [
-          "packages/context-menu/windows/"
+          "packages/context-menu/src/NativeContextMenu.windows.ts"
         ],
         "ios": [
           "packages/context-menu/src/NativeContextMenu.ios.ts"

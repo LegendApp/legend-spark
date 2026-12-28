@@ -146,12 +146,12 @@ The native result uses the selected button ID; a host dismissal returns `buttonI
 
 Set `destructive: true` on a button that deletes or discards something, or on `confirm` for its confirm button. macOS and iOS mark it in red. Windows has no such style and draws a normal button. The cancel button cannot be destructive.
 
-Omit windowId for an application-modal dialog. Kinds are info/warning/error.
+Omit windowId for an application-modal dialog. On Windows the dialog is drawn in the window, in WinUI's look, and holds only that window: `windowId`, or else the front one. An app whose windows are all hidden or minimized gets Windows' own message box. Kinds are info/warning/error.
 Concurrent message dialogs reject E_BUSY. `confirm(message, { title, confirmLabel, cancelLabel })` resolves true only for the confirm button; its labels default to English "Continue" and "Cancel", so localized apps pass their own.
 
 ### "Don't ask again"
 
-The checkbox is AppKit's alert suppression button on macOS and the task dialog verification checkbox on Windows. Spark returns its state and stores nothing; persistence is the caller's choice. Record it only after a confirmed choice, so Cancel never suppresses, and give users a way to reset it:
+The checkbox is AppKit's alert suppression button on macOS and a check box in the dialog on Windows. Spark returns its state and stores nothing; persistence is the caller's choice. Record it only after a confirmed choice, so Cancel never suppresses, and give users a way to reset it:
 
 ```ts
 const settings = createSettingsStore({ storage });
@@ -174,7 +174,7 @@ const name = await showPrompt({ title: "Rename document", defaultValue: "Untitle
 if (!name.canceled) rename(name.value); // value may be ""
 ```
 
-A prompt is a message dialog with one text field (`secure: true` uses NSSecureTextField). The default value is selected when it opens; Return confirms and Escape cancels. Cancel, Escape and dismissal all resolve `{ canceled: true }`, distinct from confirming an empty value. Labels default to English "OK" and "Cancel". macOS and iOS only.
+A prompt is a message dialog with one text field (`secure: true` masks it, with NSSecureTextField on macOS). The default value is selected when it opens; Return confirms and Escape cancels. Cancel, Escape and dismissal all resolve `{ canceled: true }`, distinct from confirming an empty value. Labels default to English "OK" and "Cancel". On Windows a prompt needs a visible window to show in and rejects E_NOT_FOUND without one.
 
 ### Accessory controls
 
@@ -194,9 +194,9 @@ Labels are shown as given (include a colon if the locale uses one). A pop-up sel
 
 ### About panel
 
-Spark owns one native macOS About panel. Repeated calls update and reuse it, including after it is closed; module cleanup closes and releases it during JavaScript reloads.
+On macOS Spark owns one native About panel. Repeated calls update and reuse it, including after it is closed; module cleanup closes and releases it during JavaScript reloads. On Windows the panel is a dialog in the front window, and another call takes its place.
 
-`showAboutPanel(options?)` brings the Spark-owned panel to the front. `name`, `version` ("Version …"), `build` (in parentheses), `credits` (plain text), `copyright` and `iconPath` (an absolute image path) override the bundle's values; omitted fields keep them. It is not modal and resolves once shown. A missing icon file rejects E_NOT_FOUND and an unreadable one E_INVALID_DATA. The menu `about` role opens AppKit's separate standard panel with the bundle's values; use an action item that calls `showAboutPanel` to show Spark's panel with overrides.
+`showAboutPanel(options?)` brings the Spark-owned panel to the front. `name`, `version` ("Version …"), `build` (in parentheses), `credits` (plain text), `copyright` and `iconPath` (an absolute image path) override the app's values; omitted fields keep them. It resolves once shown and is not modal on macOS. A missing icon file rejects E_NOT_FOUND and an unreadable one E_INVALID_DATA, or E_NOT_FOUND too on Windows. On macOS the menu `about` role opens AppKit's separate standard panel with the bundle's values; use an action item that calls `showAboutPanel` to show Spark's panel with overrides.
 
 ### Availability
 
@@ -205,11 +205,10 @@ Spark owns one native macOS About panel. Repeated calls update and reuse it, inc
 | Feature | macOS | Windows |
 |---|---|---|
 | Open/save panels, message dialogs | available | available |
-| `checkbox` | available | available |
+| `checkbox`, `prompt`, `aboutPanel` | available | available |
 | `accessory` | available | unsupported-platform; `accessory` rejects E_UNSUPPORTED_OPTION |
-| `prompt`, `aboutPanel` | available | unsupported-platform; calls reject E_UNSUPPORTED_PLATFORM |
 
-Windows implementations (IFileDialogCustomize controls, a prompt window, an About window) are tracked in [#247](https://github.com/LegendApp/legend-spark/issues/247).
+The Windows version of `accessory` (IFileDialogCustomize controls) is tracked in [#247](https://github.com/LegendApp/legend-spark/issues/247).
 
 Clipboard adds readClipboard, writeClipboard, getClipboardFormats and
 clearClipboard. Rich content supports text, html, rtf, image ({ format: "png", bytes: Uint8Array }) and files

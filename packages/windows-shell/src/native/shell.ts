@@ -69,6 +69,8 @@ export function onShellEvent<Name extends keyof ShellEvents>(name: Name, listene
 export const getSystemAppearance = (): SystemAppearance => (Native ? JSON.parse(Native.getTheme()) : defaultAppearance);
 /** What the window's `appearance` option says, or nothing for "system". */
 export const getWindowAppearance = (windowId: string) => (Native?.getWindowAppearance(windowId) || undefined) as "light" | "dark" | undefined;
+/** `windowId`, or the front window without it, if the user can see and use that. */
+export const findUsableWindow = (windowId = "") => Native?.findUsableWindow(windowId) || undefined;
 export function getPressedModifiers() {
   const pressed = Native?.getModifiers() ?? 0;
   const { alt, control, shift, win } = modifierBits;

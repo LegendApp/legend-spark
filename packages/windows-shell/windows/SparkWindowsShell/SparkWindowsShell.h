@@ -41,6 +41,9 @@ struct SparkWindowsShell {
   REACT_SYNC_METHOD(getWindowAppearance)
   std::string getWindowAppearance(std::string windowId) noexcept { return WindowAppearanceOf(windowId); }
 
+  REACT_SYNC_METHOD(findUsableWindow)
+  std::string findUsableWindow(std::string windowId) noexcept { return FindUsableWindow(windowId); }
+
   REACT_SYNC_METHOD(getModifiers)
   int getModifiers() noexcept { return static_cast<int>(Keyboard::PressedModifiers()); }
 
@@ -97,7 +100,10 @@ struct SparkWindowsShell {
   void OnWindows(Promise const &promise, Work work) noexcept {
     context.UIDispatcher().Post([promise, work = std::move(work)] {
       try { work(); }
-      catch (hresult_error const &error) { promise.Reject(React::ReactError{"E_NATIVE", to_string(error.message())}); }
+      catch (hresult_error const &error) {
+        const auto code = error.code() == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) ? "E_NOT_FOUND" : error.code() == HRESULT_FROM_WIN32(ERROR_BUSY) ? "E_BUSY" : "E_NATIVE";
+        promise.Reject(React::ReactError{code, to_string(error.message())});
+      }
       catch (std::exception const &error) { promise.Reject(React::ReactError{"E_NATIVE", error.what()}); }
     });
   }

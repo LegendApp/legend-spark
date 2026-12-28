@@ -76,6 +76,25 @@ inline std::string WindowIdOf(HWND hwnd) {
   return id;
 }
 
+/** The window with this ID if the user can see and use it, or for no ID the front window that they can. For any thread. */
+inline std::string FindUsableWindow(std::string const &wanted) {
+  struct Search { std::string const &wanted; std::string found; } search{wanted, {}};
+  // From the front to the back.
+  EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+    auto &target = *reinterpret_cast<Search *>(param);
+    DWORD process;
+    GetWindowThreadProcessId(hwnd, &process);
+    if (process != GetCurrentProcessId() || !IsWindowVisible(hwnd) || IsIconic(hwnd) || !IsWindowEnabled(hwnd)) return TRUE;
+    // A palette or an overlay is no place for a dialog that did not ask for it.
+    if (target.wanted.empty() && (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & (WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE))) return TRUE;
+    const auto id = WindowIdOf(hwnd);
+    if (id.empty() || (!target.wanted.empty() && id != target.wanted)) return TRUE;
+    target.found = id;
+    return FALSE;
+  }, reinterpret_cast<LPARAM>(&search));
+  return search.found;
+}
+
 /** The host notes each window's `appearance` option on it. This one is for any thread. */
 inline std::string WindowAppearanceOf(std::string const &id) {
   struct Search { std::wstring name; INT_PTR theme; } search{windowProperty + std::wstring(to_hstring(id)), 0};

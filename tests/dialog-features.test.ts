@@ -63,7 +63,7 @@ test("accessory controls are validated before any native call", async () => {
   expect(calls).toHaveLength(0);
 });
 
-test("availability is reported per feature and unsupported Windows features reject typed", async () => {
+test("availability is reported per feature and unsupported features reject typed", async () => {
   expect(files.getFileDialogAvailability("accessory")).toEqual({ available: true });
   for (const feature of ["checkbox", "prompt", "aboutPanel"] as const) expect(messages.getMessageDialogAvailability(feature)).toEqual({ available: true });
   expect(() => files.getFileDialogAvailability("preview" as never)).toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
@@ -71,16 +71,13 @@ test("availability is reported per feature and unsupported Windows features reje
   platform.OS = "windows";
   expect(files.getFileDialogAvailability()).toEqual({ available: true });
   expect(files.getFileDialogAvailability("accessory")).toEqual({ available: false, reason: "unsupported-platform" });
-  expect(messages.getMessageDialogAvailability("checkbox")).toEqual({ available: true });
-  expect(messages.getMessageDialogAvailability("prompt")).toEqual({ available: false, reason: "unsupported-platform" });
-  expect(messages.getMessageDialogAvailability("aboutPanel")).toEqual({ available: false, reason: "unsupported-platform" });
+  for (const feature of ["checkbox", "prompt", "aboutPanel"] as const) expect(messages.getMessageDialogAvailability(feature)).toEqual({ available: true });
   await expect(files.openFileDialog({ accessory })).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
-  await expect(messages.showPrompt({ title: "Name" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
-  await expect(messages.showAboutPanel()).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   expect(calls).toHaveLength(0);
   platform.OS = "ios";
   for (const feature of ["checkbox", "aboutPanel"] as const) expect(messages.getMessageDialogAvailability(feature)).toEqual({ available: false, reason: "unsupported-platform" });
   expect(messages.getMessageDialogAvailability("prompt")).toEqual({ available: true });
+  await expect(messages.showAboutPanel()).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   for (const os of ["ios", "web"]) {
     platform.OS = os;
     expect(files.getFileDialogAvailability("accessory")).toEqual({ available: false, reason: "unsupported-platform" });
