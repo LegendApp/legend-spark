@@ -269,7 +269,7 @@ export const windows = createWindowsNavigator({
 });
 ```
 
-- Give each `SettingsPage` a unique nonempty `id`, `title` and SF Symbol `icon`. Fragments can group page declarations. Pages size to their content and use `title` as their pane heading. Pass `heading` with a different string or set `heading={false}` if the page supplies its own heading.
+- Give each `SettingsPage` a unique nonempty `id`, `title` and SF Symbol `icon`. Fragments can group page declarations. Pages size to their content and use `title` as their pane heading. The heading of the page in view stays in the title bar, with a rule under it once pages scroll beneath. Pass `heading` with a different string or set `heading={false}` if the page supplies its own heading.
 - Set `defaultPageId` to select a page on mount. For controlled selection, pass `selectedPageId` with `onSelectionChange`. A controlled parent that keeps its current selection scrolls back to that page.
 - `SettingsSection` adds an optional heading, a rounded card, and dividers between children. A custom child occupies the full card width and controls its own padding.
 - `SettingsRow` takes a `label`, optional `description` and `info` tooltip, and optional right-aligned control children. Supply accessibility labels and hints on custom controls.
