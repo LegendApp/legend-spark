@@ -115,6 +115,7 @@
     "@legendapp/spark-global-shortcuts": "0.0.11",
     "@legendapp/spark-drag-drop": "0.0.11",
     "@legendapp/spark-webview": "0.0.11",
+    "@legendapp/spark-windows-shell": "0.0.11",
     "@legendapp/spark-sqlite": "0.0.11",
     "@react-native-runtimes/core": "0.1.0-alpha.2",
     "react-native-nitro-modules": "0.37.0",

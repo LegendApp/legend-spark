@@ -69,6 +69,6 @@ test("Metro uses it in place of React Native Windows' registry, on Windows only"
   const resolve = (name: string, platform: string) => resolver.resolveRequest({ originModulePath: "/app/index.js", resolveRequest: upstream }, name, platform);
   expect(resolve("../TurboModule/TurboModuleRegistry", "macos")).toBe(original);
   expect(resolve("../TurboModule/TurboModuleRegistry", "windows").filePath).toBe(source);
-  expect(resolve("@legendapp/spark/windows-turbo-module-registry", "windows")).toBe(original);
+  expect(resolve("@legendapp/spark/react-native-windows/Libraries/TurboModule/TurboModuleRegistry", "windows")).toBe(original);
   expect(resolve("./App", "windows").filePath).toBe("/app/./App");
 });

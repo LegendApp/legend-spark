@@ -36,6 +36,7 @@
         "@legendapp/spark-ui": "0.0.11",
         "@legendapp/spark-webview": "0.0.11",
         "@legendapp/spark-window-options": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
         "@op-engineering/op-sqlite": "18.2.1",
         "@react-native-async-storage/async-storage": "2.2.0",
         "@react-native-runtimes/core": "0.1.0-alpha.2",
@@ -385,6 +386,7 @@
         "@legendapp/spark-updates": "0.0.11",
         "@legendapp/spark-webview": "0.0.11",
         "@legendapp/spark-window-options": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
         "@react-native-runtimes/core": "0.1.0-alpha.2",
         "@react-native-windows/find-dotnet-tools": "0.0.0-canary.3",
         "react-native-nitro-modules": "0.37.0",
@@ -788,6 +790,21 @@
     "packages/window-options": {
       "name": "@legendapp/spark-window-options",
       "version": "0.0.11",
+    },
+    "packages/windows-shell": {
+      "name": "@legendapp/spark-windows-shell",
+      "version": "0.0.11",
+      "dependencies": {
+        "@legendapp/spark-desktop-app": "0.0.11",
+      },
+      "peerDependencies": {
+        "react": "^19.2.0",
+        "react-native": "0.83.10",
+        "react-native-windows": "0.83.2",
+      },
+      "optionalPeers": [
+        "react-native-windows",
+      ],
     },
   },
   "overrides": {
@@ -1236,6 +1253,8 @@
     "@legendapp/spark-webview": ["@legendapp/spark-webview@workspace:packages/webview"],
 
     "@legendapp/spark-window-options": ["@legendapp/spark-window-options@workspace:packages/window-options"],
+
+    "@legendapp/spark-windows-shell": ["@legendapp/spark-windows-shell@workspace:packages/windows-shell"],
 
     "@legendapp/state": ["@legendapp/state@3.0.0-beta.48", "", { "dependencies": { "use-sync-external-store": "^1.2.2" }, "peerDependencies": { "expo-sqlite": "^15.0.0" }, "optionalPeers": ["expo-sqlite"] }, "sha512-aa7vpUSoBHnXQhYf2x/10C0w1EiesegRhR7LuxnIcEPyZzZyuSF2mevf1jphlh0zzqwIJm9QxnsayDNn8/kwcA=="],
 

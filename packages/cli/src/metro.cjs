@@ -4,7 +4,7 @@ const { gate } = require("./metro-gate.cjs");
 const { entries, analyzeEntryGraph, appEntryPlan } = require("./app-entry-selection.cjs");
 const ENTRY = "@legendapp/spark/runtime-entry";
 const APP_ENTRY = "@legendapp/spark/app-entry";
-const WINDOWS_REGISTRY = "@legendapp/spark/windows-turbo-module-registry";
+const REACT_NATIVE_WINDOWS = "@legendapp/spark/react-native-windows/";
 
 // Production discovery omits the registry: otherwise scanning an unused task
 // would itself make that task (and all its native dependencies) reachable.
@@ -43,16 +43,18 @@ function withAppEntry(config, root, excludeWorklets) {
     return serialize(entryPoint, preModules, graph, serializerOptions);
   } } };
 }
-// Native modules on Windows reject with an Error, as on every other platform.
-function withWindowsErrors(config) {
+// React Native Windows' own files that Spark puts others in place of. Each of those says what it fixes.
+const windowsReplacements = new Map([["TurboModule/TurboModuleRegistry.js", path.join(__dirname, "windows-turbo-modules.cjs")]]);
+function withWindowsReplacements(config, root) {
   const resolveRequest = config.resolver?.resolveRequest;
-  let registry;
   return { ...config, resolver: { ...config.resolver, resolveRequest(context, name, platform) {
-    if (name === WINDOWS_REGISTRY && registry) return registry;
-    const resolved = resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
-    if (platform !== "windows" || !/[\\/]react-native-windows[\\/]Libraries[\\/]TurboModule[\\/]TurboModuleRegistry\.js$/.test(resolved?.filePath)) return resolved;
-    registry = resolved;
-    return { type: "sourceFile", filePath: path.join(__dirname, "windows-turbo-modules.cjs") };
+    const resolve = (context, name) => resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
+    // The replacements reach the originals by this name. The app has React Native Windows, and Spark's own folder may not see it.
+    if (name.startsWith(REACT_NATIVE_WINDOWS)) return resolve({ ...context, originModulePath: path.join(root, "package.json") }, name.slice("@legendapp/spark/".length));
+    const resolved = resolve(context, name);
+    const original = platform === "windows" && /[\\/]react-native-windows[\\/]Libraries[\\/](.+)$/.exec(resolved?.filePath)?.[1].replaceAll("\\", "/");
+    const filePath = original && windowsReplacements.get(original);
+    return filePath ? { type: "sourceFile", filePath } : resolved;
   } } };
 }
 function withDesktop(config, options = {}) {
@@ -71,7 +73,7 @@ function withDesktop(config, options = {}) {
     // spark dev found Watchman unresponsive; crawl and watch with Node instead.
     ...(process.env.SPARK_METRO_NO_WATCHMAN === "1" ? { useWatchman: false } : {}) } };
   const root = path.resolve(config.projectRoot || process.cwd());
-  config = withWindowsErrors(require("@legendapp/spark-expo-compat/metro.cjs").withExpoCompat(config));
+  config = withWindowsReplacements(require("@legendapp/spark-expo-compat/metro.cjs").withExpoCompat(config), root);
   // Keep the configured workspace root so lazy imports outside the app have
   // valid URLs. Only the prebuilt host's fixed entry URLs are app-relative.
   const serverRoot = path.resolve(config.server?.unstable_serverRoot || root);

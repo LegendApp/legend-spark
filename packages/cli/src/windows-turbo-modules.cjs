@@ -1,7 +1,7 @@
 // Metro puts this in place of React Native Windows' TurboModuleRegistry, which every native module comes from. When a
 // method fails, React Native Windows makes an Error but rejects with the plain object it was made from, so apps would show
 // "[object Object]" and find no stack.
-const registry = require("@legendapp/spark/windows-turbo-module-registry");
+const registry = require("@legendapp/spark/react-native-windows/Libraries/TurboModule/TurboModuleRegistry");
 const prepared = new WeakSet();
 
 // What React Native makes of a rejection on every other platform.

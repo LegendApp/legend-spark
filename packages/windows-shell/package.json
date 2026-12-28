@@ -1,0 +1,31 @@
+{
+  "name": "@legendapp/spark-windows-shell",
+  "version": "0.0.11",
+  "license": "MIT",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
+  "files": [
+    "src",
+    "windows"
+  ],
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-native": "0.83.10",
+    "react-native-windows": "0.83.2"
+  },
+  "peerDependenciesMeta": {
+    "react-native-windows": {
+      "optional": true
+    }
+  },
+  "spark": {
+    "sdk": true,
+    "requires": [
+      "@legendapp/spark-desktop-app"
+    ]
+  },
+  "dependencies": {
+    "@legendapp/spark-desktop-app": "0.0.11"
+  },
+  "private": true
+}
