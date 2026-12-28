@@ -407,9 +407,19 @@
       "name": "@legendapp/spark-desktop-app",
       "version": "0.0.11",
       "peerDependencies": {
+        "expo-application": "~55.0.18",
+        "expo-file-system": "~55.0.26",
+        "expo-modules-core": "~55.0.0",
+        "expo-sharing": "~55.0.25",
         "react": "^19.2.0",
         "react-native": "0.83.10",
       },
+      "optionalPeers": [
+        "expo-application",
+        "expo-file-system",
+        "expo-modules-core",
+        "expo-sharing",
+      ],
     },
     "packages/desktop-host": {
       "name": "@legendapp/spark-desktop-host",
@@ -502,6 +512,8 @@
       "name": "@legendapp/spark-fff",
       "version": "0.0.11",
       "dependencies": {
+        "@legendapp/spark-desktop-app": "0.0.11",
+        "@legendapp/spark-file-system": "0.0.11",
         "react-native-nitro-modules": "0.37.0",
       },
       "devDependencies": {
@@ -518,9 +530,15 @@
         "@legendapp/spark-desktop-app": "0.0.11",
       },
       "peerDependencies": {
+        "expo-document-picker": "~55.0.17",
+        "expo-file-system": "~55.0.26",
         "react": "^19.2.0",
         "react-native": "0.83.10",
       },
+      "optionalPeers": [
+        "expo-document-picker",
+        "expo-file-system",
+      ],
     },
     "packages/file-system": {
       "name": "@legendapp/spark-file-system",
@@ -699,9 +717,13 @@
         "@legendapp/spark-desktop-app": "0.0.11",
       },
       "peerDependencies": {
+        "expo-modules-core": "~55.0.0",
         "react": "^19.2.0",
         "react-native": "0.83.10",
       },
+      "optionalPeers": [
+        "expo-modules-core",
+      ],
     },
     "packages/tray": {
       "name": "@legendapp/spark-tray",
@@ -724,6 +746,8 @@
       },
       "peerDependencies": {
         "@expo/ui": "55.0.17",
+        "expo-glass-effect": "~55.0.11",
+        "expo-symbols": "~55.0.9",
         "react": "^19.2.0",
         "react-native": "0.83.10",
         "react-native-windows": "0.83.2",
@@ -731,6 +755,8 @@
       },
       "optionalPeers": [
         "@expo/ui",
+        "expo-glass-effect",
+        "expo-symbols",
         "react-native-windows",
         "uniwind",
       ],
