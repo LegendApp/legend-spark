@@ -16,6 +16,7 @@ const { version: sparkVersion } = require("@legendapp/spark/package.json");
 
 module.exports = function withSparkDesktop(config) {
   if (config.platforms?.length === 1 && config.platforms[0] === "windows") return require("./windows.plugin.cjs")(config);
+  if (config.platforms?.length === 1 && config.platforms[0] === "ios") return require("./ios.plugin.cjs")(config);
   // The upstream base mod merges template entitlements into config before
   // callbacks run. Capture the declared values before that mutation.
   const customize = require("./customize.cjs").validateCustomize(config.extra?.spark?.customize);

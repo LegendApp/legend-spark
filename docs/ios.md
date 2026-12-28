@@ -19,6 +19,10 @@ The named Expo packages are optional peers. Install the ones for the entries you
 
 Windows, menus, trays, shortcuts, sidebars, split views and settings windows have no iOS version. Use your navigation library and phone layouts for those.
 
+## Native project
+
+Apps built with Xcode 27 must use scenes, and Expo SDK 55's template does not. When Spark owns the app's configuration (`desktop.config.json` without `"extends": "expo"`), prebuild adds a scene delegate that starts React Native and passes links, files and life-cycle events to the app delegate. It has one window. To use your own, declare `UIApplicationSceneManifest` in `expo.ios.infoPlist`, and Spark changes neither the Info.plist nor the app delegate. Apps that keep their Expo config need their own scene delegate until Expo's template has one.
+
 ## Files on a phone
 
 An app reads and writes only its own container. Spark copies what the user picks or opens from another app into the Documents folder, because iOS ends access to the original. The same file picked again returns the copy already there. `isImportedCopy(path)` says whether changes miss the original, so you can tell the user.

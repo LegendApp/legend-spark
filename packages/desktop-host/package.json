@@ -4,6 +4,7 @@
   "license": "MIT",
   "files": [
     "AppDelegate.mm",
+    "SparkSceneDelegate.swift",
     "macos",
     "windows",
     "SparkCustomize.mm"

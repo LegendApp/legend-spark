@@ -16,6 +16,7 @@
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
 - ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).
 - shortcuts: `formatHotkey` uses the Mac symbols on iOS.
+- ios: Apps with a `desktop.config.json` of their own launch when built with Xcode 27, which requires the scene life cycle that Expo SDK 55's template lacks. Declare `UIApplicationSceneManifest` in `expo.ios.infoPlist` to keep your own scenes.
 
 ### New public API
 
