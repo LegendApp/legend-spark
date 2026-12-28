@@ -20,9 +20,11 @@ export function visibleRows<Entry extends TreeEntry>(entries: readonly Entry[], 
 /** The row an arrow, Home, End or Page key goes to. Rows that cannot be selected are passed over. */
 export function rowForKey(rows: readonly TreeEntry[], currentId: string | undefined, key: string, page: number): string | undefined {
   const selectable = rows.filter((row) => row.selectable);
-  const current = selectable.findIndex(({ id }) => id === currentId);
+  const at = rows.findIndex(({ id }) => id === currentId);
+  // The keyboard can also be at a section's title, which lies between two of these.
+  const current = rows.slice(0, Math.max(0, at)).filter((row) => row.selectable).length;
   const last = selectable.length - 1;
-  const target = { ArrowDown: current + 1, ArrowUp: current < 0 ? last : current - 1, End: last, Home: 0, PageDown: current + page, PageUp: current - page }[key];
+  const target = { ArrowDown: rows[at]?.selectable ? current + 1 : current, ArrowUp: at < 0 ? last : current - 1, End: last, Home: 0, PageDown: current + page, PageUp: current - page }[key];
   return target === undefined ? undefined : selectable[Math.min(last, Math.max(0, target))]?.id;
 }
 

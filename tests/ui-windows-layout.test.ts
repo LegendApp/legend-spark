@@ -70,6 +70,9 @@ test("moves between rows that can be selected", () => {
   expect(rowForKey(rows, "app", "ArrowDown", 2)).toBe("readme");
   expect(rowForKey(rows, undefined, "ArrowDown", 2)).toBe("src");
   expect(rowForKey(rows, undefined, "ArrowUp", 2)).toBe("search");
+  const sections = visibleRows([...entries.slice(0, 4), { id: "more", selectable: false }, entries[4]], new Set());
+  expect(rowForKey(sections, "more", "ArrowDown", 2)).toBe("search");
+  expect(rowForKey(sections, "more", "ArrowUp", 2)).toBe("readme");
   expect(rowForKey(rows, "src", "PageDown", 2)).toBe("readme");
   expect(rowForKey(rows, "search", "Home", 2)).toBe("src");
   expect(rowForKey([], undefined, "End", 2)).toBeUndefined();

@@ -24,7 +24,7 @@ interface RowsOptions {
 export function useRows({ follow = true, multiple, onDoubleClick, onSelectionChange, rows, selected }: RowsOptions) {
   const listRef = useRef<LegendListRef>(null);
   const views = useRef(new Map<string, View>());
-  /** The row that gets the keyboard once it is there. */
+  /** The row that gets the keyboard once it can take it. */
   const awaited = useRef<string | undefined>(undefined);
   const anchor = useRef<string | undefined>(undefined);
   const lastPress = useRef({ id: "", time: 0 });
@@ -43,11 +43,15 @@ export function useRows({ follow = true, multiple, onDoubleClick, onSelectionCha
     setFocusedId(id);
     choose(next.ids, next.ids.includes(id) ? id : next.ids[0] ?? null);
   };
+  /** Only the current row can have the keyboard, so another one waits until React has made it that. */
+  const focusRow = (id: string) => {
+    const view = id === currentId ? views.current.get(id) : undefined;
+    if (view) view.focus(); else awaited.current = id;
+  };
   const goTo = (id: string, shift = false) => {
     if (follow) select(id, { control: false, shift }); else setFocusedId(id);
     void listRef.current?.scrollIndexIntoView({ animated: false, index: rows.findIndex((row) => row.id === id) });
-    const view = views.current.get(id);
-    if (view) view.focus(); else awaited.current = id;
+    focusRow(id);
   };
   /** Another press now would be a double click. */
   const pressedLast = (id: string) => lastPress.current.id === id && Date.now() - lastPress.current.time < doubleClickTime;
@@ -67,7 +71,7 @@ export function useRows({ follow = true, multiple, onDoubleClick, onSelectionCha
     pressedLast,
     press(id: string) {
       const double = pressedLast(id);
-      views.current.get(id)?.focus();
+      focusRow(id);
       lastPress.current = double ? { id: "", time: 0 } : { id, time: Date.now() };
       if (double) onDoubleClick?.({ id }); else select(id, getPressedModifiers());
     },
@@ -80,7 +84,7 @@ export function useRows({ follow = true, multiple, onDoubleClick, onSelectionCha
       ref: (view: View | null) => {
         if (!view) { views.current.delete(id); return; }
         views.current.set(id, view);
-        if (awaited.current !== id) return;
+        if (awaited.current !== id || id !== currentId) return;
         awaited.current = undefined;
         view.focus();
       },

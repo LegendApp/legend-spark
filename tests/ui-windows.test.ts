@@ -200,6 +200,18 @@ test("a table selects rows, moves between them with the keyboard and opens one w
   await key({ key: "End", shiftKey: true }); expect(onSelectionChange).toHaveBeenLastCalledWith({ id: "b", ids: ["a", "b"] });
 });
 
+test("the arrow keys give a row the keyboard once Windows lets it have it", async () => {
+  const rows = ["a", "b"].map((id) => ({ id, values: { name: id } }));
+  const focusable = () => rendered.root.findAll((node: any) => node.type === "Pressable" && node.props.role === "listitem").map((node: any) => node.props.focusable);
+  const focused: boolean[][] = [];
+  await mount(h(Table, { columns: [{ id: "name", title: "Name" }], onSelectionChange: () => {}, rows, selectedId: "a" }));
+  target.focus.mockImplementation(() => { focused.push(focusable()); });
+  try {
+    await act(async () => { rendered.root.findAll((node: any) => node.type === "View" && node.props.onKeyDown)[0].props.onKeyDown({ nativeEvent: { key: "ArrowDown" } }); });
+    expect(focused).toEqual([[false, true]]);
+  } finally { target.focus.mockReset(); }
+});
+
 test("a row that is only drawn once a key goes to it gets the keyboard then", async () => {
   // Draws the first row and those the table asks for, as a long list does.
   const Short = ({ alwaysRender, data, renderItem }: any) => h("List" as any, null, [...new Set([0, ...alwaysRender.indices])].map((index: any) => h("Row" as any, { key: index }, renderItem({ index, item: data[index] }))));
