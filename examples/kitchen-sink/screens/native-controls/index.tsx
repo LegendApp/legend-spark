@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { defineScreens, lazyScreen } from "../../shell/registry";
 import { CommonControls } from "./CommonControls";
 import { Glass } from "./Glass";
@@ -30,4 +31,8 @@ export default defineScreens("native-controls", [
   { id: "symbol", title: "SF Symbols", titles: { ar: "رموز SF" }, summary: "SF Symbols at several sizes, scales and colors.", summaries: { ar: "رموز SF بعدة أحجام ومقاييس وألوان." }, component: SFSymbols },
   { id: "search", title: "Search field", titles: { ar: "حقل البحث" }, summary: "Native search fields with change events and programmatic focus.", summaries: { ar: "حقول بحث أصلية مع أحداث التغيير والتركيز البرمجي." }, component: Search },
   { id: "datetimepicker", title: "Date & time picker", titles: { ar: "منتقي التاريخ والوقت" }, summary: "@react-native-community/datetimepicker on desktop: date, time and inline calendar pickers hosted in AppKit's NSDatePicker.", summaries: { ar: "‏@react-native-community/datetimepicker على سطح المكتب: منتقيات التاريخ والوقت والتقويم المضمّن داخل NSDatePicker في AppKit." }, component: lazyScreen(() => require("./DateTimePickerDemo").DateTimePickerDemo) },
+  // Only where they work, so the catalog on macOS stays as it is.
+  ...(Platform.OS === "windows" ? [
+    { id: "windows-controls", title: "Windows controls", titles: { ar: "عناصر تحكم Windows" }, summary: "The pieces of /ui/windows for controls of your own: slider, icon buttons, spinner and dialog.", summaries: { ar: "أجزاء ‎/ui/windows لبناء عناصرك الخاصة: شريط التمرير وأزرار الأيقونات ومؤشر الانتظار ومربع الحوار." }, component: lazyScreen(() => require("./WindowsControls").WindowsControls) },
+  ] : []),
 ]);

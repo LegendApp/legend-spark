@@ -70,6 +70,11 @@ split view, glass, SF Symbols, search field), `keyboard` (keyboard monitor),
 window controls) and `future-facing-capabilities` (AI command and tool runners).
 They share `Panel.tsx`.
 
+On Windows, `desktop.config.json` leaves out the libraries that have no Windows build, and `metro.config.js` puts
+`shell/no-windows-build.ts` in their place, so only their own screens fail. Two screens are only in the Windows catalog:
+`windows/frame` (the title bar, menus and toolbar that Spark draws) and `native-controls/windows-controls` (the pieces of
+`/ui/windows`).
+
 ## App-wide behavior
 
 `shell/app-controller.ts` starts once from `index.ts` and lives for the process:

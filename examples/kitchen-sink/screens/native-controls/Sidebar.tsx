@@ -100,7 +100,7 @@ export function SidebarTree() {
   return <Panel title="Sidebar tree">
     <Status testID="native-controls-sidebar-tree-selected">Selected: {selectedIds.join(", ") || "none"}</Status>
     <Status testID="native-controls-sidebar-tree-status">{status}</Status>
-    <Button testID="native-controls-sidebar-tree-multiple" title={multiple ? "Single selection" : "Multiple selection"} onPress={() => { setMultiple(value => !value); setSelectedIds(ids => ids.slice(0, 1)); }} />
+    <Button testID="native-controls-sidebar-tree-multiple" title={multiple ? "Single selection" : "Multiple selection"} accessibilityLabel={multiple ? "Single selection" : "Multiple selection"} onPress={() => { setMultiple(value => !value); setSelectedIds(ids => ids.slice(0, 1)); }} />
     <Sidebar testID="native-controls-sidebar-tree-list" style={{ ...frame, height: 320 }} items={treeItems} {...selection} collapsedIds={collapsedIds}
       onSelectionChange={({ id, ids }) => { setSelectedIds(ids); setStatus(`Selected ${id ?? "none"} (${ids.length})`); }}
       onExpandedChange={({ id, expanded }) => { setCollapsedIds(ids => expanded ? ids.filter(value => value !== id) : [...ids, id]); setStatus(`${expanded ? "Expanded" : "Collapsed"} ${id}`); }}

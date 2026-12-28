@@ -3,9 +3,12 @@ import { applyOverrides, localArchive, managerCommand, packageManager } from "..
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { run, binary } from "../packages/cli/src/commands.ts";
+import { create } from "../packages/cli/src/create.ts";
+import { nodeCommand } from "../packages/cli/src/process.ts";
+import { prepareWindows } from "../packages/cli/src/windows.ts";
 import { readJson, writeJson } from "../packages/cli/src/project.ts";
 
-// A packed, minimal consumer proves platform selection independently of the macOS-only kitchen sink.
+// Packed, minimal consumers prove platform selection independently of the kitchen sink.
 const framework = path.resolve(import.meta.dirname, "..");
 const root = path.resolve(process.argv[2] ?? ".spark/api-platforms");
 if (existsSync(path.join(root, "package.json")) && !existsSync(path.join(root, ".spark-api-probe"))) throw new Error("Choose an empty directory for the API platform probe");
@@ -31,6 +34,23 @@ const iosEntries = {
 };
 writeFileSync(path.join(root, "desktop.ts"), "export {};\n");
 writeFileSync(path.join(root, "desktop.ios.ts"), `${Object.keys(iosEntries).map((entry, index) => `import * as entry${index} from "@legendapp/spark/${entry}";`).join("\n")}\n(globalThis as any).__API_PROBE_IOS__ = [${Object.keys(iosEntries).map((_, index) => `entry${index}`)}];\n`);
+// The Windows version of each file that has one. Those in `wrapped` build on the shared version, and the others replace it.
+const windowsEntries = {
+  app: ["desktop-app/src/index.windows.ts"], "context-menu": ["context-menu/src/NativeContextMenu.windows.ts"],
+  dialogs: ["message-dialog/src/NativeDesktopMessageDialog.windows.ts", "message-dialog/src/dialogs.windows.tsx"],
+  fff: ["fff/src/index.windows.ts"], menus: ["native-menu/src/index.windows.ts", "native-menu/src/published-menus.windows.ts"],
+  shortcuts: ["desktop-shortcuts/src/index.windows.ts", "desktop-shortcuts/src/NativeDesktopShortcuts.windows.ts"],
+  "shortcuts/commands": ["commands/src/settings.windows.tsx"], "shortcuts/keyboard": ["desktop-shortcuts/src/keyboard-manager/NativeKeyboardManager.windows.ts"],
+  ui: ["ui/src/index.windows.tsx"], "ui/glass": ["ui/src/glass-effect-view/index.windows.tsx"], "ui/popover": ["ui/src/popover/index.windows.tsx"],
+  "ui/progress": ["ui/src/progress/index.windows.tsx"], "ui/search": ["ui/src/text-input-search/index.windows.tsx"],
+  "ui/settings": ["settings-ui/src/options.windows.ts", "settings-ui/src/rows.windows.tsx", "settings-ui/src/window.windows.tsx"],
+  "ui/sheet": ["ui/src/sheet/index.windows.tsx"], "ui/sidebar": ["ui/src/sidebar/index.windows.tsx"],
+  "ui/split-view": ["ui/src/appkit-split-view/index.windows.tsx", "ui/src/appkit-split-view/SplitView.windows.tsx"],
+  "ui/swipe": ["ui/src/swipe-actions/index.windows.tsx"], "ui/symbol": ["ui/src/sf-symbol/index.windows.tsx"], "ui/table": ["ui/src/table/index.windows.tsx"],
+  "ui/windows": ["windows-shell/src/public.windows.ts"], windows: ["desktop-windows/src/index.windows.ts", "desktop-windows/src/window-frame.windows.ts", "desktop-windows/src/windows/WindowProvider.windows.tsx"],
+  "windows/windows": ["desktop-windows/src/frame.windows.ts"],
+};
+const wrapped = ["message-dialog/src/NativeDesktopMessageDialog.windows.ts", "desktop-windows/src/windows/WindowProvider.windows.tsx"];
 const manager = packageManager(root);
 const pkg = readJson(path.join(root, "package.json"));
 applyOverrides(pkg, pkg.overrides, manager);
@@ -57,6 +77,25 @@ for (const platform of ["ios", "android", "web"]) {
   if (platform === "web" && sources.some(source => source.includes("expo-secure-store/"))) throw new Error("Web secure storage loaded an unavailable native backend");
   results.push({ platform, passed: true, modules: sources.length });
   console.log(`PASS [${platform}] packed adapters bundle without desktop native modules`);
+}
+// Windows needs React Native Windows and Expo Desktop, which the mobile consumer must do without, so it has its own.
+const windowsRoot = path.join(root, "WindowsProbe");
+if (!existsSync(path.join(windowsRoot, "package.json"))) await create(windowsRoot, path.join(framework, "artifacts/packages/manifest.json"), "windows");
+await run(windowsRoot, managerCommand(packageManager(windowsRoot), [packageManager(windowsRoot) === "npm" ? "install" : "add", "@legendapp/list@3.7.3", "react-native-svg@15.15.3"]));
+writeFileSync(path.join(windowsRoot, "App.tsx"), `${Object.keys(windowsEntries).map((entry, index) => `import * as entry${index} from "@legendapp/spark/${entry}";`).join("\n")}\n(globalThis as any).__API_PROBE_WINDOWS__ = [${Object.keys(windowsEntries).map((_, index) => `entry${index}`)}];\nexport default function App() { return null; }\n`);
+await prepareWindows(windowsRoot, "dev");
+{
+  const sourceMap = path.join(output, "windows.map");
+  await run(windowsRoot, nodeCommand(windowsRoot, "expo", "expo", ["export:embed", "--entry-file", "index.ts", "--platform", "windows", "--dev", "true", "--max-workers", "2", "--bundle-output", path.join(output, "windows.js"), "--sourcemap-output", sourceMap]), { capture: true, env: { SPARK_PLATFORM: "windows" } });
+  const sources: string[] = readJson(sourceMap).sources;
+  const loaded = (file: string) => sources.some(source => source.endsWith(`@legendapp/spark-${file}`));
+  for (const file of Object.values(windowsEntries).flat()) {
+    if (!loaded(file)) throw new Error(`Windows did not select ${file}`);
+    if (loaded(file.replace(".windows.", ".")) !== wrapped.includes(file)) throw new Error(`Windows loads the wrong version beside ${file}`);
+  }
+  for (const name of ["Pressable", "ScrollView", "Text", "TextInput"]) if (!loaded(`windows-shell/src/react-native/${name}.tsx`)) throw new Error(`Windows loads React Native's own ${name}`);
+  results.push({ platform: "windows", passed: true, modules: sources.length });
+  console.log("PASS [windows] packed entries select their Windows versions");
 }
 // Expo Desktop intentionally uses this same Apple discovery command, with its Podfile opt-in flag.
 const mobileEnv = { SPARK_DESKTOP_AUTOLINK: "" };

@@ -136,7 +136,7 @@ test("app-wide registrations install at startup, localized, and failures reach t
   const [{ id, items }] = spark.createMenu.mock.calls[0];
   expect(id).toBe("kitchen-sink");
   expect(items).toEqual([{ type: "submenu", id: "document", label: "المستند", items: [{ type: "action", id: "open", label: "فتح…", shortcut: "CmdOrCtrl+O" }, { type: "action", id: "save", label: "حفظ…", shortcut: "CmdOrCtrl+S" }] }]);
-  expect(spark.registerShortcut).toHaveBeenCalledWith("Command+Shift+K", expect.any(Function));
+  expect(spark.registerShortcut).toHaveBeenCalledWith("CmdOrCtrl+Shift+K", expect.any(Function));
   expect(spark.beforeQuit).toHaveBeenCalledTimes(1);
   expect(spark.beforeWindowClose).toHaveBeenCalledWith("main", spark.beforeQuit.mock.calls[0][0]);
   await mount(Shell);
@@ -156,7 +156,7 @@ test("the Document menu and ⌘⇧K act on the app-wide document; unsaved edits 
   expect(confirm()).toBe(true);
   expect(spark.openFileDialog).toHaveBeenCalledWith({ title: "Open a text document", filters: [{ extensions: ["txt", "md", "json"] }], multiple: false });
   spark.registerShortcut.mock.calls[0][1]();
-  expect(controller.getAppState().menuEvents.map(entry => entry.text)).toEqual(["Document menu: open", "Shortcut fired: Command+Shift+K"]);
+  expect(controller.getAppState().menuEvents.map(entry => entry.text)).toEqual(["Document menu: open", "Shortcut fired: CmdOrCtrl+Shift+K"]);
   controller.setDocumentText("Edited");
   const decision = confirm();
   expect(spark.alert).toHaveBeenLastCalledWith("Unsaved document", "Discard your changes?", expect.any(Array));

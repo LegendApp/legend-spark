@@ -92,7 +92,7 @@ export async function startAppController(): Promise<void> {
         (itemId === "open" ? openDocument() : saveDocument()).catch(error => logActivity("fileEvents", error));
       },
     }),
-    registerShortcut("Command+Shift+K", () => logActivity("menuEvents", "Shortcut fired: Command+Shift+K")),
+    registerShortcut("CmdOrCtrl+Shift+K", () => logActivity("menuEvents", "Shortcut fired: CmdOrCtrl+Shift+K")),
     app.beforeQuit(confirmDiscard),
     windows.beforeWindowClose("main", confirmDiscard),
   ].map(registration => registration.catch(fail)));
