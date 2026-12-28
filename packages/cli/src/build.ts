@@ -326,7 +326,6 @@ async function buildUnlocked(
 ): Promise<BuildResult> {
   if (projectPlatform(root) === "windows") return buildWindows(root, mode, force);
   prepareConfig(root);
-  prepareMacOSDependencies(root);
   if (mode === "release") warnExampleBundleId(readAppConfig(root));
   if (mode === "go") {
     const issues = goConfigurationIssues(readAppConfig(root));
@@ -338,6 +337,7 @@ async function buildUnlocked(
     ? await analyze(root, mode)
     : { included: nativePackages(root), excluded: [] as NativePackage[] };
   validateBuildModules(mode, chosen.included);
+  prepareMacOSDependencies(root);
   const runtime = runtimeFor(root, chosen.included, mode);
   const productionHash = productionGraph
     ? hashFiles(root, [path.relative(root, stateFile(root, "analysis/app.js"))])
