@@ -84,7 +84,7 @@ Spark also carries fixes, mostly for libraries that work without a patch, in `pa
 
 | Library | What Spark fixes |
 | --- | --- |
-| `react-native-macos` 0.83.0 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. `setNativeProps` is safe while animations commit and mounts with the surrounding React commit. Native-driven `Animated` uses the same module as iOS. |
+| `react-native-macos` 0.83.2 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. `setNativeProps` is safe while animations commit and mounts with the surrounding React commit. Native-driven `Animated` uses the same module as iOS. |
 | `react-native-worklets` 0.12.2 | Animation frames that the main thread missed on macOS were replayed in a burst, and a stopped frame queue could run once more. |
 | `react-native-screens` 4.23.0 | On iOS, a large title could lay out forever, or leave a gap after it collapsed. |
 | `react-native-webgpu` 0.20.0 | Crashes when the app quits, and GPU memory counted against the JavaScript heap limit. |

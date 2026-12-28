@@ -11,7 +11,6 @@ const macOSEditedFiles = {
     "ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm",
     "React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm",
     "Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m",
-    "React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm",
   ],
 };
 
@@ -23,7 +22,6 @@ function prepareMacOSDependencies(root) {
   require("./rtl-text-alignment.cjs").installRTLTextAlignmentPatch(root);
   require("./rtl-text-input-alignment.cjs").installRTLTextInputAlignmentPatch(root);
   require("./text-input-accessibility.cjs").installTextInputAccessibilityPatch(root);
-  require("./accessibility-state.cjs").installAccessibilityStatePatch(root);
 }
 
 module.exports = { macOSEditedFiles, prepareMacOSDependencies };

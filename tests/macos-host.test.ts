@@ -65,8 +65,8 @@ test("macOS native preparation patches Expo Constants in the selected pod copy",
       mkdirSync(path.dirname(file), { recursive: true });
       writeFileSync(file, content);
     };
-    write(path.join(root, "package.json"), JSON.stringify({ dependencies: { "react-native-macos": "0.83.0", expo: "55.0.32" } }));
-    write(path.join(root, "node_modules/react-native-macos/package.json"), JSON.stringify({ name: "react-native-macos", version: "0.83.0" }));
+    write(path.join(root, "package.json"), JSON.stringify({ dependencies: { "react-native-macos": "0.83.2", expo: "55.0.32" } }));
+    write(path.join(root, "node_modules/react-native-macos/package.json"), JSON.stringify({ name: "react-native-macos", version: "0.83.2" }));
     const expo = path.join(root, "node_modules/expo");
     write(path.join(expo, "package.json"), JSON.stringify({ name: "expo", version: "55.0.32", dependencies: { "expo-modules-core": "55.0.27" } }));
     const expoCore = path.join(expo, "node_modules/expo-modules-core");

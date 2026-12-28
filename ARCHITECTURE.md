@@ -72,7 +72,7 @@ The current distribution mechanism is local tarballs. `scripts/pack.ts` writes c
 
 `~/.spark` is the default global registry; `SPARK_HOME` overrides it. SDK records are versioned. Runtime registration records a path rather than copying an application. The managed prebuilt build project is created under the spark home unless a project is supplied explicitly. App-local `.spark` data and the global spark home are different scopes.
 
-The template manifests and `scripts/prepare-runtimes.ts` are the authoritative pins. We use Expo Desktop `1.0.6` and native template `55.83.10`, with Expo 55.0.32, React Native 0.83.10, React Native macOS 0.83.0, and React Native Windows 0.83.2. Creation uses a subprocess-scoped npm 11 executable because Expo Desktop misreads npm 12's local-tarball metadata. The selected package manager installs dependencies. This compatibility adapter does not patch upstream or change the host npm installation.
+The template manifests and `scripts/prepare-runtimes.ts` are the authoritative pins. We use Expo Desktop `1.0.6` and native template `55.83.10`, with Expo 55.0.32, React Native 0.83.10, React Native macOS 0.83.2, and React Native Windows 0.83.2. Creation uses a subprocess-scoped npm 11 executable because Expo Desktop misreads npm 12's local-tarball metadata. The selected package manager installs dependencies. This compatibility adapter does not patch upstream or change the host npm installation.
 
 Windows uses its own complete application template, with no runtime removal/replacement of macOS source files. SDK packing prepares the pinned Runtimes archive and Windows Nitro, OP-SQLite, and WebView adapters on either host OS. Patch application uses JavaScript; consumers receive ordinary dependency archives.
 

@@ -33,6 +33,27 @@
   facebook::react::ReactMarker::logMarkerDone(facebook::react::ReactMarker::APP_STARTUP_START, CACurrentMediaTime() * 1000);
   [self sparkPrepareMainMenu];
   SparkPrepareApplication();
+#if !DEBUG && !__has_include(<NativeComposeThreadedRuntime/ThreadedRuntime.h>)
+  NSDictionary *options = SparkWindowConfiguration();
+  NSDictionary *policy = SparkLifecycleConfiguration()[@"mainWindow"];
+  NSSize size = NSMakeSize([options[@"width"] doubleValue], [options[@"height"] doubleValue]);
+  if (!SparkTestDriverActive() && !SparkSafeMode() && ![policy[@"windowless"] boolValue] &&
+      ![options[@"restoreFrame"] boolValue] && ![policy[@"autosaveName"] length] && !policy[@"toolbarStyle"] &&
+      size.width > 0 && size.height > 0 && [NSUserDefaults.standardUserDefaults boolForKey:@"SparkEarlyStart"]) {
+    if (!options[@"titleBarStyle"] || [options[@"titleBarStyle"] isEqual:@"default"]) {
+      size = [NSWindow contentRectForFrameRect:(NSRect){NSZeroPoint, size} styleMask:NSWindowStyleMaskTitled].size;
+    }
+    // Only the first synchronous factory call needs the host's size hint.
+    NSThread.currentThread.threadDictionary[@"SparkInitialWindowSize"] = [NSValue valueWithSize:size];
+    [self sparkConfigureReact];
+    facebook::react::ReactMarker::logMarkerDone(facebook::react::ReactMarker::INIT_REACT_RUNTIME_START, CACurrentMediaTime() * 1000);
+    self.reactNativeFactory = [[RCTReactNativeFactory alloc] initWithDelegate:self];
+    self.sparkControllerRoot = [self.rootViewFactory viewWithModuleName:self.moduleName
+        initialProperties:self.initialProps launchOptions:notification.userInfo];
+    [NSThread.currentThread.threadDictionary removeObjectForKey:@"SparkInitialWindowSize"];
+    self.sparkControllerRoot.frame = (NSRect){NSZeroPoint, size};
+  }
+#endif
   [self sparkPrepareMainWindow];
   [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(sparkWindowDidBecomeKey:)
     name:NSWindowDidBecomeKeyNotification object:nil];
@@ -58,13 +79,20 @@
 }
 - (void)dealloc { [NSNotificationCenter.defaultCenter removeObserver:self]; }
 
+- (void)sparkConfigureReact {
+  self.moduleName = @"main";
+  self.dependencyProvider = [RCTAppDependencyProvider new];
+  self.initialProps = SparkInitialProps(@"main", self.initialProps ?: @{});
+}
 - (void)applicationDidFinishLaunching:(NSNotification *)notification
 {
   if (!self.sparkPrimaryInstance) return;
   SparkMarkLaunchComplete();
-  self.moduleName = @"main";
-  self.dependencyProvider = [RCTAppDependencyProvider new];
-  self.initialProps = SparkInitialProps(@"main", self.initialProps ?: @{});
+  if (self.sparkControllerRoot) {
+    [self loadReactNativeWindow:notification.userInfo];
+    return;
+  }
+  [self sparkConfigureReact];
 #if __has_include(<NativeComposeThreadedRuntime/ThreadedRuntime.h>)
   [ThreadedRuntime configureWithReactNativeDelegate:self launchOptions:@{}];
   // Fired before React Native enumerates reload listeners, so workers are
@@ -127,7 +155,9 @@
 }
 - (void)loadReactNativeWindow:(NSDictionary *)launchOptions {
   [self sparkPrepareMainWindow];
-  NSView *root = [self.rootViewFactory viewWithModuleName:self.moduleName initialProperties:self.initialProps launchOptions:launchOptions];
+  NSView *root = self.sparkControllerRoot ?: [self.rootViewFactory viewWithModuleName:self.moduleName
+      initialProperties:self.initialProps launchOptions:launchOptions];
+  self.sparkControllerRoot = nil;
   if (!self.window) {
     // The hosting view stops its Fabric surface on deallocation. Keep it alive
     // across document closes even though it has no window to retain it.

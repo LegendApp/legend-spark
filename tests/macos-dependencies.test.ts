@@ -21,11 +21,10 @@ const contents = () => files.map(read);
 const fingerprint = () => runtimeFor(root, [], "dev").fingerprint;
 // What a reinstall leaves behind.
 function reinstall() {
-  const state = edits("accessibility-state"), text = edits("rtl-text-alignment");
+  const text = edits("rtl-text-alignment");
   for (const [file, replacements] of [
     ["ScrollView/RCTScrollViewComponentView.mm", edits("rtl-scroll-view").replacements],
     ["TextInput/RCTTextInputComponentView.mm", edits("rtl-text-input-alignment").replacements],
-    ["View/RCTViewComponentView.mm", [[state.before, state.after]]],
     ["RCTAttributedTextUtils.mm", [[text.before, text.after]]],
   ] as [string, [string, string][]][]) {
     const target = files.find(name => name.endsWith(file))!, edited = read(target);
@@ -36,9 +35,9 @@ function reinstall() {
 }
 beforeEach(() => {
   root = mkdtempSync(path.join(os.tmpdir(), "spark-macos-dependencies-"));
-  write("package.json", JSON.stringify({ name: "app", dependencies: { [macOS]: "0.83.0", "expo-modules-autolinking": "55.0.28" } }));
+  write("package.json", JSON.stringify({ name: "app", dependencies: { [macOS]: "0.83.2", "expo-modules-autolinking": "55.0.28" } }));
   write("app.json", JSON.stringify({ expo: { name: "Fixture", slug: "fixture" } }));
-  for (const [name, version] of [[macOS, "0.83.0"], ["expo-modules-autolinking", "55.0.28"]]) write(`node_modules/${name}/package.json`, JSON.stringify({ name, version }));
+  for (const [name, version] of [[macOS, "0.83.2"], ["expo-modules-autolinking", "55.0.28"]]) write(`node_modules/${name}/package.json`, JSON.stringify({ name, version }));
   for (const file of files) { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); cpSync(path.join(repository, file), path.join(root, file)); }
   prepareMacOSDependencies(root);
 });
@@ -54,7 +53,7 @@ test("a reinstalled React Native macOS gets Spark's edits back, and an app built
 });
 
 test("edits and the bundled fixes combine in either order", () => {
-  const text = libraryFixes(path.join(repository, "packages/desktop/package.json"))[macOS]!["0.83.0"]!.split(/^(?=diff --git )/m)
+  const text = libraryFixes(path.join(repository, "packages/desktop/package.json"))[macOS]!["0.83.2"]!.split(/^(?=diff --git )/m)
     .filter(patch => macOSEditedFiles[macOS]!.some(file => patch.startsWith(`diff --git a/${file} `))).join("");
   const layer = (apply: boolean) => layerPatches(path.join(root, "node_modules", macOS), macOS, [{ text, apply, error: relative => `Cannot apply ${relative}` }]);
   layer(false);

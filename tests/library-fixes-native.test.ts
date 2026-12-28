@@ -35,7 +35,7 @@ const run = async (input: string, args: string[]) => {
 const mac = test.skipIf(process.platform !== "darwin");
 
 mac("a macOS view with a shadow and hidden overflow mounts its children in order", async () => {
-  const source = readFileSync(fixed("react-native-macos", "0.83.0", "React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm"), "utf8");
+  const source = readFileSync(fixed("react-native-macos", "0.83.2", "React/Fabric/Mounting/ComponentViews/View/RCTViewComponentView.mm"), "utf8");
   writeFileSync(path.join(directory, "CurrentContainerView.inc"), functions(source, "- (RCTUIView *)currentContainerView"));
   const flags = ["-fobjc-arc", "-Wno-deprecated-declarations", "-Wno-incompatible-pointer-types", `-I${macOS}/ReactApple/Libraries`, `-I${macOS}/ReactApple/Libraries/RCTUIKit`];
   const view = path.join(directory, "view.o");
@@ -44,7 +44,7 @@ mac("a macOS view with a shadow and hidden overflow mounts its children in order
 }, 60000);
 
 mac("layout events survive commits that another thread overtakes", async () => {
-  const source = readFileSync(fixed("react-native-macos", "0.83.0", "ReactCommon/react/renderer/mounting/ShadowTree.cpp"), "utf8");
+  const source = readFileSync(fixed("react-native-macos", "0.83.2", "ReactCommon/react/renderer/mounting/ShadowTree.cpp"), "utf8");
   writeFileSync(path.join(directory, "Commit.inc"), functions(source, "static void collectLaidOutNodes(", "CommitStatus ShadowTree::commit("));
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
@@ -67,3 +67,15 @@ test("React DevTools lets go of views that React unmounted", async () => {
   const backend = fixed("react-devtools-core", "6.1.5", "dist/backend.js");
   expect(await runOk("node", ["--expose-gc", path.join(fixtures, "devtools-host-map.cjs"), backend])).toContain("unreachable cycles pass");
 }, 30000);
+
+mac("AppKit receives clipping changes and only hidden apps use background timers", async () => {
+  const name = "react-native-macos", version = "0.83.2";
+  const timing = readFileSync(fixed(name, version, "React/CoreModules/RCTTiming.mm"), "utf8");
+  writeFileSync(path.join(directory, "Timing.inc"), functions(timing,
+    "- (void)setup", "- (void)appDidMoveToBackground", "- (void)appDidMoveToForeground", "- (void)invalidate"));
+  const ui = "ReactApple/Libraries/RCTUIKit";
+  const view = fixed(name, version, ui + "/RCTUIView.m");
+  expect(await run("macos-runtime.native.mm", ["-x", "objective-c++", view, "-fobjc-arc", "-DTARGET_OS_OSX=1",
+    "-Wno-deprecated-declarations", `-I${macOS}/${ui}`, "-framework", "AppKit", "-framework", "QuartzCore"]))
+    .toContain("Clipping and timing passed");
+}, 60000);

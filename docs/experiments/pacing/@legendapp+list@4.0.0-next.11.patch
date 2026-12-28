@@ -1,0 +1,40 @@
+diff --git a/react-native.js b/react-native.js
+--- a/react-native.js
++++ b/react-native.js
+@@ -4435,8 +4435,16 @@
+           if (active) publish(viewport.update({ dragging, generation }));
+         },
+         onWindow(request) {
+           const { currentOffset } = request;
++          if (macos) {
++            // Refill around the latest observed position without confirming a new offset.
++            if (!active || controls.m || generation !== request.epoch || abs(request.viewport - viewport.height) >= 1) return;
++            const shown = viewport.k;
++            const next = viewport.update({ generation, window: void 0 });
++            if (next !== shown) publish(next);
++            return;
++          }
+           if (!active || !receipt.reach || controls.m || !finite(currentOffset) || staleOffset(request.content, currentOffset) || abs(request.viewport - viewport.height) >= 1)
+             return;
+           const shown = viewport.k;
+           const at = readOffset() ?? currentOffset;
+diff --git a/react-native.mjs b/react-native.mjs
+--- a/react-native.mjs
++++ b/react-native.mjs
+@@ -4413,8 +4413,16 @@
+           if (active) publish(viewport.update({ dragging, generation }));
+         },
+         onWindow(request) {
+           const { currentOffset } = request;
++          if (macos) {
++            // Refill around the latest observed position without confirming a new offset.
++            if (!active || controls.m || generation !== request.epoch || abs(request.viewport - viewport.height) >= 1) return;
++            const shown = viewport.k;
++            const next = viewport.update({ generation, window: void 0 });
++            if (next !== shown) publish(next);
++            return;
++          }
+           if (!active || !receipt.reach || controls.m || !finite(currentOffset) || staleOffset(request.content, currentOffset) || abs(request.viewport - viewport.height) >= 1)
+             return;
+           const shown = viewport.k;
+           const at = readOffset() ?? currentOffset;

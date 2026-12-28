@@ -46,7 +46,7 @@
     "expo-desktop-stubs": "55.0.2",
     "react": "19.2.0",
     "react-native": "0.83.10",
-    "react-native-macos": "0.83.0",
+    "react-native-macos": "0.83.2",
     "react-native-windows": "0.83.2",
     "postcss": "8.5.31",
     "dompurify": "3.4.17",

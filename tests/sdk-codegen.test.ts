@@ -25,7 +25,7 @@ for (const directory of ["packages", "fixtures"]) for (const name of readdirSync
     expect(readdirSync(packageRoot).some(name => name.endsWith(".podspec"))).toBe(true);
   });
 }
-// Bubbling events in react-native-macos 0.83.0 (BaseViewConfig.ios.js and .macos.js). Its Debug
+// Bubbling events in react-native-macos 0.83.2 (BaseViewConfig.ios.js and .macos.js). Its Debug
 // registry rejects a component whose direct event reuses one of these names.
 const reactNativeMacOSBubblingEvents = [
   "onPress", "onChange", "onFocus", "onBlur", "onSubmitEditing", "onEndEditing", "onKeyPress",
@@ -34,7 +34,7 @@ const reactNativeMacOSBubblingEvents = [
   "onPointerOver", "onPointerOut", "onGotPointerCapture", "onLostPointerCapture", "onKeyDown", "onKeyUp",
 ];
 test("SparkTextInput direct events do not collide with React Native macOS bubbling events", () => {
-  expect(require("react-native-macos/package.json").version).toBe("0.83.0");
+  expect(require("react-native-macos/package.json").version).toBe("0.83.2");
   const { TypeScriptParser } = rnRequire("@react-native/codegen/lib/parsers/typescript/parser");
   const schema = new TypeScriptParser().parseFile(path.join(root, "packages/ui/src/SparkTextInputNativeComponent.ts"));
   const component: any = Object.values(schema.modules).find((entry: any) => entry.type === "Component" && entry.components.SparkTextInput);

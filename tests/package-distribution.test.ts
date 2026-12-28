@@ -345,7 +345,7 @@ test("Create Spark archive is peer-free and runs without installing the framewor
       expect(existsSync(path.join(destination, "templates", variant, "README.md"))).toBe(true);
       const template = JSON.parse(readFileSync(path.join(destination, "templates", variant, "package.json"), "utf8"));
       expect(template.dependencies).toMatchObject({ "@legendapp/spark": VERSION, react: "19.2.0", "react-native": "0.83.10", expo: "55.0.32" });
-      expect(template.overrides).toMatchObject({ react: "19.2.0", "react-native": "0.83.10", "react-native-macos": "0.83.0" });
+      expect(template.overrides).toMatchObject({ react: "19.2.0", "react-native": "0.83.10", "react-native-macos": "0.83.2" });
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
 }, 120_000);

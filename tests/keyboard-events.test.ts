@@ -11,7 +11,7 @@ const files = ["React/Views/RCTViewKeyboardEvent.m", "React/Views/RCTView.m"];
 function pristine(file: string) {
   return readFileSync(path.join(pkg, file), "utf8")
     .replace("// Untagged native subviews cannot emit React events. Ignore dead keys too.\n  if (reactTag == nil || !event.charactersIgnoringModifiers.length)", '// Ignore "dead keys" (key press that waits for another key to make a character)\n  if (!event.charactersIgnoringModifiers.length)')
-    .replace("  // Do not consume JS delivery when a native subview has no React target/dispatcher.\n  if (keyboardEvent != nil && _eventDispatcher != nil && !alreadyEmitted)", "  if (!alreadyEmitted)");
+    .replace("  // Do not consume JS delivery when a native subview has no React target/dispatcher.\n  if (keyboardEvent != nil && _eventDispatcher != nil && !alreadyEmitted)", "  if (keyboardEvent && !alreadyEmitted)");
 }
 test("keyboard patch applies to clean source, is idempotent and rejects changed upstream code", () => {
   for (const file of files) {
@@ -27,7 +27,7 @@ test("keyboard patch validates all sources before writes and preserves package c
     const dependency = path.join(root, "node_modules/react-native-macos");
     mkdirSync(path.join(dependency, "React/Views"), { recursive: true });
     const manifest = path.join(dependency, "package.json");
-    writeFileSync(manifest, JSON.stringify({ name: "react-native-macos", version: "0.83.0" }));
+    writeFileSync(manifest, JSON.stringify({ name: "react-native-macos", version: "0.83.2" }));
     for (const [index, file] of files.entries()) {
       const cache = path.join(root, `cache-${index}`);
       writeFileSync(cache, pristine(file)); linkSync(cache, path.join(dependency, file));
@@ -46,6 +46,6 @@ test("keyboard patch validates all sources before writes and preserves package c
       expect(statSync(installed).ino).toBe(inode);
     }
     writeFileSync(manifest, JSON.stringify({ name: "react-native-macos", version: "0.82.0" }));
-    expect(() => installKeyboardEventsPatch(root)).toThrow("requires react-native-macos@0.83.0");
+    expect(() => installKeyboardEventsPatch(root)).toThrow("requires react-native-macos@0.83.2");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

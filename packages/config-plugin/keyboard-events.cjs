@@ -1,4 +1,4 @@
-// RN macOS 0.83.0 legacy views embedded in Fabric can have no React tag.
+// RN macOS 0.83.2 legacy views embedded in Fabric can have no React tag.
 const fs = require("node:fs");
 const path = require("node:path");
 const replacements = {
@@ -9,7 +9,7 @@ const replacements = {
   if (reactTag == nil || !event.charactersIgnoringModifiers.length) {`,
   ],
   "React/Views/RCTView.m": [
-    `  if (!alreadyEmitted) {
+    `  if (keyboardEvent && !alreadyEmitted) {
     [_eventDispatcher sendEvent:keyboardEvent];`,
     `  // Do not consume JS delivery when a native subview has no React target/dispatcher.
   if (keyboardEvent != nil && _eventDispatcher != nil && !alreadyEmitted) {
@@ -28,7 +28,7 @@ function patchKeyboardSource(file, source) {
 function installKeyboardEventsPatch(root) {
   const manifest = require.resolve("react-native-macos/package.json", { paths: [root] });
   const version = JSON.parse(fs.readFileSync(manifest, "utf8")).version;
-  if (version !== "0.83.0") throw new Error(`spark's keyboard patch requires react-native-macos@0.83.0; found ${version}.`);
+  if (version !== "0.83.2") throw new Error(`spark's keyboard patch requires react-native-macos@0.83.2; found ${version}.`);
   // Validate all targets before changing either file.
   const changes = Object.keys(replacements).map(relative => {
     const file = path.join(path.dirname(manifest), relative);

@@ -77,7 +77,7 @@ test("all templates retain the tested desktop matrix", () => {
     expect(yarn.resolutions.expo).toBe(pkg.dependencies.expo);
     expect(pkg.overrides["@expo/cli"]).toBe("55.0.37");
     expect(pkg.dependencies["react-native"]).toBe("0.83.10");
-    expect(pkg.overrides["react-native-macos"]).toBe("0.83.0");
+    expect(pkg.overrides["react-native-macos"]).toBe("0.83.2");
     expect(pkg.overrides["react-native-windows"]).toBe("0.83.2");
     expect(pkg.scripts.postinstall).toBe("node node_modules/@legendapp/spark/init-template.cjs");
     for (const name of ["@legendapp/spark", "react-native-enriched-markdown", "fsevents"]) {
