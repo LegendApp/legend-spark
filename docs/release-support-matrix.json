@@ -2779,15 +2779,17 @@
       "path": "./ui/settings",
       "sourceTarget": "./ui-settings.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-settings-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
           "tests/settings-window.test.ts",
+          "tests/settings-windows.test.ts",
           "tests/settings-window.types.ts",
           "tests/sdk-api.test.ts"
         ],
@@ -2802,24 +2804,24 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "Settings windows require the macOS sidebar and split view."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "Settings windows require the macOS sidebar and split view."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
-            "reason": "Settings windows require the macOS sidebar and split view."
+            "reason": "Settings windows require a desktop host."
           },
           "android": {
             "status": "not-applicable",
-            "reason": "Settings windows require the macOS sidebar and split view."
+            "reason": "Settings windows require a desktop host."
           },
           "web": {
             "status": "not-applicable",
-            "reason": "Settings windows require the macOS sidebar and split view."
+            "reason": "Settings windows require a desktop host."
           }
         }
       },
@@ -2828,10 +2830,14 @@
       ],
       "platformSourceEvidence": {
         "macos": [
-          "packages/settings-ui/src/index.tsx",
+          "packages/settings-ui/src/window.tsx",
           "packages/settings-ui/src/rows.tsx"
         ],
-        "windows": [],
+        "windows": [
+          "packages/settings-ui/src/window.windows.tsx",
+          "packages/settings-ui/src/rows.windows.tsx",
+          "packages/settings-ui/src/options.windows.ts"
+        ],
         "ios": [],
         "android": [],
         "web": []
@@ -3055,7 +3061,8 @@
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/commands-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3094,7 +3101,9 @@
       ],
       "platformSourceEvidence": {
         "macos": [],
-        "windows": [],
+        "windows": [
+          "packages/commands/src/settings.windows.tsx"
+        ],
         "ios": [],
         "android": [],
         "web": []
@@ -3115,7 +3124,8 @@
       ],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/commands-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3157,7 +3167,7 @@
           "packages/desktop-shortcuts/macos/"
         ],
         "windows": [
-          "packages/desktop-shortcuts/src/index.windows.ts"
+          "packages/desktop-shortcuts/src/keyboard-manager/NativeKeyboardManager.windows.ts"
         ],
         "ios": [],
         "android": [],

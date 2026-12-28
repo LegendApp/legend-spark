@@ -48,9 +48,9 @@ export function Preferences() {
 }
 ```
 
-## Settings windows on macOS
+## Settings windows on macOS and Windows
 
-Use `@legendapp/spark/ui/settings` with `@legendapp/list` 3.7.3 or later installed. Register a hidden window with `createSettingsWindowOptions()` and pass the registered `windowId` to `SettingsWindow` (also exported as `VirtualizedSettingsWindow`). The sidebar scrolls the shared list and follows its current page. Use `defaultPageId` or `selectedPageId` with `onSelectionChange`. Other platforms throw `E_UNSUPPORTED_PLATFORM` on render.
+Use `@legendapp/spark/ui/settings` with `@legendapp/list` 3.7.3 or later installed. Register a hidden window with `createSettingsWindowOptions()` and pass the registered `windowId` to `SettingsWindow` (also exported as `VirtualizedSettingsWindow`). On macOS the sidebar scrolls the shared list and follows its current page; Windows shows one page at a time. Use `defaultPageId` or `selectedPageId` with `onSelectionChange`. Other platforms throw `E_UNSUPPORTED_PLATFORM` on render.
 
 ```tsx
 import { useState } from 'react';
@@ -84,4 +84,4 @@ Uniwind/Tailwind classes are optional (`/ui/uniwind`, `cn` from `/ui/classnames`
 
 ## Platforms
 
-`/ui` core controls: macOS, Windows, iOS, Android (no `Checkbox`, `RadioGroup` or disclosure button), web. Specialized `/ui/*` views: macOS and Windows, except `/ui/settings` (macOS) and `/ui/windows` (Windows). `/webview`: macOS, Windows. `/markdown`, `/html`: macOS (and upstream mobile), not Windows.
+`/ui` core controls: macOS, Windows, iOS, Android (no `Checkbox`, `RadioGroup` or disclosure button), web. Specialized `/ui/*` views: macOS and Windows, except `/ui/windows` (Windows). `/webview`: macOS, Windows. `/markdown`, `/html`: macOS (and upstream mobile), not Windows.

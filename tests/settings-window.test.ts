@@ -327,8 +327,8 @@ test.each([false, true])("windows reject an invalid children shape (duplicate ID
   );
 });
 
-test("other platforms report the macOS boundary before touching window APIs", async () => {
-  platform.OS = "windows";
+test("mobile and web report the desktop boundary before touching window APIs", async () => {
+  platform.OS = "web";
   await expect(mount(React.createElement(SettingsWindow, settings))).rejects.toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));
   expect(setWindowOptions).not.toHaveBeenCalled();
 });
@@ -378,6 +378,10 @@ test("settings options retain the hidden overlay-window defaults", () => {
     title: "Preferences", show: false, titleBarStyle: "overlay", size: { width: 820, height: 640 },
     macos: { titleBar: { titleVisibility: "hidden" } },
   });
+});
+
+test("settings options leave out the Windows group", () => {
+  expect(createSettingsWindowOptions({ windows: { backdrop: "none" } })).not.toHaveProperty("windows");
 });
 
 test("settings options can show the native title explicitly", () => {

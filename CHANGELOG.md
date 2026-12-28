@@ -24,6 +24,9 @@
 - windows: On Windows, a window's title bar follows `Appearance.setColorScheme`, and `restoreBounds` also remembers that a window was maximized. Content fills a window that was resized before its first render.
 - [Behavior change] menus: On Windows, `createMenu` adds the commands every Windows app has, such as Exit, the editing commands, Full screen and About. App-menu items go to File and Help, `Cmd` in a shortcut is `Ctrl`, and role items, alternates and mixed checkboxes work. See [application menus on Windows](docs/menus.md#application-menus-on-windows).
 - [Behavior change] shortcuts: On Windows, `registerShortcut` comes before a menu item with the same keys, and menu shortcuts leave a text field the keys it needs.
+- shortcuts: `/shortcuts/keyboard` and `/shortcuts/commands` work on Windows, with the shortcut settings in WinUI's look. See [commands on Windows](docs/commands.md#on-windows).
+- ui: `/ui/settings` works on Windows, where a settings window shows one page at a time. `createSettingsWindowOptions` takes a `macos` and a `windows` group and uses the platform's own.
+- windows: On Windows, changing a window's `appearance` more than once redraws its contents each time, also in an app with its own color scheme.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
 - ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).

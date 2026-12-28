@@ -238,7 +238,7 @@ The swipe AppKit fixture runs the actual implementation for axis replay, rest/ar
 
 ## Settings windows
 
-Import the macOS settings composition from `@legendapp/spark/ui/settings` with `@legendapp/list` 3.7.3 or later installed. `SettingsWindow` and `VirtualizedSettingsWindow` are the same LegendList window. Clicking the icon sidebar scrolls to a page. Scrolling updates the sidebar selection and native window title. Other platforms throw `E_UNSUPPORTED_PLATFORM` when rendering the window.
+Import the settings composition for macOS and Windows from `@legendapp/spark/ui/settings` with `@legendapp/list` 3.7.3 or later installed. `SettingsWindow` and `VirtualizedSettingsWindow` are the same window. The text here describes macOS; [Windows](#on-windows) shows one page at a time. Clicking the icon sidebar scrolls to a page. Scrolling updates the sidebar selection and native window title. Other platforms throw `E_UNSUPPORTED_PLATFORM` when rendering the window.
 
 Use `createSettingsWindowOptions()` when registering or opening the window. It starts hidden and becomes visible after split-view layout and the initial scroll. Pass its registered ID as `windowId` and remount to change it. `appearance` defaults to `"system"` and also accepts `"light"` and `"dark"`. `onError` receives native and scroll failures.
 
@@ -272,6 +272,7 @@ export const windows = createWindowsNavigator({
 - `SettingsSection` adds an optional heading, a rounded card, and dividers between children. A custom child occupies the full card width and controls its own padding.
 - `SettingsRow` takes a `label`, optional `description` and `info` tooltip, and optional right-aligned control children. Supply accessibility labels and hints on custom controls.
 - `SettingsSwitchRow`, `SettingsSelectRow`, `SettingsSegmentedRow`, and `SettingsImageChoiceRow` take `value`, `onValueChange`, and optional `disabled`. The switch takes a boolean. The other rows take string values and `options`. Image choices take one React Native image `source` per option as its `image` field. Left and right arrows select a choice while its group has focus.
+- `createSettingsWindowOptions()` takes both a `macos` and a `windows` group, and each platform uses its own.
 - Keep values in the app's state. The settings UI applies platform colors and supplies labels and hints to its built-in controls.
 
 ## On Windows
@@ -290,6 +291,7 @@ Spark draws the controls and views with React Native views, in the colors, sizes
 | `GlassView` | A plain surface in the color of menus. |
 | `SFSymbol`, `symbol` | The Segoe Fluent icon with that meaning, for the symbols Spark knows. Some are drawn with the optional peer `react-native-svg`. Others report `E_NOT_FOUND`. |
 | `ProgressIndicator` | A bar has one height. |
+| `SettingsWindow` | Shows one page at a time, as Windows Settings does. Its options give it a title bar with only the title, over Mica, and the window keeps that title on every page. Each row is a card of its own, and a switch says On or Off beside it. |
 
 The window draws the content of a `Popover` or `Sheet`, so that content only sees the React contexts outside the nearest `WindowProvider`. Put your own providers around the `WindowProvider`, or inside `content`.
 

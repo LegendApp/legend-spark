@@ -17,8 +17,9 @@ type Dispatcher = (event: KeyboardEvent) => boolean;
 type Entry = { type: "down" | "up"; listener: KeyboardEventListener; windowIds?: readonly string[] };
 const entries = new Set<Entry>();
 const owners = new Set<string>();
-// App commands run before menu shortcuts, as on the Mac.
-const dispatchers: Record<"commands" | "menus", Set<Dispatcher>> = { commands: new Set(), menus: new Set() };
+/** Who runs a key that several claimed: the first of these. App commands come before menu shortcuts, as on the Mac. */
+type Order = "listeners" | "commands" | "menus";
+const dispatchers: Record<Order, Set<Dispatcher>> = { listeners: new Set(), commands: new Set(), menus: new Set() };
 
 function isKeyboardEvent(value: unknown): value is KeyboardEvent & { type: "down" | "up" } {
   if (!value || typeof value !== "object") return false;
@@ -41,7 +42,7 @@ function receive(value: unknown) {
 }
 /** Runs the command for a key. A web view takes its keys in another process, so its app passes them on with this. */
 export function dispatchKey(event: KeyboardEvent) {
-  for (const dispatch of [...dispatchers.commands, ...dispatchers.menus]) {
+  for (const dispatch of [...dispatchers.listeners, ...dispatchers.commands, ...dispatchers.menus]) {
     try { if (dispatch(event)) return; } catch (cause) { report(cause); return; }
   }
 }
@@ -76,7 +77,7 @@ export async function addKeyboardListener(type: "down" | "up", listener: Keyboar
 export interface KeyClaim extends AsyncRegistration { update(rules: readonly KeyRule[]): Promise<void> }
 let sequence = 0;
 /** Takes keys away from the focused control. `capture` takes every key, to record a shortcut. */
-export async function claimKeys(rules: readonly KeyRule[], { capture = false, dispatch, order = "commands" }: { capture?: boolean; dispatch?: Dispatcher; order?: "commands" | "menus" } = {}): Promise<KeyClaim> {
+export async function claimKeys(rules: readonly KeyRule[], { capture = false, dispatch, order = "commands" }: { capture?: boolean; dispatch?: Dispatcher; order?: Order } = {}): Promise<KeyClaim> {
   const id = `keys-${++sequence}`;
   let closed = false;
   const publish = (value: readonly KeyRule[]) => setKeyRules(id, value, capture);

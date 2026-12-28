@@ -271,8 +271,8 @@ static void Erase(Window const &window, HDC context) {
 }
 static void ApplyAppearance(Window &window) {
   BOOL dark = IsDark(window);
-  // Windows 10/11 titlebar appearance; unsupported OS chrome does not block content.
-  DwmSetWindowAttribute(Hwnd(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
+  // Windows 10/11 titlebar appearance; unsupported OS chrome does not block content. What JavaScript draws chooses it once there is any.
+  if (!GetPropW(Hwnd(window), L"Spark.DrawnTheme")) DwmSetWindowAttribute(Hwnd(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
   if (!window.resources) { window.resources = winrt::make_self<WindowResources>(); window.view.ReactNativeIsland().Resources(window.resources.as<RNW::Composition::ICustomResourceLoader>()); }
   // For what JavaScript draws, before the new theme reaches it.
   SetPropW(Hwnd(window), L"Spark.WindowTheme", reinterpret_cast<HANDLE>(static_cast<INT_PTR>(window.theme + 1)));

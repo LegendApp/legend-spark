@@ -196,7 +196,7 @@ export interface ChoiceProps {
   ref?: Ref<View>;
 }
 /** Tab stops once, at the chosen option. Left, Right, Up and Down choose the option beside it. */
-function useOptions({ disabled, onValueChange, options, value }: ChoiceProps) {
+export function useOptions({ disabled, onValueChange, options, value }: Pick<ChoiceProps, "disabled" | "onValueChange" | "options" | "value">) {
   const views = useRef<Record<string, View | null>>({});
   const next = useRef<string | undefined>(undefined);
   useEffect(() => {

@@ -3,8 +3,7 @@
 `@legendapp/spark/shortcuts/commands` owns named commands, routing, capture controls
 and optional file persistence. The shortcut syntax comes from the same parser as
 menus and registered shortcuts: `CmdOrCtrl+S`, `Alt+Left`, `Shift+Up`, `F5`.
-Commands additionally allow unmodified character keys and the low-level macOS
-keys `Home`, `End`, `PageUp`, `PageDown`, `MediaPlayPause`, `MediaNext`, and
+Commands additionally allow unmodified character keys and the low-level keys `Home`, `End`, `PageUp`, `PageDown`, `MediaPlayPause`, `MediaNext`, and
 `MediaPrevious`, with explicit `Fn`/`CapsLock` modifiers. Other shortcut surfaces
 reject these extensions when unavailable. Numeric physical key-code strings,
 display glyph strings, legacy storage conversion and scalar binding aliases are
@@ -102,7 +101,7 @@ registration removal stops the native monitor and removes bridge observers.
 Failed removal can be retried. The raw native module, singleton keyboard manager
 and global stop function are no longer public.
 
-The low-level backend and command router currently require macOS. Query
+The low-level backend and command router run on macOS and Windows. Query
 `getKeyboardAvailability()` if needed; registration rejects explicitly on other
 hosts or without its native module. Registered local/global shortcuts have their
 own separate platform support. Importing command helpers does not require the
@@ -112,6 +111,16 @@ Native keyboard matching never waits for JavaScript. Low-level listeners observe
 events without blocking AppKit. Use registered shortcuts or explicitly enabled
 commands for native consumption; capture controls temporarily consume all monitored
 keys with their own native ownership.
+
+### On Windows
+
+- `Cmd` is the Windows key, which Windows mostly keeps to itself. Write `CmdOrCtrl` for a command that is Ctrl there.
+- `modifiers` and `keyCode` have the values of macOS, so `KeyCodes` works on both: Ctrl is `MODIFIER_CONTROL`, Alt `MODIFIER_OPTION` and the Windows key `MODIFIER_COMMAND`. A key macOS has no code for is -1. `KeyText` has the names on a Windows keyboard. `Fn` never matches.
+- The focused control keeps the keys it needs: a text field its characters, arrows and editing commands such as `Ctrl+A`, a button Space and Enter. An open dialog keeps all of them. A command with such a key runs when something else has the keyboard. While a field records a shortcut it gets every key.
+- One key runs one thing: a routed command comes before `registerShortcut`, and that before a menu item.
+- `consumed` is true when a command or a recording field takes the key, and not when a menu does.
+- `HotkeyCapture` and the settings components have WinUI's look. `className` has no effect there.
+
 Mounted React lifecycle/capture tests, persistence/routing tests and native syntax
 checks cover this cleanup. Actual key dispatch, keyboard layouts, media keys and
 focus transitions still need native host acceptance.

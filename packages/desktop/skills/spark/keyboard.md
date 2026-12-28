@@ -16,6 +16,7 @@ All share one accelerator syntax: `CmdOrCtrl+S`, `Alt+Left`, `Shift+Up`, `F5`.
 
 ## Rules
 
+- On Windows `Cmd` in a command is the Windows key: write `CmdOrCtrl`. A routed command comes before `registerShortcut` with the same key, but leaves the focused control the keys it needs, such as typing and `Ctrl+A` in a text field.
 - On Windows a `registerShortcut` key comes before a menu item with the same shortcut, and before a text field that uses it, such as `Ctrl+A`.
 - `defaultBindings` is always an array; an empty array disables the command.
 - Window-scoped registrations (priority 100) run before app-scoped ones (0). A handler returning `false` passes to the next Spark handler, but cannot hand the key back to AppKit: native consumption is decided before JS runs.
@@ -52,4 +53,4 @@ If a global shortcut opens a window while another app is frontmost, show it with
 
 ## Platforms
 
-macOS: all. Windows (dev builds): `/shortcuts`, `/global-shortcuts` and `/shortcuts/commands` (bindings display `Ctrl`/`Win`); `/shortcuts/keyboard` is macOS only and reports `unsupported-platform`. The macOS-only command keys (`Home`, `End`, `PageUp`, `PageDown`, media keys, `Fn`/`CapsLock`) reject on other surfaces. Mobile/web: not covered.
+macOS: all. Windows (dev builds): all, with macOS key codes and modifier bits (bindings display `Ctrl`/`Win`). The command-only keys (`Home`, `End`, `PageUp`, `PageDown`, media keys, `Fn`/`CapsLock`) reject on other surfaces, and `Fn` never matches on Windows. Mobile/web: not covered.

@@ -299,6 +299,7 @@
         "@legendapp/spark-desktop-shortcuts": "0.0.11",
         "@legendapp/spark-settings": "0.0.11",
         "@legendapp/spark-ui": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
         "@legendapp/state": "^3.0.0-beta.42",
       },
       "peerDependencies": {
@@ -698,6 +699,7 @@
         "@legendapp/spark-desktop-app": "0.0.11",
         "@legendapp/spark-desktop-windows": "0.0.11",
         "@legendapp/spark-ui": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
       },
       "peerDependencies": {
         "@legendapp/list": ">=3.7.3",

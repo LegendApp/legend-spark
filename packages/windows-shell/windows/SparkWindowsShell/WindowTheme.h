@@ -35,9 +35,12 @@ struct WindowThemeState : implements<WindowThemeState, Windows::Foundation::IIns
   Composition::Theme theme{nullptr};
   std::string windowId;
   BOOL dark = FALSE;
-  /** The host only knows Windows' setting and the window's `appearance`, not the app's `Appearance.setColorScheme`. */
+  /** The host only knows Windows' setting and the window's `appearance`, not the app's `Appearance.setColorScheme`. It leaves a window with this property alone. */
   void ShowTitleBar() const {
-    if (const auto hwnd = FindShellWindow(windowId)) DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+    const auto hwnd = FindShellWindow(windowId);
+    if (!hwnd) return;
+    SetPropW(hwnd, L"Spark.DrawnTheme", reinterpret_cast<HANDLE>(1));
+    DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
   }
 };
 /**
@@ -71,10 +74,12 @@ inline void RegisterWindowTheme(React::IReactPackageBuilder const &package) {
       // The window hands its own theme down whenever it changes, and this one replaces it again.
       view.ThemeChanged([state](Windows::Foundation::IInspectable const &sender, auto const &) {
         const auto changed = sender.as<Composition::ComponentView>();
-        if (!state->theme || changed.Theme() == state->theme) return;
+        if (!state->theme) return;
+        // JavaScript reads the window's `appearance` again. The theme object can be the same with another appearance.
+        Shell::Get().Emit(L"sparkWindowsTheme", {});
+        if (changed.Theme() == state->theme) return;
         changed.Theme(state->theme);
         state->ShowTitleBar();
-        Shell::Get().Emit(L"sparkWindowsTheme", {});
       });
       // After a click React Native draws no focus rectangle until Tab, not even around what the arrow keys reach.
       view.GettingFocus([entered = false](auto const &, React::GettingFocusEventArgs const &args) mutable {
