@@ -16,9 +16,9 @@ export const macOSReleaseSettings = [
 
 /**
  * Compiled code names its source files, in assertions and logs, and would tell who built the app and where. Folders of the
- * app become relative; of two matching prefixes the last applies.
+ * app become relative. Of the prefixes that match, the last applies, so a project's own flags go after these.
  */
 export function macOSSourcePathSettings(root: string, home = os.homedir()) {
   const flags = [home, root].map(folder => `"-fmacro-prefix-map=${folder}/="`).join(" ");
-  return [`OTHER_CFLAGS=$(inherited) ${flags}`, `OTHER_CPLUSPLUSFLAGS=$(inherited) ${flags}`, "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES"];
+  return [`OTHER_CFLAGS=${flags} $(inherited)`, `OTHER_CPLUSPLUSFLAGS=${flags} $(inherited)`, "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES"];
 }

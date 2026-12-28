@@ -4,6 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync 
 import path from "node:path";
 import { run } from "../packages/cli/src/commands.ts";
 import { readRuntime } from "../packages/cli/src/local.ts";
+import { assertNoHomeFolder } from "../packages/cli/src/private-paths.ts";
 import { readJson, VERSION, writeJson } from "../packages/cli/src/project.ts";
 import { releaseBase, validateRelease, type ReleaseAsset, type ReleaseManifest } from "../packages/cli/src/release.ts";
 import { packSpark } from "./pack-spark.ts";
@@ -82,6 +83,7 @@ await releaseCommand(root, async () => {
     writeJson(path.join(stage, "runner-manifest.json"), manifest);
     const hashes = Object.fromEntries(readdirSync(stage).sort().map(name => [name, createHash("sha256").update(readFileSync(path.join(stage, name))).digest("hex")]));
     writeJson(path.join(stage, "release.json"), { version: VERSION, revision, npm, createNpm, sha256: hashes });
+    assertNoHomeFolder(stage);
     const { renameSync, writeFileSync } = await import("node:fs");
     writeFileSync(path.join(stage, "checksums.txt"), Object.entries(hashes).map(([name, hash]) => `${hash}  ${name}\n`).join(""));
     renameSync(stage, output);

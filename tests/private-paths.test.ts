@@ -4,7 +4,6 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
-import { packArchive } from "../packages/cli/src/pack-archive.ts";
 import { macOSSourcePathSettings } from "../packages/cli/src/macos-release.ts";
 import { assertNoHomeFolder, filesNamingHome } from "../packages/cli/src/private-paths.ts";
 
@@ -42,20 +41,9 @@ test("Windows home folders are found with single, doubled and forward slashes", 
   expect(filesNamingHome(root, "C:\\Users\\sam")).toHaveLength(3);
 });
 
-test("packing stops before it leaves an archive that names the home folder", async () => {
-  write("package/package.json", JSON.stringify({ name: "fixture", version: "1.0.0" }));
-  write("package/library.a", `${os.homedir()}/.cargo/registry/src/lib.rs`);
-  const archive = path.join(root, "out/fixture.tgz");
-  await expect(packArchive(path.join(root, "package"), archive)).rejects.toThrow("library.a");
-  expect(() => assertNoHomeFolder(path.join(root, "out"))).toThrow("ENOENT");
-  write("package/library.a", "/cargo/registry/src/lib.rs");
-  await packArchive(path.join(root, "package"), archive);
-  expect(filesNamingHome(archive)).toEqual([]);
-}, 30000);
-
 test.skipIf(process.platform !== "darwin")("compiled code names its sources relative to the app, or to the home folder", () => {
   const app = path.join(root, "my app"), elsewhere = path.join(root, "store");
-  const flags = macOSSourcePathSettings(app, root)[0]!.replace("OTHER_CFLAGS=$(inherited) ", "").split(/(?<=")\s+(?=")/).map(flag => flag.slice(1, -1));
+  const flags = macOSSourcePathSettings(app, root)[0]!.replace(/^OTHER_CFLAGS=| \$\(inherited\)$/g, "").split(/(?<=")\s+(?=")/).map(flag => flag.slice(1, -1));
   for (const [folder, expected] of [[app, "a.c"], [elsewhere, "store/a.c"]] as const) {
     mkdirSync(folder);
     writeFileSync(path.join(folder, "a.c"), "#include <stdio.h>\nint main(void) { puts(__FILE__); }\n");

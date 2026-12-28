@@ -411,7 +411,7 @@ export function localSigningIdentity(root: string, mode: string): string {
 }
 // The contents of every file that Spark's or the app's patches or Spark's macOS edits change. Module signatures miss most of
 // them, and a reinstall can bring back original files without changing a version.
-function patchedContents(root: string, installed: Package[], platform: DesktopPlatform) {
+export function patchedContents(root: string, installed: Package[], platform: DesktopPlatform) {
   const files = new Map<string, Set<string>>();
   const add = (name: string, names: string[]) => files.set(name, new Set([...files.get(name) ?? [], ...names]));
   const patched = (text: string) => [...text.matchAll(/^(?:---|\+\+\+) (?:[ab]\/)?([^\t\r\n]+)/gm)].map(match => match[1]!).filter(name => name !== "/dev/null");
