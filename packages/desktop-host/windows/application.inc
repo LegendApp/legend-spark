@@ -13,9 +13,12 @@
 #include <shlobj.h>
 #include <commctrl.h>
 #include <dwmapi.h>
+#include <uxtheme.h>
 #include <winrt/Windows.UI.ViewManagement.h>
 #include <winrt/Microsoft.ReactNative.Composition.h>
 #pragma comment(lib, "Dwmapi.lib")
+#pragma comment(lib, "Gdi32.lib")
+#pragma comment(lib, "UxTheme.lib")
 #include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Data.Json.h>
 #include <winrt/Windows.Security.Cryptography.h>
@@ -40,7 +43,7 @@ struct WindowResources : winrt::implements<WindowResources, RNW::Composition::IC
   void ResourcesChanged(winrt::event_token const &token) noexcept { changed.remove(token); }
   void SetTheme(int value) { theme = value; changed(*this, nullptr); }
 };
-struct Window { RNW::ReactNativeWindow view{nullptr}; UI::AppWindow app{nullptr}; UI::OverlappedPresenter normal{nullptr}; double minWidth = 100, minHeight = 100, maxWidth = 20000, maxHeight = 20000; std::string instanceId, guardId; std::vector<RNW::ReactPromise<std::string>> closeWaiters; std::string parentId; bool modal = false; bool overlay = false; bool transparent = false; bool shadow = true; bool disabledByModal = false; bool enabledBeforeModal = false; bool guard = false; bool pending = false; bool allow = false; uint64_t request = 0; HMONITOR monitor = nullptr; bool fullscreen = false; bool closable = true; bool restoreFrame = false; int theme = -1; winrt::com_ptr<WindowResources> resources; winrt::Microsoft::UI::Composition::SpriteVisual background{nullptr}; };
+struct Window { RNW::ReactNativeWindow view{nullptr}; UI::AppWindow app{nullptr}; HWND hwnd = nullptr; UI::OverlappedPresenter normal{nullptr}; double minWidth = 100, minHeight = 100, maxWidth = 20000, maxHeight = 20000; std::string instanceId, guardId; std::vector<RNW::ReactPromise<std::string>> closeWaiters; std::string parentId; bool modal = false; bool overlay = false; bool transparent = false; bool shadow = true; bool disabledByModal = false; bool enabledBeforeModal = false; bool guard = false; bool pending = false; bool allow = false; uint64_t request = 0; HMONITOR monitor = nullptr; bool fullscreen = false; bool closable = true; bool restoreFrame = false; int theme = -1; COLORREF eraseColor = CLR_INVALID; winrt::com_ptr<WindowResources> resources; winrt::Microsoft::UI::Composition::SpriteVisual background{nullptr}; };
 static std::map<std::string, Window> windows;
 static RNW::ReactNativeHost host{nullptr};
 static winrt::Microsoft::UI::Composition::Compositor compositor{nullptr};
@@ -54,6 +57,12 @@ static bool quitPending = false, quitAccepted = false;
 static std::set<std::string> quitGuards, pendingQuitGuards;
 static std::vector<RNW::ReactPromise<std::string>> quitWaiters;
 static uint64_t generation = 0, quitRequest = 0;
+// A guard may ask the user, who thinks about it. This only ends requests that JavaScript lost, so that closing works again.
+static constexpr UINT guardTimeout = 600000;
+// Signing out, shutting down or an installer: Windows asks every window, and the first one asks the app's quit guards.
+enum class SessionEnd { None, Asking, Allowed, Refused };
+static SessionEnd sessionEnd = SessionEnd::None;
+static uint64_t sessionAnswered = 0;
 static Json::JsonArray pendingURLs{nullptr};
 static std::string initialURL;
 static Json::JsonArray launchArguments{nullptr};
@@ -65,6 +74,9 @@ static HANDLE relaunchChild = nullptr;
 static bool appActive = false;
 static std::set<std::string> hiddenByApp;
 static std::string hiddenFocus;
+// The host keeps the main window hidden, because the app opens its own. Closing the last of those ends the app.
+static bool mainWindowHidden = false;
+static int emptyChecks = 0;
 static std::filesystem::path dataDirectory;
 struct Shortcut { std::string id, windowId; UINT key; int modifiers; bool repeat; };
 static std::map<std::string, Shortcut> shortcuts;
@@ -73,7 +85,8 @@ static std::map<UINT, RNW::JSValueObject> menuActions;
 static HMENU currentMenu = nullptr;
 static Json::JsonArray menus{nullptr};
 static HACCEL acceleratorTable = nullptr;
-static HWND Hwnd(Window const &window) { return winrt::Microsoft::UI::GetWindowFromWindowId(window.app.Id()); }
+// Kept from the start, because an app window that is gone cannot be asked and messages still arrive while the app ends.
+static HWND Hwnd(Window const &window) { return window.hwnd ? window.hwnd : winrt::Microsoft::UI::GetWindowFromWindowId(window.app.Id()); }
 static void UpdateModality() {
   for (auto &[id, window] : windows) {
     bool blocked = false;
@@ -119,10 +132,19 @@ static void HideApplication() {
   for (auto &[id, window] : windows) if (IsWindowVisible(Hwnd(window))) { hiddenByApp.insert(id); window.app.Hide(); }
   UpdateModality();
 }
+static bool MainStaysHidden() { return mainWindowHidden && windows.count("main") && !IsWindowVisible(Hwnd(windows.at("main"))); }
+static std::string FrontWindow() {
+  for (auto hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
+    if (!IsWindowVisible(hwnd)) continue;
+    if (auto id = Id(hwnd); !id.empty() && id != "main" && !windows.at(id).overlay) return id;
+  }
+  return "";
+}
 static void ActivateApplication() {
   for (auto const &id : hiddenByApp) if (windows.count(id)) windows.at(id).app.Show(!windows.at(id).overlay);
   hiddenByApp.clear();
   auto id = windows.count(hiddenFocus) ? hiddenFocus : "main";
+  if (MainStaysHidden() && (id == "main" || !IsWindowVisible(Hwnd(windows.at(id))))) { id = FrontWindow(); if (id.empty()) return; }
   auto &window = windows.at(id);
   ShowWindow(Hwnd(window), IsIconic(Hwnd(window)) ? SW_RESTORE : SW_SHOW);
   UpdateModality();
@@ -208,7 +230,11 @@ static void SetBounds(Window &window, Json::JsonObject const &bounds) {
   auto display = DisplayWithId(bounds.GetNamedString(L"displayId"));
   const double width = bounds.GetNamedNumber(L"width"), height = bounds.GetNamedNumber(L"height"), x = bounds.GetNamedNumber(L"x"), y = bounds.GetNamedNumber(L"y");
   if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(width) || !std::isfinite(height) || width < window.minWidth || height < window.minHeight || width > window.maxWidth || height > window.maxHeight || std::abs(x) > 10000000 || std::abs(y) > 10000000) throw winrt::hresult_invalid_argument(L"Bounds are outside window constraints");
-  window.app.MoveAndResize({static_cast<int32_t>(std::round(display.frame.left + x * display.scale)), static_cast<int32_t>(std::round(display.frame.top + y * display.scale)), static_cast<int32_t>(std::round(width * display.scale)), static_cast<int32_t>(std::round(height * display.scale))});
+  const winrt::Windows::Graphics::RectInt32 frame{static_cast<int32_t>(std::round(display.frame.left + x * display.scale)), static_cast<int32_t>(std::round(display.frame.top + y * display.scale)), static_cast<int32_t>(std::round(width * display.scale)), static_cast<int32_t>(std::round(height * display.scale))};
+  const auto dpi = GetDpiForWindow(Hwnd(window));
+  window.app.MoveAndResize(frame);
+  // Windows scales a window that arrives at a display with another scale, but this size is for that display already.
+  if (GetDpiForWindow(Hwnd(window)) != dpi) window.app.MoveAndResize(frame);
 }
 static Json::JsonObject CanonicalStyle(Json::JsonObject const &options) {
   Json::JsonObject style;
@@ -226,9 +252,23 @@ static double Dimension(Json::JsonObject const &args, wchar_t const *key, double
   if (!std::isfinite(value) || value < 100 || value > 20000) throw winrt::hresult_invalid_argument(L"Invalid window dimension");
   return value;
 }
-static void ApplyAppearance(Window &window) {
+static bool IsDark(Window const &window) {
+  if (window.theme >= 0) return window.theme == 1;
   auto foreground = winrt::Windows::UI::ViewManagement::UISettings().GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::Foreground);
-  BOOL dark = window.theme < 0 ? (5 * foreground.G + 2 * foreground.R + foreground.B) > 8 * 128 : window.theme == 1;
+  return (5 * foreground.G + 2 * foreground.R + foreground.B) > 8 * 128;
+}
+// Until React draws, and in the new area of a growing window, Windows shows this. Its own choice is white, a flash in a dark window.
+static void Erase(Window const &window, HDC context) {
+  RECT client{}; GetClientRect(Hwnd(window), &client);
+  HIGHCONTRASTW contrast{sizeof(contrast)}; SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(contrast), &contrast, 0);
+  auto brush = CreateSolidBrush(contrast.dwFlags & HCF_HIGHCONTRASTON ? GetSysColor(COLOR_WINDOW) : window.eraseColor != CLR_INVALID ? window.eraseColor : IsDark(window) ? RGB(32, 32, 32) : RGB(243, 243, 243));
+  // GDI leaves the pixels clear, and a title bar drawn into the window then shows its caption color through them.
+  HDC buffer{}; auto paint = BeginBufferedPaint(context, &client, BPBF_TOPDOWNDIB, nullptr, &buffer);
+  FillRect(paint ? buffer : context, &client, brush); DeleteObject(brush);
+  if (paint) { BufferedPaintSetAlpha(paint, &client, 255); EndBufferedPaint(paint, TRUE); }
+}
+static void ApplyAppearance(Window &window) {
+  BOOL dark = IsDark(window);
   // Windows 10/11 titlebar appearance; unsupported OS chrome does not block content.
   DwmSetWindowAttribute(Hwnd(window), 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof(dark));
   if (!window.resources) { window.resources = winrt::make_self<WindowResources>(); window.view.ReactNativeIsland().Resources(window.resources.as<RNW::Composition::ICustomResourceLoader>()); }
@@ -300,6 +340,7 @@ static void ApplyOptions(Window &window, Json::JsonObject const &options) {
     auto color = to_string(options.GetNamedString(L"backgroundColor", window.transparent ? L"#00000000" : L"#FFFFFFFF"));
     if ((color.size() != 7 && color.size() != 9) || color[0] != '#' || color.find_first_not_of("0123456789abcdefABCDEF", 1) != std::string::npos) throw winrt::hresult_invalid_argument(L"Invalid background color");
     auto rgba = std::stoul(color.substr(1), nullptr, 16); if (color.size() == 7) rgba = (rgba << 8) | 255;
+    if (options.HasKey(L"backgroundColor")) window.eraseColor = (rgba & 255) == 255 ? RGB((rgba >> 24) & 255, (rgba >> 16) & 255, (rgba >> 8) & 255) : CLR_INVALID;
     if (!window.background) {
       // RNW's root is a SpriteVisual. Paint its brush beneath all React children
       // instead of inserting a child that could obscure a later-mounted surface.
@@ -325,7 +366,7 @@ static void QueueLaunch(std::wstring const &commandLine, bool initial, std::wstr
     auto target = SparkLaunch::Classify(candidate);
     if (target == SparkLaunch::Target::None) continue;
     bool file = target == SparkLaunch::Target::File;
-    if (file) { files.push_back(to_string(candidate)); wchar_t uri[32768]; DWORD length = 32768; if (FAILED(UrlCreateFromPathW(candidate.c_str(), uri, &length, 0))) continue; candidate = uri; }
+    if (file) { files.push_back(to_string(candidate)); candidate = SparkFileUrl::FromPath(candidate); }
     else urls.push_back(to_string(candidate));
     auto url = to_string(candidate); auto eventId = std::to_string(++generation);
     Json::JsonObject item; item.SetNamedValue(L"type", Json::JsonValue::CreateStringValue(file ? L"openFile" : L"openURL")); item.SetNamedValue(L"url", Json::JsonValue::CreateStringValue(candidate)); item.SetNamedValue(L"id", Json::JsonValue::CreateStringValue(to_hstring(eventId)));
@@ -392,6 +433,12 @@ static void SaveFrame(std::string const &id, HWND hwnd) {
   auto text = to_string(saved.Stringify()); std::ofstream stream(temporary, std::ios::binary | std::ios::trunc); stream << text; stream.close();
   if (stream) MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
+// Destroying the main window ends the app, and Windows App SDK stops with an error when another window is still open then.
+static void CloseOtherWindows() {
+  std::vector<std::string> others;
+  for (auto const &[id, window] : windows) if (id != "main") others.push_back(id);
+  for (auto const &id : others) if (auto found = windows.find(id); found != windows.end()) { found->second.allow = true; auto app = found->second.app; app.Destroy(); }
+}
 static void FinishQuit(bool allow) {
   if (!quitPending) return;
   quitPending = false; pendingQuitGuards.clear(); if (!allow) FinishClose("main", false);
@@ -400,8 +447,11 @@ static void FinishQuit(bool allow) {
   auto waiters = std::move(quitWaiters); quitWaiters.clear();
   const auto result = allow ? "{\"quitRequested\":true}" : "{\"quitRequested\":false,\"reason\":\"vetoed\"}";
   for (auto const &waiter : waiters) waiter.Resolve(result);
+  // Another app can still stop the sign-out, so this one stays open until Windows says that it ends.
+  if (sessionEnd == SessionEnd::Asking) { sessionEnd = allow ? SessionEnd::Allowed : SessionEnd::Refused; return; }
   if (allow) {
     quitAccepted = true; Emit({{"type", "willQuit"}});
+    CloseOtherWindows();
     windows.at("main").allow = true; windows.at("main").app.Destroy();
   }
 }
@@ -411,14 +461,87 @@ static void RequestQuit() {
   if (quitGuards.empty()) { FinishQuit(true); return; }
   pendingQuitGuards = quitGuards;
   for (auto const &guard : pendingQuitGuards) Emit({{"type", "beforeQuit"}, {"guardId", guard}, {"requestId", static_cast<int64_t>(request)}});
-  if (!SetTimer(Hwnd(windows.at("main")), 0x4C48, 30000, nullptr)) FinishQuit(false);
+  if (!SetTimer(Hwnd(windows.at("main")), 0x4C48, guardTimeout, nullptr)) FinishQuit(false);
+}
+// Windows gives an answer five seconds. Saving takes less, and then the sign-out goes on unseen. A question to the user takes
+// longer, so Windows shows that this app is in the way, and why. Answering it quits the app, which lets the sign-out go on.
+static bool AllowSessionEnd() {
+  if (quitAccepted || quitGuards.empty()) return true;
+  if (sessionEnd == SessionEnd::Asking) return false;
+  if (sessionEnd != SessionEnd::None && GetTickCount64() - sessionAnswered < 5000) return sessionEnd == SessionEnd::Allowed;
+  // A quit that began before keeps its meaning: approving it ends the app.
+  sessionEnd = quitPending ? SessionEnd::None : SessionEnd::Asking;
+  if (!quitPending) RequestQuit();
+  const auto deadline = GetTickCount64() + 3000;
+  for (auto now = GetTickCount64(); quitPending && now < deadline; now = GetTickCount64()) {
+    MsgWaitForMultipleObjectsEx(0, nullptr, static_cast<DWORD>(deadline - now), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    MSG message;
+    while (quitPending && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
+      if (message.message == WM_QUIT) { PostQuitMessage(static_cast<int>(message.wParam)); return true; }
+      TranslateMessage(&message); DispatchMessageW(&message);
+    }
+  }
+  if (quitAccepted) return true;
+  if (sessionEnd != SessionEnd::Allowed) {
+    sessionEnd = SessionEnd::Refused;
+    for (auto const &[id, window] : windows) ShutdownBlockReasonCreate(Hwnd(window), L"Your changes are not saved yet.");
+  }
+  sessionAnswered = GetTickCount64();
+  return sessionEnd == SessionEnd::Allowed;
+}
+static void EndSession(bool ending) {
+  const bool finish = ending && !quitAccepted && sessionEnd != SessionEnd::Refused;
+  sessionEnd = SessionEnd::None;
+  if (!ending) for (auto const &[id, window] : windows) ShutdownBlockReasonDestroy(Hwnd(window));
+  // An installer that needs the app closed ends no process itself, so the app has to.
+  if (finish) PostMessageW(Hwnd(windows.at("main")), WM_APP + 20, 0, 0);
+}
+// Whatever the app shows keeps it open, including a file dialog or a window that React Native opened.
+static bool AnythingShown() {
+  bool shown = false;
+  EnumWindows([](HWND hwnd, LPARAM result) -> BOOL {
+    DWORD process = 0; GetWindowThreadProcessId(hwnd, &process); RECT frame{};
+    if (process != GetCurrentProcessId() || !IsWindowVisible(hwnd) || !GetWindowRect(hwnd, &frame) || IsRectEmpty(&frame)) return TRUE;
+    if (auto found = windows.find(Id(hwnd)); found != windows.end() && found->second.overlay) return TRUE;
+    *reinterpret_cast<bool *>(result) = true; return FALSE;
+  }, reinterpret_cast<LPARAM>(&shown));
+  return shown;
+}
+static void QuitWhenEmpty() {
+  if (quitAccepted || quitPending || !MainStaysHidden() || !hiddenByApp.empty()) return;
+  emptyChecks = 0; SetTimer(Hwnd(windows.at("main")), 0x4C49, 500, nullptr);
+}
+// An app may close one window and open the next, so a window that is still being prepared gets ten seconds to appear.
+static void CheckEmpty(HWND main) {
+  const bool stop = quitAccepted || quitPending || !MainStaysHidden() || !hiddenByApp.empty() || !FrontWindow().empty();
+  // A message box or file dialog says nothing when it closes, so keep looking until it has.
+  if (!stop && AnythingShown()) { emptyChecks = 0; return; }
+  if (!stop && ++emptyChecks < (windows.size() > 1 ? 20 : 3)) return;
+  KillTimer(main, 0x4C49); if (!stop) RequestQuit();
+}
+// React Native Windows leaves its windows without an icon, and the taskbar and Alt+Tab then show Windows' own.
+static void ApplyIcon(HWND hwnd) {
+  static std::map<UINT, std::pair<HICON, HICON>> icons;
+  const auto dpi = GetDpiForWindow(hwnd);
+  auto found = icons.find(dpi);
+  if (found == icons.end()) {
+    wchar_t executable[32768]; HICON big = nullptr, little = nullptr;
+    GetModuleFileNameW(nullptr, executable, 32768);
+    SHDefExtractIconW(executable, 0, 0, &big, &little, static_cast<UINT>(MAKELONG(GetSystemMetricsForDpi(SM_CXICON, dpi), GetSystemMetricsForDpi(SM_CXSMICON, dpi))));
+    found = icons.emplace(dpi, std::pair{big, little}).first;
+  }
+  if (found->second.first) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(found->second.first));
+  if (found->second.second) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(found->second.second));
 }
 static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
   auto id = Id(hwnd);
   if (!id.empty()) {
     if (message == WM_MOUSEACTIVATE && windows.at(id).overlay) return MA_NOACTIVATE;
-    if (message == WM_ERASEBKGND && windows.at(id).transparent) return 1;
+    if (message == WM_ERASEBKGND) { auto const &window = windows.at(id); if (!window.transparent) Erase(window, reinterpret_cast<HDC>(wParam)); return 1; }
     if (message == WM_APP + 19) { EmitNotificationEvents(); return 0; }
+    if (message == WM_QUERYENDSESSION) return AllowSessionEnd();
+    if (message == WM_ENDSESSION) { EndSession(wParam != 0); return 0; }
+    if (message == WM_APP + 20) { if (!quitAccepted) { quitPending = true; FinishQuit(true); } return 0; }
     if (message == WM_COPYDATA) {
       auto notification = reinterpret_cast<COPYDATASTRUCT *>(lParam);
       if (notification && notification->dwData == 0x4C4E) {
@@ -439,6 +562,7 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     if (message == WM_SETTINGCHANGE || message == WM_THEMECHANGED) ApplyAppearance(windows.at(id));
     if (message == WM_SYSCOMMAND && (wParam & 0xfff0) == SC_CLOSE && !windows.at(id).closable) return 0;
     if (message == WM_EXITSIZEMOVE) SaveFrame(id, hwnd);
+    if (message == WM_DPICHANGED) ApplyIcon(hwnd);
     if (message == WM_ACTIVATEAPP) {
       const bool active = wParam != 0;
       if (active != appActive) { appActive = active; Emit({{"type", active ? "activate" : "deactivate"}}); }
@@ -456,16 +580,18 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     if (message == WM_COMMAND && (HIWORD(wParam) == 0 || HIWORD(wParam) == 1)) {
       auto found = menuActions.find(LOWORD(wParam)); if (found != menuActions.end() && context) { context.EmitJSEvent(L"RCTDeviceEventEmitter", L"NativeMenuAction", found->second.Copy()); return 0; }
     }
+    if (message == WM_TIMER && wParam == 0x4C49) { CheckEmpty(hwnd); return 0; }
     if (message == WM_TIMER && wParam == 0x4C48) { FinishQuit(false); return 0; }
     if (message == WM_TIMER && wParam == 0x4C47) { windows.at(id).pending = false; KillTimer(hwnd, 0x4C47); FinishClose(id, false); Emit({{"type", "closeGuardTimeout"}, {"windowId", id}}); return 0; }
   }
   return DefSubclassProc(hwnd, message, wParam, lParam);
 }
 static void Attach(std::string id, RNW::ReactNativeWindow view) {
-  Window window; window.instanceId = std::to_string(++generation); window.view = view; window.app = view.AppWindow(); window.normal = window.app.Presenter().as<UI::OverlappedPresenter>(); window.monitor = MonitorFromWindow(Hwnd(window), MONITOR_DEFAULTTONEAREST); windows.emplace(id, window);
+  Window window; window.instanceId = std::to_string(++generation); window.view = view; window.app = view.AppWindow(); window.hwnd = Hwnd(window); window.normal = window.app.Presenter().as<UI::OverlappedPresenter>(); window.monitor = MonitorFromWindow(Hwnd(window), MONITOR_DEFAULTTONEAREST); windows.emplace(id, window);
   SetPropW(Hwnd(window), (L"Spark.Window." + std::wstring(to_hstring(id))).c_str(), reinterpret_cast<HANDLE>(1));
   SetPropW(Hwnd(window), L"Spark.ReactWindow", reinterpret_cast<HANDLE>(1));
   if (id == "main") SetNotificationWindow(Hwnd(window));
+  ApplyIcon(Hwnd(window));
   auto app = window.app;
   app.Changed([id](auto const &, auto const &) { WindowTransitions(id); });
   SetWindowSubclass(Hwnd(window), WindowProc, 0x4C47, 0);
@@ -476,14 +602,15 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
     if (window.guard) {
       args.Cancel(true); if (window.pending) return;
       window.pending = true; window.request = ++generation;
-      if (!SetTimer(Hwnd(window), 0x4C47, 30000, nullptr)) { window.pending = false; FinishClose(id, false); return; }
+      if (!SetTimer(Hwnd(window), 0x4C47, guardTimeout, nullptr)) { window.pending = false; FinishClose(id, false); return; }
       Emit({{"type", "beforeClose"}, {"windowId", id}, {"requestId", static_cast<int64_t>(window.request)}});
     } else if (id == "main" && !quitGuards.empty()) { args.Cancel(true); RequestQuit(); }
   });
   app.Destroying([id](auto const &, auto const &) {
     FinishClose(id, true);
-    if (id == "main" && !quitAccepted) { quitAccepted = true; Emit({{"type", "willQuit"}}); }
-    Emit({{"type", "closed"}, {"windowId", id}});
+    if (id == "main" && !quitAccepted) { quitAccepted = true; Emit({{"type", "willQuit"}}); CloseOtherWindows(); }
+    // The app ends with these windows open, so it must not forget them.
+    if (id == "main" || !quitAccepted) Emit({{"type", "closed"}, {"windowId", id}});
     if (id != "main") {
       // A menu attached to a destroyed HWND is otherwise destroyed by Windows.
       auto closing = windows.find(id);
@@ -495,6 +622,7 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
       const auto parent = windows.at(id).parentId;
       windows.erase(id); UpdateModality();
       if (!overlay && !parent.empty() && windows.count(parent) && IsWindowEnabled(Hwnd(windows.at(parent)))) SetForegroundWindow(Hwnd(windows.at(parent)));
+      QuitWhenEmpty();
     }
   });
 }
@@ -827,13 +955,13 @@ struct SparkNativeMenu {
   REACT_INIT(Initialize) void Initialize(winrt::Microsoft::ReactNative::ReactContext const &context) noexcept { if (context.Properties().Get(winrt::Microsoft::ReactNative::ReactPropertyId<bool>{L"Spark", L"SecondaryRuntime"}).value_or(false)) return; SparkWin::context = context; }
   REACT_METHOD(addListener) void addListener(std::string) noexcept {}
   REACT_METHOD(removeListeners) void removeListeners(double) noexcept {}
-  REACT_METHOD(publish) void publish(std::string json, RNW::ReactPromise<void> promise) noexcept {
+  REACT_METHOD(publish) void publish(std::string json, winrt::Microsoft::ReactNative::ReactPromise<void> promise) noexcept {
     SparkWin::context.UIDispatcher().Post([json, promise]() {
       try {
         auto next = SparkWin::Json::JsonArray::Parse(winrt::to_hstring(json));
         SparkWin::RebuildMenus(next); SparkWin::menus = next; promise.Resolve();
-      } catch (winrt::hresult_error const &error) { promise.Reject(RNW::ReactError{"E_NATIVE", winrt::to_string(error.message())}); }
-      catch (std::exception const &error) { promise.Reject(RNW::ReactError{"E_NATIVE", error.what()}); }
+      } catch (winrt::hresult_error const &error) { promise.Reject(winrt::Microsoft::ReactNative::ReactError{"E_NATIVE", winrt::to_string(error.message())}); }
+      catch (std::exception const &error) { promise.Reject(winrt::Microsoft::ReactNative::ReactError{"E_NATIVE", error.what()}); }
     });
   }
 };

@@ -5,7 +5,7 @@ Exports: `@legendapp/spark/app`, `/app/documents`, `/links`, `/printing`.
 ## App lifecycle (`/app`)
 
 - `activate()` brings the app forward; `hide()` hides its windows. To show a window from a tray or menu-bar click, prefer `showWindow(id, { activate: true })` (see [windows.md](windows.md)).
-- Save data in a `beforeQuit` guard, not after `await quit()`: once quit is approved the JS runtime may stop before your continuation runs. Every guard must return `true`; `false`, a throw, or the 30 s deadline vetoes.
+- Save data in a `beforeQuit` guard, not after `await quit()`: once quit is approved the JS runtime may stop before your continuation runs. Every guard must return `true`; `false`, a throw, or the deadline (30 s on macOS, 10 min on Windows) vetoes. A Windows sign-out or shutdown asks the same guards.
 - `willQuit` is a notification only; it is not an async cleanup opportunity.
 - One process runs per project. A second launch forwards to the running app: you get `reopen`, then `secondInstance`, then its files/URLs as ordinary open requests. `secondInstance` is live-only; files/URLs are replayed through `/app/documents`.
 - `relaunch()` runs the same quit guards and resolves `{ quitRequested: false, reason: 'vetoed' }` when vetoed.

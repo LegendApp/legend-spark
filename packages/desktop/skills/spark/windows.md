@@ -50,7 +50,7 @@ export async function closeEditor() {
 
 ## Close guards and events
 
-- `beforeWindowClose(id, handler)` vetoes close when the handler returns `false`, throws, or takes longer than 30 s. One guard per live window; a second registration rejects `E_BUSY`.
+- `beforeWindowClose(id, handler)` vetoes close when the handler returns `false`, throws, or takes longer than 30 s (10 min on Windows). One guard per live window; a second registration rejects `E_BUSY`.
 - `addWindowListener(id, type, listener)` is async and binds to the current native instance; it delivers future events only (no initial snapshot) and stops when that instance closes. For app-wide open/close across reused IDs use `/app` events `windowOpened` / `windowClosed`.
 - For "open the main window once, reopen on Dock click" use `createPrimaryWindowLifecycle` / `usePrimaryWindowLifecycle` rather than hand-wiring `reopen`.
 

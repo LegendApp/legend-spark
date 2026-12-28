@@ -140,10 +140,10 @@ await quitGuard.remove();
 ```
 
 There is one quit handler and one close handler per window. Returning `false` or
-throwing cancels the request. Quit requests time out after 30 seconds and cancel;
+throwing cancels the request. Quit requests time out after 30 seconds (10 minutes on Windows) and cancel;
 late responses are ignored. Window close handlers leave the window open while
 pending. Window frames and display work areas use macOS screen points with a
-bottom-left origin. Closing all windows does not automatically quit the app.
+bottom-left origin. Closing all windows does not automatically quit the app on macOS. On Windows it does when the app hides the main window and opens its own.
 
 The host permits one running instance per project ID. A second launch forwards
 its arguments, working directory, files and URLs through the `secondInstance` app
