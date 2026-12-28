@@ -65,8 +65,13 @@ test("message dialogs become alerts, and what an alert lacks is reported", async
     press(buttons, "Go");
   });
   expect(await confirm("Really?", { confirmLabel: "Go" })).toBe(true);
+  mocks.alert.mockImplementationOnce((_title, _message, buttons: Button[]) => {
+    expect(buttons.map(({ style }) => style)).toEqual(["cancel", "destructive"]);
+    press(buttons, "Delete");
+  });
+  expect(await confirm("Delete it?", { confirmLabel: "Delete", destructive: true })).toBe(true);
   await expect(showMessage({ title: "Again?", checkbox: { label: "Never ask" } })).rejects.toEqual(unsupported);
-  expect(mocks.alert).toHaveBeenCalledTimes(1);
+  expect(mocks.alert).toHaveBeenCalledTimes(2);
 });
 test("a prompt returns its text or its cancellation", async () => {
   mocks.prompt.mockImplementationOnce((_title, message, buttons: Button[], type, value) => { expect([message, type, value]).toEqual(["Name", "secure-text", "a"]); press(buttons, "OK", "b"); });
@@ -77,10 +82,10 @@ test("a prompt returns its text or its cancellation", async () => {
 test("a context menu becomes an action sheet with Cancel last", async () => {
   expect(getContextMenuAvailability()).toEqual({ available: true });
   const items = [{ type: "action", id: "open", label: "Open" }, { type: "separator" }, { type: "action", id: "secret", label: "Secret", hidden: true },
-    { type: "checkbox", id: "wrap", label: "Wrap", checked: true }, { type: "action", id: "delete", label: "Delete", disabled: true }] as const;
+    { type: "checkbox", id: "wrap", label: "Wrap", checked: true }, { type: "action", id: "delete", label: "Delete", disabled: true, destructive: true }] as const;
   const show = () => showContextMenu({ items, windowId: "main", position: { x: 0, y: 0 } });
   mocks.sheet.mockImplementationOnce((options, done) => {
-    expect(options).toEqual({ options: ["Open", "✓ Wrap", "Delete", "Cancel"], cancelButtonIndex: 3, disabledButtonIndices: [2] });
+    expect(options).toEqual({ options: ["Open", "✓ Wrap", "Delete", "Cancel"], cancelButtonIndex: 3, destructiveButtonIndex: [2], disabledButtonIndices: [2] });
     done(1);
   });
   expect(await show()).toEqual({ canceled: false, itemId: "wrap" });

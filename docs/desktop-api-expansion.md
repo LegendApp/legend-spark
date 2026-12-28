@@ -144,6 +144,8 @@ const result = await showMessage({ title: "Save changes?", windowId: "main",
 
 The native result uses the selected button ID; a host dismissal returns `buttonId: null`. `checked` is present only when `checkbox` was supplied.
 
+Set `destructive: true` on a button that deletes or discards something, or on `confirm` for its confirm button. macOS and iOS mark it in red. Windows has no such style and draws a normal button. The cancel button cannot be destructive.
+
 Omit windowId for an application-modal dialog. Kinds are info/warning/error.
 Concurrent message dialogs reject E_BUSY. `confirm(message, { title, confirmLabel, cancelLabel })` resolves true only for the confirm button; its labels default to English "Continue" and "Cancel", so localized apps pass their own.
 
@@ -156,7 +158,7 @@ const settings = createSettingsStore({ storage });
 async function emptyTrash() {
   if (await settings.get("emptyTrash.suppressed") === true) return deleteTrash();
   const { buttonId, checked } = await showMessage({ title: "Empty the Trash?", kind: "warning",
-    buttons: [{ id: "cancel", label: "Cancel" }, { id: "empty", label: "Empty Trash" }],
+    buttons: [{ id: "cancel", label: "Cancel" }, { id: "empty", label: "Empty Trash", destructive: true }],
     defaultButtonId: "empty", cancelButtonId: "cancel", checkbox: { label: "Don't ask again" } });
   if (buttonId !== "empty") return;
   if (checked) await settings.set("emptyTrash.suppressed", true);
@@ -172,7 +174,7 @@ const name = await showPrompt({ title: "Rename document", defaultValue: "Untitle
 if (!name.canceled) rename(name.value); // value may be ""
 ```
 
-A prompt is a message dialog with one text field (`secure: true` uses NSSecureTextField). The default value is selected when it opens; Return confirms and Escape cancels. Cancel, Escape and dismissal all resolve `{ canceled: true }`, distinct from confirming an empty value. Labels default to English "OK" and "Cancel". macOS only.
+A prompt is a message dialog with one text field (`secure: true` uses NSSecureTextField). The default value is selected when it opens; Return confirms and Escape cancels. Cancel, Escape and dismissal all resolve `{ canceled: true }`, distinct from confirming an empty value. Labels default to English "OK" and "Cancel". macOS and iOS only.
 
 ### Accessory controls
 

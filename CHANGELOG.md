@@ -26,6 +26,7 @@ Everything here is for macOS unless it says otherwise.
 - `Sidebar`: `onPressStart` with `SidebarPressStartEvent`; `onContextMenu`; `contextMenuTargetId`; `contextHighlightEnabled`; `onFileDrop` with `SidebarFileDropEvent`; `listStyle="inset"`; and `SidebarItem` children beside `items`.
 - `Sidebar` items: `symbol`, `symbolColor`, `symbolSize`, `color`, `indent`, `disclosure` and `disclosureColor`.
 - `SidebarSplitView`: `contentGlassTint`, `contentGlassUnderSidebar`, `sharedGlassTint`, `dividerColor` and `startupPending`.
+- `@legendapp/spark/dialogs`: `destructive` on `MessageDialogButton` and `ConfirmOptions`, and `@legendapp/spark/context-menu`: `destructive` on action items (macOS, iOS). They mark a choice that deletes or discards something in red. Windows accepts them and draws a normal button or item.
 - Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
 - Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
 - `@legendapp/spark/ios` (iOS): `getDocumentsDirectory`, `getTrashDirectory`, `toSandboxPath`, `fromSandboxPath` and `isImportedCopy` for the app's own folders, and `registerFileProvider` with `FileProvider` and `FileProviderEntry`, and `registerProcessProvider` with `ProcessProvider`, which bring files and programs from another computer.

@@ -90,6 +90,11 @@ int main(int argc, char **argv) { @autoreleasepool {
   NSSavePanel *plain = [NSSavePanel savePanel];
   CHECK([RNFileDialog configureSavePanel:plain options:@{}].count == 0 && !plain.accessoryView);
 
+  // A destructive button looks destructive. The others, and a dialog without one, do not.
+  NSDictionary *destructiveArgs = @{ @"title": @"Delete “Notes”?", @"message": @"This cannot be undone.", @"buttons": @[@"Cancel", @"Delete"], @"defaultButton": @0, @"cancelButton": @0, @"destructiveButtons": @[@1] };
+  NSAlert *destructive = [RNDesktopMessageDialog alertWithArgs:destructiveArgs];
+  CHECK(!destructive.buttons[0].hasDestructiveAction && destructive.buttons[1].hasDestructiveAction);
+
   // Suppression checkbox: AppKit's suppression button with the caller's label and state.
   NSDictionary *suppressArgs = @{ @"title": @"Empty the Trash?", @"message": @"Items are deleted immediately.", @"kind": @"warning", @"buttons": @[@"Empty Trash", @"Cancel"], @"defaultButton": @0, @"cancelButton": @1, @"checkbox": @{ @"label": @"Don't ask again", @"checked": @NO } };
   NSAlert *suppress = [RNDesktopMessageDialog alertWithArgs:suppressArgs];
@@ -176,6 +181,7 @@ int main(int argc, char **argv) { @autoreleasepool {
     for (NSString *appearance in @[NSAppearanceNameAqua, NSAppearanceNameDarkAqua]) {
       NSString *suffix = appearance == NSAppearanceNameAqua ? @"light" : @"dark";
       RenderAccessory(SparkAccessoryView(accessory, [NSMutableDictionary new]), appearance, output, [@"save-accessory-" stringByAppendingString:suffix]);
+      RenderAlert([RNDesktopMessageDialog alertWithArgs:destructiveArgs], appearance, output, [@"alert-destructive-" stringByAppendingString:suffix]);
       RenderAlert([RNDesktopMessageDialog alertWithArgs:suppressArgs], appearance, output, [@"alert-suppression-" stringByAppendingString:suffix]);
       RenderAlert([RNDesktopMessageDialog alertWithArgs:promptArgs], appearance, output, [@"prompt-" stringByAppendingString:suffix]);
       RenderAlert([RNDesktopMessageDialog alertWithArgs:@{ @"title": @"Unlock vault", @"message": @"Enter the vault password.", @"buttons": @[@"Unlock", @"Cancel"], @"defaultButton": @0, @"cancelButton": @1, @"input": @{ @"placeholder": @"Password", @"defaultValue": @"hunter2", @"secure": @YES } }], appearance, output, [@"prompt-secure-" stringByAppendingString:suffix]);

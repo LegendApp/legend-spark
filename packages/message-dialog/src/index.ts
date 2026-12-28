@@ -2,7 +2,12 @@ import { Platform } from "react-native";
 import { SparkError, parseNativeResult, invokeNative, type Availability } from "@legendapp/spark-desktop-app/src/contracts";
 import { nativePath } from "@legendapp/spark-desktop-app/src/contracts/path";
 import Native from "./NativeDesktopMessageDialog";
-export interface MessageDialogButton { id: string; label: string }
+export interface MessageDialogButton {
+  id: string;
+  label: string;
+  /** Marks a choice that deletes or discards something, in the system's red. Windows has no such style and draws a normal button. */
+  destructive?: boolean;
+}
 export interface MessageDialogOptions {
   title: string;
   message?: string;
@@ -27,6 +32,8 @@ export interface ConfirmOptions {
   confirmLabel?: string;
   /** Defaults to "Cancel"; pass a localized label for localized apps. */
   cancelLabel?: string;
+  /** Marks the confirm button as deleting or discarding something. See `MessageDialogButton`. */
+  destructive?: boolean;
 }
 export interface PromptOptions {
   title: string;
@@ -100,7 +107,11 @@ export async function showMessage(options: MessageDialogOptions): Promise<Messag
   knownKeys(options, ["title", "message", "kind", "buttons", "defaultButtonId", "cancelButtonId", "windowId", "checkbox"], "dialog");
   const buttons = options.buttons ?? [{ id: "ok", label: "OK" }];
   if (!validString(options.title) || !Array.isArray(buttons) || !buttons.length || buttons.length > 4 || buttons.some(value => !value || !validString(value.id) || !validString(value.label))) throw new SparkError("E_INVALID_ARGUMENT", "Dialog needs a title and 1–4 buttons with IDs and labels");
-  for (const button of buttons) knownKeys(button, ["id", "label"], "dialog button");
+  for (const button of buttons) {
+    knownKeys(button, ["id", "label", "destructive"], "dialog button");
+    if (button.destructive !== undefined && typeof button.destructive !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Dialog button destructive must be boolean");
+    if (button.destructive && button.id === options.cancelButtonId) throw new SparkError("E_INVALID_ARGUMENT", "The cancel button cannot be destructive");
+  }
   const ids = buttons.map(button => button.id);
   if (new Set(ids).size !== ids.length) throw new SparkError("E_INVALID_ARGUMENT", "Dialog button IDs must be unique");
   for (const id of [options.defaultButtonId, options.cancelButtonId]) if (id !== undefined && !ids.includes(id)) throw new SparkError("E_INVALID_ARGUMENT", "Dialog button ID must identify a button");
@@ -110,13 +121,14 @@ export async function showMessage(options: MessageDialogOptions): Promise<Messag
   if (options.checkbox !== undefined && (!options.checkbox || typeof options.checkbox !== "object" || Object.keys(options.checkbox).some(key => key !== "label" && key !== "checked") || !validString(options.checkbox.label) || (options.checkbox.checked !== undefined && typeof options.checkbox.checked !== "boolean"))) throw new SparkError("E_INVALID_ARGUMENT", "Invalid checkbox options");
   requireAvailable(options.checkbox ? "checkbox" : undefined);
   const { defaultButtonId, cancelButtonId, ...rest } = options;
-  const result = await showAlert({ ...rest, buttons: buttons.map(button => button.label), defaultButton: defaultButtonId === undefined ? 0 : ids.indexOf(defaultButtonId), cancelButton: cancelButtonId === undefined ? undefined : ids.indexOf(cancelButtonId) }, buttons.length, false);
+  const destructiveButtons = buttons.flatMap((button, index) => button.destructive ? [index] : []);
+  const result = await showAlert({ ...rest, buttons: buttons.map(button => button.label), defaultButton: defaultButtonId === undefined ? 0 : ids.indexOf(defaultButtonId), cancelButton: cancelButtonId === undefined ? undefined : ids.indexOf(cancelButtonId), ...(destructiveButtons.length ? { destructiveButtons } : {}) }, buttons.length, false);
   return { buttonId: result.button === -1 ? null : ids[result.button]!, ...(options.checkbox ? { checked: result.checked } : {}) };
 }
 
 export async function confirm(message: string, options: ConfirmOptions = {}): Promise<boolean> {
-  knownKeys(options, ["title", "windowId", "confirmLabel", "cancelLabel"], "confirmation");
-  const result = await showMessage({ title: options.title ?? "Confirm", message, windowId: options.windowId, buttons: [{ id: "cancel", label: options.cancelLabel ?? "Cancel" }, { id: "continue", label: options.confirmLabel ?? "Continue" }], defaultButtonId: "continue", cancelButtonId: "cancel" });
+  knownKeys(options, ["title", "windowId", "confirmLabel", "cancelLabel", "destructive"], "confirmation");
+  const result = await showMessage({ title: options.title ?? "Confirm", message, windowId: options.windowId, buttons: [{ id: "cancel", label: options.cancelLabel ?? "Cancel" }, { id: "continue", label: options.confirmLabel ?? "Continue", destructive: options.destructive }], defaultButtonId: "continue", cancelButtonId: "cancel" });
   return result.buttonId === "continue";
 }
 

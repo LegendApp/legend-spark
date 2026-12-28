@@ -10,6 +10,7 @@ const menu: Pick<Spec, "showMenu"> = {
     ActionSheetIOS.showActionSheetWithOptions({
       options: [...items.map(item => `${item.checked ? "✓ " : ""}${item.title}`), "Cancel"],
       cancelButtonIndex: items.length,
+      destructiveButtonIndex: items.flatMap((item, index) => item.destructive ? [index] : []),
       disabledButtonIndices: items.flatMap((item, index) => item.enabled === false ? [index] : []),
     }, index => resolve(items[index]?.id ?? ""));
   }),

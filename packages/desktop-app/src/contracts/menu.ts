@@ -27,10 +27,10 @@ export type MenuItemTree<Leaf extends Exclude<MenuItem, { type: "submenu" }>> = 
 /** Internal transport shape; never reexported from feature entry points. */
 export interface MenuWireItem {
   id?: string; title?: string; target?: MenuTarget; placement?: MenuPlacement; _sparkOwner?: string; _sparkIdentity?: string; enabled?: boolean; hidden?: boolean; checked?: boolean; separator?: boolean;
-  shortcut?: Accelerator; items?: MenuWireItem[]; role?: MenuRole; radio?: boolean; alternate?: boolean; mixed?: boolean; _sparkLifecycle?: boolean;
+  shortcut?: Accelerator; items?: MenuWireItem[]; role?: MenuRole; radio?: boolean; alternate?: boolean; mixed?: boolean; destructive?: boolean; _sparkLifecycle?: boolean;
   systemImageName?: string; imagePath?: string; slider?: { min: number; max: number; value: number; suffix?: string };
 }
-export interface MenuSupport { types: readonly MenuItem["type"][]; shortcuts?: boolean; icons?: readonly MenuIcon["type"][]; targeting?: boolean; alternates?: boolean; mixedState?: boolean }
+export interface MenuSupport { types: readonly MenuItem["type"][]; shortcuts?: boolean; icons?: readonly MenuIcon["type"][]; targeting?: boolean; alternates?: boolean; mixedState?: boolean; destructive?: boolean }
 const roles: readonly string[] = ["new", "open", "save", "saveAs", "clearRecentDocuments", "about", "settings", "services", "hide", "hideOthers", "showAll", "quit", "undo", "redo", "cut", "copy", "paste", "selectAll", "minimize", "zoom", "close", "toggleFullscreen"];
 function keys(value: object, allowed: readonly string[]) {
   for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new SparkError("E_UNSUPPORTED_OPTION", `Unsupported menu property: ${key}`);
@@ -50,7 +50,7 @@ export function menuItems(input: readonly MenuInputItem[], support: MenuSupport,
         if (typeof item.id !== "string" || !item.id.length || item.id.length > 200 || item.id.includes("\0") || ids.has(item.id)) throw new SparkError("E_INVALID_ARGUMENT", "Menu item ids must be nonempty and unique");
         ids.add(item.id);
         const common = ["type", "id", "label", "disabled", "hidden", "icon", "target", "placement"];
-        keys(item, [...common, ...(item.type === "submenu" ? ["items"] : item.type === "slider" ? ["min", "max", "value", "suffix"] : item.type === "role" ? ["role", "shortcut", "alternate"] : item.type === "checkbox" ? ["checked", "shortcut", "alternate"] : item.type === "radio" ? ["checked", "shortcut"] : ["shortcut", "alternate"])]);
+        keys(item, [...common, ...(item.type === "submenu" ? ["items"] : item.type === "slider" ? ["min", "max", "value", "suffix"] : item.type === "role" ? ["role", "shortcut", "alternate"] : item.type === "checkbox" ? ["checked", "shortcut", "alternate"] : item.type === "radio" ? ["checked", "shortcut"] : ["shortcut", "alternate", "destructive"])]);
         if ((item.type !== "role" || item.label !== undefined) && (typeof item.label !== "string" || !item.label.trim())) throw new SparkError("E_INVALID_ARGUMENT", "Menu items need a label");
         if ([item.disabled, item.hidden].some(value => value !== undefined && typeof value !== "boolean")) throw new SparkError("E_INVALID_ARGUMENT", "Menu flags must be boolean");
         const result: MenuWireItem = { id: item.id, title: item.label, enabled: !item.disabled };
@@ -68,6 +68,11 @@ export function menuItems(input: readonly MenuInputItem[], support: MenuSupport,
           if (!support.alternates) throw new SparkError("E_UNSUPPORTED_OPTION", "This menu surface does not support alternate items");
           if (typeof item.alternate !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Menu alternate must be boolean");
           result.alternate = item.alternate;
+        }
+        if ("destructive" in item && item.destructive !== undefined) {
+          if (!support.destructive) throw new SparkError("E_UNSUPPORTED_OPTION", "This menu surface does not support destructive items");
+          if (typeof item.destructive !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Menu destructive must be boolean");
+          result.destructive = item.destructive;
         }
         if (item.type === "checkbox" || item.type === "radio") {
           if (item.type === "checkbox" && item.checked === "mixed") {

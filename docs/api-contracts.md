@@ -152,7 +152,7 @@ type AppMenuItem =
   | (Omit<MenuEntry, 'label'> & { type: 'role'; role: MenuRole; label?: string; shortcut?: string; alternate?: boolean });
 type MenuRootItem = Extract<AppMenuItem, { type: 'submenu' }>;
 type ContextMenuEntry = { id: string; label: string; disabled?: boolean; hidden?: boolean };
-type ContextMenuItem = { type: 'separator' } | (ContextMenuEntry & { type: 'action' }) | (ContextMenuEntry & { type: 'checkbox'; checked: boolean });
+type ContextMenuItem = { type: 'separator' } | (ContextMenuEntry & { type: 'action'; destructive?: boolean }) | (ContextMenuEntry & { type: 'checkbox'; checked: boolean });
 type TrayEntry = { id: string; label: string; disabled?: boolean; hidden?: boolean };
 type TrayLeaf = { type: 'separator' } | (TrayEntry & { type: 'action' }) | (TrayEntry & { type: 'checkbox'; checked: boolean });
 type TrayMenuItem = TrayLeaf | (TrayEntry & { type: 'submenu'; items: readonly TrayMenuItem[] });
@@ -220,7 +220,7 @@ openFileDialog(options?: {
   accessory?: readonly DialogAccessoryControl[]; // Data-driven checkboxes and pop-ups (macOS); values return with the result.
 }): Promise<{ canceled: true } | { canceled: false; paths: string[]; accessory?: DialogAccessoryValues }>;
 saveFileDialog(options?: SaveFileDialogOptions): Promise<SaveFileDialogResult>;
-showMessage(options: MessageDialogOptions): Promise<MessageDialogResult>; // checkbox state returns as `checked`; persistence is the caller's.
+showMessage(options: MessageDialogOptions): Promise<MessageDialogResult>; // checkbox state returns as `checked`; persistence is the caller's. A button takes `destructive`.
 confirm(message: string, options?: ConfirmOptions): Promise<boolean>;
 showPrompt(options: PromptOptions): Promise<{ canceled: true } | { canceled: false; value: string }>;
 showAboutPanel(options?: AboutPanelOptions): Promise<void>;

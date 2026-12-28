@@ -9,7 +9,7 @@ All surfaces use typed items with stable IDs: `{ type: 'action' | 'checkbox' | '
 | Surface | Supports |
 | --- | --- |
 | App menu (`createMenu` / `useMenu`) | actions, checkboxes, separators, submenus, roles (macOS), icons (macOS), shortcuts |
-| Context menu (`showContextMenu`) | actions, checkboxes, separators only |
+| Context menu (`showContextMenu`) | actions (`destructive: true` draws red on macOS and iOS, normal on Windows), checkboxes, separators only |
 | Tray (`createTray`) | actions, checkboxes, separators, submenus (no icons/shortcuts/roles) |
 | Dock menu (`createDockMenu`, macOS) | actions, checkboxes, separators, submenus |
 | Taskbar Jump List (`createTaskbarMenu`, Windows) | actions, checkboxes |

@@ -216,6 +216,7 @@ test("failed notification subscriptions remove their native listener", async () 
 });
 test("tray validates duplicate menu ids and cleans failed registrations", async () => {
   await expect(tray.createTray({ id: "x", title: "X", menu: [{ type: "action", id: "a", label: "A" }, { type: "action", id: "a", label: "B" }] })).rejects.toThrow("unique");
+  await expect(tray.createTray({ id: "x", title: "X", menu: [{ type: "action", id: "a", label: "A", destructive: true } as never] })).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
   handlers.set("NativeDesktopTray.create", () => { throw nativeError("E_ALREADY_EXISTS"); });
   await expect(tray.createTray({ id: "x", title: "X" })).rejects.toThrow("E_ALREADY_EXISTS");
   expect(subscriptions.get("NativeDesktopApp.desktop")?.size).toBe(0);
@@ -435,10 +436,10 @@ test("mobile adapters delegate the shared subset to Expo without native dispatch
 
 test("Windows context menus reach native selection and cancellation with item semantics intact", async () => {
   platform.OS = "windows";
-  const items: import("../packages/context-menu/src/index").MenuItem[] = [{ type: "checkbox", id: "checked", label: "Checked", checked: true }, { type: "action", id: "disabled", label: "Disabled", disabled: true }, { type: "separator" }];
+  const items: import("../packages/context-menu/src/index").MenuItem[] = [{ type: "checkbox", id: "checked", label: "Checked", checked: true }, { type: "action", id: "disabled", label: "Disabled", disabled: true }, { type: "separator" }, { type: "action", id: "delete", label: "Delete", destructive: true }];
   const options = { windowId: "child", items, position: { x: 12.5, y: 40 } };
   handlers.set("NativeContextMenu.showMenu", args => {
-    expect(JSON.parse(args[0])).toEqual([{ id: "checked", title: "Checked", checked: true, enabled: true }, { id: "disabled", title: "Disabled", enabled: false }, { separator: true }]);
+    expect(JSON.parse(args[0])).toEqual([{ id: "checked", title: "Checked", checked: true, enabled: true }, { id: "disabled", title: "Disabled", enabled: false }, { separator: true }, { id: "delete", title: "Delete", enabled: true, destructive: true }]);
     expect(JSON.parse(args[1])).toEqual({ x: 12.5, y: 40, windowId: "child" }); return "checked";
   });
   expect(await context.showContextMenu(options)).toEqual({ canceled: false, itemId: "checked" });
@@ -722,6 +723,7 @@ test("context menus reject invalid native selection and unsupported surface item
   }
   calls.length = 0;
   await expect(context.showContextMenu({ ...options, items: [{ type: "submenu", id: "group", label: "Group", items: [] } as unknown as import("../packages/context-menu/src/index").MenuItem] })).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+  await expect(context.showContextMenu({ ...options, items: [{ type: "action", id: "delete", label: "Delete", destructive: 1 as never }] })).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
   expect(calls).toHaveLength(0);
   handlers.set("NativeContextMenu.showMenu", () => { throw nativeError("E_NOT_FOUND"); });
   await expect(context.showContextMenu(options)).rejects.toMatchObject({ code: "E_NOT_FOUND" });

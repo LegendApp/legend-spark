@@ -26,6 +26,6 @@ test.skipIf(process.platform !== "darwin")("accessory, suppression, prompt and A
   const renders = process.env.SPARK_DIALOG_RENDER_DIR ?? mkdtempSync(path.join(os.tmpdir(), "spark-dialog-renders-"));
   try {
     expect(runHarness("dialog-configuration.native.mm", [renders])).toContain("Dialog configuration passed");
-    expect(readdirSync(renders).filter(file => file.endsWith(".png")).sort()).toEqual(expect.arrayContaining(["alert-suppression-dark.png", "alert-suppression-light.png", "prompt-light.png", "prompt-secure-dark.png", "save-accessory-ar-light.png", "save-accessory-light.png"]));
+    expect(readdirSync(renders).filter(file => file.endsWith(".png")).sort()).toEqual(expect.arrayContaining(["alert-destructive-dark.png", "alert-destructive-light.png", "alert-suppression-dark.png", "alert-suppression-light.png", "prompt-light.png", "prompt-secure-dark.png", "save-accessory-ar-light.png", "save-accessory-light.png"]));
   } finally { if (!process.env.SPARK_DIALOG_RENDER_DIR) rmSync(renders, { recursive: true, force: true }); }
 }, 40000);

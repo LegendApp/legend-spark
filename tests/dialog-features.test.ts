@@ -103,6 +103,19 @@ test("confirm forwards localized labels and maps the chosen button", async () =>
   }
 });
 
+test("destructive buttons reach native by position, and only when there are any", async () => {
+  reply = () => ({ button: 1, checked: false });
+  await messages.showMessage({ title: "Close?", buttons: [{ id: "cancel", label: "Cancel" }, { id: "save", label: "Save", destructive: false }, { id: "discard", label: "Discard", destructive: true }], cancelButtonId: "cancel" });
+  expect(calls[0]!.args.destructiveButtons).toEqual([2]);
+  expect(await messages.confirm("Delete it?", { confirmLabel: "Delete", destructive: true })).toBe(true);
+  expect(calls[1]!.args).toMatchObject({ buttons: ["Cancel", "Delete"], destructiveButtons: [1] });
+  await messages.confirm("Continue?");
+  expect(calls[2]!.args).not.toHaveProperty("destructiveButtons");
+  await expect(messages.confirm("Delete it?", { destructive: 1 as never })).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
+  await expect(messages.showMessage({ title: "T", buttons: [{ id: "cancel", label: "Cancel", destructive: true }], cancelButtonId: "cancel" })).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
+  expect(calls).toHaveLength(3);
+});
+
 test("whitespace-only dialog labels reject before reaching native", async () => {
   await expect(messages.showMessage({ title: "T", buttons: [{ id: "ok", label: " \t " }] })).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
   await expect(messages.showMessage({ title: "T", checkbox: { label: " \t " } })).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });

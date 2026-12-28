@@ -19,6 +19,7 @@ RCT_EXPORT_MODULE(NativeDesktopMessageDialog)
   NSUInteger defaultButton = [args[@"defaultButton"] unsignedIntegerValue];
   if (defaultButton < alert.buttons.count) alert.buttons[defaultButton].keyEquivalent = @"\r";
   if (args[@"cancelButton"] && [args[@"cancelButton"] unsignedIntegerValue] < alert.buttons.count) alert.buttons[[args[@"cancelButton"] unsignedIntegerValue]].keyEquivalent = @"\033";
+  for (NSNumber *index in args[@"destructiveButtons"]) if (index.unsignedIntegerValue < alert.buttons.count) alert.buttons[index.unsignedIntegerValue].hasDestructiveAction = YES;
   if (args[@"checkbox"]) { alert.showsSuppressionButton = YES; alert.suppressionButton.title = args[@"checkbox"][@"label"]; alert.suppressionButton.state = [args[@"checkbox"][@"checked"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff; }
   if (NSDictionary *input = args[@"input"]) {
     NSTextField *field = [input[@"secure"] boolValue] ? [[NSSecureTextField alloc] initWithFrame:NSMakeRect(0, 0, 260, 22)] : [[NSTextField alloc] initWithFrame:NSMakeRect(0, 0, 260, 22)];

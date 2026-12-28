@@ -53,6 +53,8 @@ const invalidNestedTrayMenu: TrayMenuItem = { type: "submenu", id: "root", label
 
 // @ts-expect-error Application menu roots must be submenus.
 const invalidAppRoot: import("@legendapp/spark/menus").MenuRootItem = { type: "action", id: "open", label: "Open" };
+// @ts-expect-error Application menus have no destructive items.
+const invalidDestructiveMenu: AppMenuItem = { type: "action", id: "delete", label: "Delete", destructive: true };
 // @ts-expect-error Context menus do not support keyboard shortcuts.
 const invalidContextShortcut: ContextMenuItem = { type: "action", id: "open", label: "Open", shortcut: "Cmd+O" };
 // @ts-expect-error Context menus do not support icons.

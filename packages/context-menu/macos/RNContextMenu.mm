@@ -17,6 +17,16 @@
 @property (nonatomic, assign) BOOL didResolveSelection;
 @end
 
+#if TARGET_OS_OSX
+static NSAttributedString *DestructiveTitle(NSString *title, BOOL highlighted)
+{
+  return [[NSAttributedString alloc] initWithString:title attributes:@{
+    NSFontAttributeName: [NSFont menuFontOfSize:0],
+    NSForegroundColorAttributeName: highlighted ? NSColor.selectedMenuItemTextColor : NSColor.systemRedColor,
+  }];
+}
+#endif
+
 @implementation RNContextMenu
 
 RCT_EXPORT_MODULE(NativeContextMenu)
@@ -84,6 +94,8 @@ RCT_EXPORT_MODULE(NativeContextMenu)
       item.target = self;
       item.representedObject = itemId ?: @"";
       item.enabled = enabled;
+      // A disabled item keeps the title AppKit dims.
+      if (enabled && [itemConfig[@"destructive"] boolValue]) item.attributedTitle = DestructiveTitle(title, NO);
       item.state = [itemConfig[@"checked"] boolValue] ? NSControlStateValueOn : NSControlStateValueOff;
       [menu addItem:item];
     }
@@ -122,6 +134,12 @@ RCT_EXPORT_MODULE(NativeContextMenu)
     if (self.pendingResolve) self.pendingResolve(@"");
     self.pendingResolve = nil; self.activeMenu = nil;
   });
+}
+
+// AppKit keeps an attributed title's color on the highlight, where red is hard to read.
+- (void)menu:(NSMenu *)menu willHighlightItem:(NSMenuItem *)highlighted
+{
+  for (NSMenuItem *item in menu.itemArray) if (item.attributedTitle) item.attributedTitle = DestructiveTitle(item.title, item == highlighted);
 }
 
 - (void)handleMenuItem:(NSMenuItem *)sender
