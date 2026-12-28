@@ -4,21 +4,7 @@ import React, { act, createElement as h, createRef } from "react";
 const require = createRequire(import.meta.url);
 const { create } = require("react-test-renderer");
 
-const { menu, modifiers, system, windowDark } = vi.hoisted(() => ({ menu: vi.fn(), modifiers: { value: 0 }, system: { value: {} as object }, windowDark: { value: "" } }));
-vi.mock("react-native", () => {
-  const flatten = (style: any): any => Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : style || undefined;
-  class Value { constructor(public value: number) {} setValue(value: number) { this.value = value; } interpolate() { return 0; } }
-  const animation = { start() {}, stop() {} };
-  return {
-    ActivityIndicator: "ActivityIndicator", Image: "Image", Pressable: "Pressable", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View",
-    Animated: { View: "View", Value, loop: () => animation, timing: () => animation },
-    Appearance: { addChangeListener: () => ({ remove() {} }), getColorScheme: () => "light" },
-    AppRegistry: { setWrapperComponentProvider() {} }, Easing: {}, PanResponder: { create: () => ({ panHandlers: {} }) }, Platform: { OS: "windows" },
-    codegenNativeComponent: (name: string) => name, NativeEventEmitter: class { addListener() { return { remove() {} }; } },
-    StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles, flatten, hairlineWidth: 1 }, UIManager: { hasViewManagerConfig: () => true },
-    TurboModuleRegistry: { get: (name: string) => name === "SparkWindowsShell" ? { getMissingFixes: () => "", getModifiers: () => modifiers.value, getTheme: () => JSON.stringify(system.value), getWindowAppearance: () => windowDark.value, setKeyFocus() {}, showMenu: menu } : null },
-  };
-});
+vi.mock("react-native", () => import("./fixtures/react-native-windows"));
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Utilities/SceneTracker", () => ({ default: { getActiveScene: () => ({ name: "main" }) } }));
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Core/RawEventEmitter", () => ({ default: { addListener: () => ({ remove() {} }) } }));
 vi.mock("@legendapp/spark-drag-drop", () => ({ DragDropView: "DragDropView" }));
@@ -37,8 +23,10 @@ import { presentDialog, useWindowsTheme, WindowSurface } from "../packages/windo
 import { defaultAppearance } from "../packages/windows-shell/src/core/theme";
 import * as Elsewhere from "../packages/windows-shell/src/public";
 import * as OnWindows from "../packages/windows-shell/src/public.windows";
+import { shell } from "./fixtures/react-native-windows";
 
-system.value = defaultAppearance;
+const menu = vi.fn(), modifiers = { value: 0 }, system = { value: defaultAppearance as object }, windowDark = { value: "" };
+Object.assign(shell, { getModifiers: () => modifiers.value, getTheme: () => JSON.stringify(system.value), getWindowAppearance: () => windowDark.value, showMenu: menu });
 const LegendList = ({ data, renderItem }: any) => h("List" as any, null, data.map((item: any, index: number) => h("Row" as any, { key: item.id }, renderItem({ index, item }))));
 // The optional packages come through `require`, which `vi.mock` does not reach.
 require.cache[require.resolve("@legendapp/list/react-native")] = { exports: { LegendList } } as never;

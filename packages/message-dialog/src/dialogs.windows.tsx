@@ -1,6 +1,6 @@
 import { Checkbox, Dialog, Icon, TextBox, handlesKeys, useWindowsTheme, windowsType } from "@legendapp/spark-windows-shell";
 import { useEffect, useRef, useState } from "react";
-import { Image, StyleSheet, Text, type TextInput, View } from "react-native";
+import { StyleSheet, Text, type TextInput, View } from "react-native";
 
 const kinds = { error: { color: "critical", icon: 0xea39 }, info: undefined, warning: { color: "caution", icon: 0xe7ba } } as const;
 export interface MessageProps {
@@ -60,27 +60,8 @@ export function PromptDialog({ buttons: [confirm, cancel], input, message, onClo
   );
 }
 
-export interface AboutProps { name: string; version: string; build?: string; credits?: string; copyright?: string; /** An image URI. */ icon?: string; onClose: () => void }
-export function AboutDialog({ build, copyright, credits, icon, name, onClose, version }: AboutProps) {
-  const { colors } = useWindowsTheme();
-  return (
-    <Dialog accessibilityLabel={name} buttons={[{ accent: true, label: "Close", onPress: onClose }]} onCancel={onClose} width={360}>
-      <View style={styles.about}>
-        {icon ? <Image accessible={false} source={{ uri: icon }} style={styles.icon} /> : null}
-        <Text accessibilityRole="header" style={[windowsType.subtitle, styles.centered, { color: colors.text }]}>{name}</Text>
-        <Text style={[windowsType.body, { color: colors.textSecondary }]}>{`Version ${version}${build ? ` (${build})` : ""}`}</Text>
-        {credits ? <Text style={[windowsType.body, styles.centered, { color: colors.text }]}>{credits}</Text> : null}
-        {copyright ? <Text style={[windowsType.caption, styles.centered, { color: colors.textSecondary }]}>{copyright}</Text> : null}
-      </View>
-    </Dialog>
-  );
-}
-
 const styles = StyleSheet.create({
-  about: { alignItems: "center", gap: 8 },
-  centered: { textAlign: "center" },
   field: { width: "100%" },
   heading: { alignItems: "center", flexDirection: "row", gap: 12 },
-  icon: { height: 64, width: 64 },
   title: { flexShrink: 1 },
 });

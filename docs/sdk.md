@@ -157,6 +157,8 @@ accelerators. Use `registerShortcut` for focused-app handling, optionally scoped
 to a `windowId`. These are not global system hotkeys and need no Accessibility
 permission. A window-specific binding takes precedence over an app-wide binding.
 Duplicate registrations in the same scope reject with `E_BUSY`.
+On Windows a registered shortcut comes before a menu item with the same keys, and also
+before a text field that uses them.
 Dispose registrations when the owning component unmounts.
 
 ```ts

@@ -8,7 +8,7 @@ All surfaces use typed items with stable IDs: `{ type: 'action' | 'checkbox' | '
 
 | Surface | Supports |
 | --- | --- |
-| App menu (`createMenu` / `useMenu`) | actions, checkboxes, separators, submenus, roles (macOS), icons (macOS), shortcuts |
+| App menu (`createMenu` / `useMenu`) | actions, checkboxes, separators, submenus, roles, icons (macOS), shortcuts |
 | Context menu (`showContextMenu`) | actions (`destructive: true` draws red on macOS and iOS, normal on Windows), checkboxes, separators only |
 | Tray (`createTray`) | actions, checkboxes, separators, submenus (no icons/shortcuts/roles) |
 | Dock menu (`createDockMenu`, macOS) | actions, checkboxes, separators, submenus |
@@ -22,6 +22,7 @@ Shortcuts use accelerator strings such as `CmdOrCtrl+S`, `Cmd+Shift+N`.
 - Owners stack: a later or updated owner overrides matching items, and removing it restores earlier ones. A focused document can publish its commands and remove them on blur.
 - In components use `useMenu` and keep the `items` array stable (memoize it); callback changes don't republish. Unknown hook options reject before creating a menu.
 - A published shortcut takes over the key from a host menu item that has it (for example the template's `Ctrl+Cmd+S` Show Sidebar). Pick shortcuts that don't collide.
+- Windows gets a menu bar from the same items: Spark adds Close window, Exit, the editing commands, Full screen and About, moves app-menu items to File and Help, and reads `Cmd` as `Ctrl`. Don't publish separate Windows menus.
 - `type: 'role'` items keep native responder-chain behavior and emit no JS action. To run your own code for a native command, use an action with `target: { role: 'copy' }`.
 
 ```ts
@@ -80,4 +81,4 @@ await tray.remove();
 
 ## Platforms
 
-macOS: all surfaces. Windows (dev builds): app menu without roles/icons/alternates/lifecycle, context menu, tray, Jump List. Check `getMenuAvailability(feature)` for macOS-only menu features. Mobile/web: none of these APIs.
+macOS: all surfaces. Windows (dev builds): app menu without icons/lifecycle/Help search, context menu, tray, Jump List. Check `getMenuAvailability(feature)` for macOS-only menu features. Mobile/web: none of these APIs.

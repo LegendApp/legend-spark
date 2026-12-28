@@ -13,6 +13,8 @@ export interface TitleBarOptions {
   dark: boolean;
   backdrop: "none" | "mica";
   foreground: string; inactiveForeground: string; hover: string; pressed: string; hoverForeground: string;
+  /** What `readWindowChrome` gives back after a reload. */
+  chrome: string;
   /** Controls in the title bar. The rest of it drags the window. */
   passthrough: readonly Rect[];
 }
@@ -69,6 +71,11 @@ export function onShellEvent<Name extends keyof ShellEvents>(name: Name, listene
 export const getSystemAppearance = (): SystemAppearance => (Native ? JSON.parse(Native.getTheme()) : defaultAppearance);
 /** What the window's `appearance` option says, or nothing for "system". */
 export const getWindowAppearance = (windowId: string) => (Native?.getWindowAppearance(windowId) || undefined) as "light" | "dark" | undefined;
+/** The title bar that JavaScript drew in this window before a reload, or that `desktop.config.json` asks for. Undefined for the system's. */
+export function readWindowChrome(windowId: string): object | undefined {
+  const chrome = Native?.getWindowChrome(windowId);
+  return chrome ? JSON.parse(chrome) : undefined;
+}
 /** `windowId`, or the front window without it, if the user can see and use that. */
 export const findUsableWindow = (windowId = "") => Native?.findUsableWindow(windowId) || undefined;
 export function getPressedModifiers() {

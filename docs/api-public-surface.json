@@ -839,6 +839,10 @@
     "WindowUpdateOptions",
     "WindowsConfig",
     "WindowsNavigator",
+    "WindowsTitleBarControl",
+    "WindowsToolbarItem",
+    "WindowsWindowEvent",
+    "WindowsWindowOptions",
     "addWindowListener",
     "beforeWindowClose",
     "centerWindow",
@@ -876,5 +880,18 @@
     "focusToolbarSearch",
     "setToolbarItemText",
     "setWindowBlur"
+  ],
+  "./windows/windows": [
+    "AsyncRegistration",
+    "FocusToolbarSearchOptions",
+    "MenuAction",
+    "WindowListenerOptions",
+    "WindowsTitleBarControl",
+    "WindowsToolbarItem",
+    "WindowsWindowEvent",
+    "WindowsWindowOptions",
+    "addWindowsWindowListener",
+    "focusToolbarSearch",
+    "setToolbarItemText"
   ]
 }

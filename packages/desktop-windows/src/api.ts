@@ -6,6 +6,7 @@ import Native from "./NativeDesktopWindowManager";
 import { createMacOSWindow, macosNative, updateMacOSWindow } from "./macos-adapter";
 import { bounds, keys, number, object, text, validateOptions, windowId } from "./validation";
 import { getNativeDisplays, isBounds, isInfo, record, subscribeToWindowInstance, windowCall, windowCommand, type NativeWindowInfo } from "./transport";
+import { windowFrame } from "./window-frame";
 import type { CenterWindowOptions, CloseResult, CursorPoint, DisplayInfo, SetWindowBoundsOptions, ShowWindowOptions, WindowBounds, WindowEventMap, WindowInfo, WindowOpenOptions, WindowUpdateOptions } from "./types";
 declare const __DEV__: boolean | undefined;
 export type * from "./types";
@@ -45,7 +46,8 @@ export async function openWindow(options: WindowOpenOptions): Promise<WindowInfo
       throw cause;
     }
   }
-  return publicInfo(await windowCall("open", snapshot, isInfo));
+  const open = (options: WindowOpenOptions) => windowCall("open", options, isInfo);
+  return publicInfo(await (windowFrame ? windowFrame.open(snapshot, open) : open(snapshot)));
 }
 export async function getWindow(id: string): Promise<WindowInfo> { windowId(id); return publicInfo(await windowCall("info", { id }, isInfo)); }
 export async function listWindows(): Promise<WindowInfo[]> { return (await windowCall("list", {}, (value): value is NativeWindowInfo[] => Array.isArray(value) && value.every(isInfo))).map(publicInfo); }
@@ -57,7 +59,7 @@ export async function setWindowOptions(id: string, options: WindowUpdateOptions)
   if (id === "main" && options.macos?.restoreOnLaunch !== undefined) throw new SparkError("E_UNSUPPORTED_OPTION", "The host creates the main window; macos.restoreOnLaunch only applies to secondary windows");
   const snapshot = JSON.parse(JSON.stringify(options)) as WindowUpdateOptions;
   if (!snapshot.macos || Object.keys(snapshot).some(key => key !== "macos")) {
-    await windowCommand("options", { id, options: snapshot });
+    await windowCommand("options", { id, options: windowFrame ? windowFrame.update(id, snapshot) : snapshot });
   }
   if (Platform.OS === "macos" && (snapshot.macos || snapshot.appearance !== undefined || snapshot.backgroundColor !== undefined)) await updateMacOSWindow(id, snapshot);
 }

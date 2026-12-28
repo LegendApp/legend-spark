@@ -49,11 +49,25 @@ await menu.remove();
 
 Top-level items are submenus. Contributions merge by stable IDs, never labels. Later owners override matching items; updating an owner moves it to the end of precedence, which lets a focused document publish its commands. Removing it restores earlier contributions and native items. Arrays replace the owner's complete contribution. Use `target: { id }` to bind an existing item under a different callback ID; the original target ID remains its anchor for subsequent contributions. `target: { menu: 'app' | 'file' | 'edit' | 'view' | 'window' | 'help' }` selects a native root. A native root keeps its own title, which the system localizes; the label names only a root Spark creates when it is missing, and a later owner's label then retitles it. `placement: { before: target }` or `{ after: target }` positions relative to a sibling. Missing item/placement targets reject `E_NOT_FOUND`, retaining the previous publication. Remove dependent contributions before a root they explicitly target.
 
-On macOS, `target: { role: 'copy' }` locates a native command regardless of localization. An action targeting a role dispatches to its JavaScript owner. A `type: 'role'` item keeps native responder-chain behavior; it does not emit a JavaScript action. Roles include document commands, editing, application visibility and window commands. The services role must target the existing native services submenu. Symbol/local-image icons are supported. Windows currently supports actions, checkboxes, separators, submenus and accelerators; native role items and images reject rather than being silently ignored. Sliders are reserved for toolbar popup menus.
+On macOS, `target: { role: 'copy' }` locates a native command regardless of localization. An action targeting a role dispatches to its JavaScript owner. A `type: 'role'` item keeps native responder-chain behavior; it does not emit a JavaScript action. Roles include document commands, editing, application visibility and window commands. The services role must target the existing native services submenu. Symbol/local-image icons are supported. Images reject on Windows; the rest works as described [below](#application-menus-on-windows). Sliders are reserved for toolbar popup menus.
 
 Native publication is acknowledged before creation/update resolves. Publication is serialized across owners; callbacks are scoped to a unique registration, filtered to enabled visible actions, and stopped immediately on removal. Removal joins pending work and permits retry after failure. Duplicate owner IDs reject `E_ALREADY_EXISTS`. There is no public native bridge, global clear-all function or separate unowned action listener.
 
 `useMenu({ id, items, onAction?, onOpen?, onClose?, onError?, onCleanupError? })` returns loading, ready (with `menu`) or error state. Keep the `items` array stable when its structure has not changed. Callback changes use the latest committed callback without republishing. Unmount disposes even a registration that finishes late; remount waits for the old hook lifetime to finish cleanup. Cleanup failures are reported through `onCleanupError(error, menu)` so the owner can retry; otherwise they go to `onError` or the console. The hook is exported alongside `createMenu` because Spark assumes React Native.
+
+### Application menus on Windows
+
+The same contribution makes a Windows menu bar. A window with [`windows` options](api-window-contract.md#title-bar-on-windows) has it in its title bar. Of the windows with the system's title bar, the one that was active last has it below. An app that publishes no menus has no bar.
+
+- Spark adds the commands every Windows app has: File has Close window and Exit, Edit has the editing commands, View has Full screen and Help has About. File and Edit come first and Help last, also when an app places them elsewhere.
+- Windows has no app menu. Of its items, About and the ones beside it go to Help, as do those that mention updates. The others go to the end of File, beside Settings.
+- `Cmd` in a shortcut is `Ctrl`. `target: { role }` puts an item in a role's place with its Windows shortcut, such as `Ctrl+,` for `settings`.
+- Role items run Windows' own command in the window whose menu was used: `close`, `minimize`, `zoom`, `toggleFullscreen`, `about`, `quit` and the editing commands. Roles without one, such as `hide` and `services`, are left out.
+- An item with `alternate` is an item of its own, because Windows menus don't change while a key is held.
+- Separators at the ends and beside each other are left out, and so are empty submenus.
+- Spark chooses the letters for the keyboard, which show after Alt.
+
+A shortcut from [`registerShortcut`](sdk.md#menus-and-shortcuts) comes before a menu item's. A text field with the keyboard keeps the keys it needs itself, such as `Ctrl+A`, unless `registerShortcut` took them.
 
 ### macOS application-menu features
 
@@ -113,9 +127,9 @@ const menu = await createMenu({
 
 `getMenuAvailability(feature?)` accepts the `MenuFeature` values `alternates`,
 `lifecycle`, `helpSearch`, `mixedState`, `icons` and `hiddenItems`. macOS supports all
-six when the native module is installed. Windows supports `hiddenItems`; the other five
-report `{ available: false, reason: 'host-restriction' }`. On Windows, alternates, mixed
-checks, icons and lifecycle callbacks reject `E_UNSUPPORTED_OPTION`; a Help-targeted
+six when the native module is installed. Windows supports `alternates`, `mixedState` and
+`hiddenItems`; the other three report `{ available: false, reason: 'host-restriction' }`.
+There icons and lifecycle callbacks reject `E_UNSUPPORTED_OPTION`, and a Help-targeted
 submenu is accepted without search. Without a feature, the query reports base menu
 availability. A missing native module reports `missing-module` and creation rejects
 `E_MODULE_UNAVAILABLE`; other platforms report `unsupported-platform` and reject

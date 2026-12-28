@@ -2,6 +2,8 @@
 #include "FillClient.h"
 #include "ShellCommon.h"
 
+#include <mutex>
+
 namespace winrt::SparkWindowsShell {
 /**
  * Extends an app's content into its title bar and keeps the system's caption buttons, so snap layouts, the system menu and
@@ -13,11 +15,17 @@ class WindowChrome {
   static std::string Configure(std::string const &id, Json::JsonObject const &options) {
     const auto hwnd = Require(id);
     const auto window = AppWindowOf(hwnd);
+    if (const auto chrome = options.GetNamedString(L"chrome", L""); !chrome.empty()) {
+      const std::scoped_lock lock(mutex_);
+      chromes_[id] = to_string(chrome);
+    }
     // First, because content that reaches into the title bar uncovers it, and without Mica clear is black.
     SetBackdrop(hwnd, options.GetNamedString(L"backdrop", L"none"), options.GetNamedBoolean(L"dark", false));
     if (!GetPropW(hwnd, extendedProperty)) {
       SetPropW(hwnd, extendedProperty, reinterpret_cast<HANDLE>(1));
       SetWindowSubclass(hwnd, Procedure, subclassId, 0);
+      // The app's menus are in the title bar from now on.
+      if (GetMenu(hwnd)) SetMenu(hwnd, nullptr);
       window.TitleBar().ExtendsContentIntoTitleBar(true);
       spark::FillClient(hwnd);
       ShowBackdrop(hwnd, true);  // A title bar without a frame of its own takes the frame that Mica needs with it.
@@ -47,6 +55,25 @@ class WindowChrome {
     return Describe(hwnd);
   }
 
+  /**
+   * The `chrome` that `Configure` got last for this window, or what `desktop.config.json` says about the main window. Empty for
+   * a window with the system's title bar. For any thread.
+   */
+  static std::string ChromeOf(std::string const &id) {
+    {
+      const std::scoped_lock lock(mutex_);
+      if (const auto found = chromes_.find(id); found != chromes_.end()) return found->second;
+    }
+    if (id != "main") return {};
+    std::wstring config(GetEnvironmentVariableW(L"SPARK_WINDOW_CONFIG", nullptr, 0), L'\0');
+    config.resize(GetEnvironmentVariableW(L"SPARK_WINDOW_CONFIG", config.data(), static_cast<DWORD>(config.size())));
+    Json::JsonObject window;
+    if (!Json::JsonObject::TryParse(config, window) || !window.HasKey(L"windows")) return {};
+    const auto chrome = window.GetNamedObject(L"windows");
+    if (window.HasKey(L"backgroundColor")) chrome.SetNamedValue(L"backgroundColor", window.GetNamedValue(L"backgroundColor"));
+    return to_string(chrome.Stringify());
+  }
+
   static HWND Require(std::string const &id) {
     const auto hwnd = FindShellWindow(id);
     if (!hwnd) throw hresult_error(HRESULT_FROM_WIN32(ERROR_NOT_FOUND), L"Window not found");
@@ -62,6 +89,8 @@ class WindowChrome {
   // Below 0xC000, where the numbers that Windows hands out to programs start.
   static constexpr UINT frameChanged = WM_APP + 0x3357, closeChosen = WM_APP + 0x3358;
   static constexpr DWORD backdropAttribute = 38;  // DWMWA_SYSTEMBACKDROP_TYPE
+  static inline std::mutex mutex_;
+  static inline std::map<std::string, std::string> chromes_;
 
   static std::string Describe(HWND hwnd) {
     const auto window = AppWindowOf(hwnd);
@@ -126,6 +155,8 @@ class WindowChrome {
     // Alt+F4 arrives inside the content's key event, which must end before its window is gone.
     if (message == WM_SYSCOMMAND && (wParam & 0xfff0) == SC_CLOSE) { PostMessageW(hwnd, closeChosen, wParam, lParam); return 0; }
     if (message == closeChosen) message = WM_SYSCOMMAND;
+    // Before the host's own procedure removes the window's ID.
+    if (message == WM_DESTROY) { const std::scoped_lock lock(mutex_); chromes_.erase(WindowIdOf(hwnd)); }
     const auto result = DefSubclassProc(hwnd, message, wParam, lParam);
     switch (message) {
       case WM_NCDESTROY: RemoveWindowSubclass(hwnd, Procedure, subclassId); break;

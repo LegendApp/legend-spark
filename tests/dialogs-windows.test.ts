@@ -4,32 +4,20 @@ import { act, createElement as h } from "react";
 const require = createRequire(import.meta.url);
 const { create } = require("react-test-renderer");
 
-const { front, menu, native, sizes, system } = vi.hoisted(() => ({ front: { value: "main" }, menu: vi.fn(), native: vi.fn(), sizes: vi.fn(), system: { value: {} as object } }));
-vi.mock("react-native", () => {
-  const flatten = (style: any): any => Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : style || undefined;
-  class Value { constructor(public value: number) {} setValue(value: number) { this.value = value; } interpolate() { return 0; } }
-  const animation = { start() {}, stop() {} };
-  return {
-    ActivityIndicator: "ActivityIndicator", Image: Object.assign(() => null, { getSize: sizes }), Pressable: "Pressable", ScrollView: "ScrollView", Text: "Text", TextInput: "TextInput", View: "View",
-    Animated: { View: "View", Value, loop: () => animation, timing: () => animation },
-    Appearance: { addChangeListener: () => ({ remove() {} }), getColorScheme: () => "light" },
-    AppRegistry: { setWrapperComponentProvider() {} }, Easing: {}, PanResponder: { create: () => ({ panHandlers: {} }) }, Platform: { OS: "windows" },
-    codegenNativeComponent: (name: string) => name, NativeEventEmitter: class { addListener() { return { remove() {} }; } },
-    StyleSheet: { absoluteFill: {}, create: (styles: unknown) => styles, flatten, hairlineWidth: 1 }, UIManager: { hasViewManagerConfig: () => true },
-    TurboModuleRegistry: { get: (name: string) => name === "SparkWindowsShell" ? { getMissingFixes: () => "", findUsableWindow: (id: string) => id || front.value, getAppIcon: async () => "data:app", getTheme: () => JSON.stringify(system.value), getWindowAppearance: () => "dark", setKeyFocus() {}, showMenu: menu } : name === "NativeDesktopMessageDialog" ? { call: native } : null },
-  };
-});
+vi.mock("react-native", () => import("./fixtures/react-native-windows"));
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Utilities/SceneTracker", () => ({ default: { getActiveScene: () => ({ name: "main" }) } }));
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Core/RawEventEmitter", () => ({ default: { addListener: () => ({ remove() {} }) } }));
 vi.mock("@legendapp/spark-desktop-app/src/api", () => ({ getAppContext: async () => ({ name: "Notes", version: "2.1.0" }) }));
 vi.mock("../packages/context-menu/src/NativeContextMenu", () => import("../packages/context-menu/src/NativeContextMenu.windows"));
 
-
 import { showContextMenu } from "../packages/context-menu/src/index";
 import { WindowSurface } from "../packages/windows-shell/src";
-import { defaultAppearance } from "../packages/windows-shell/src/core/theme";
+import { Image, nativeModules, shell } from "./fixtures/react-native-windows";
 
-system.value = defaultAppearance;
+const menu = vi.fn(), native = vi.fn(), sizes = vi.fn(), front = { value: "main" };
+Object.assign(shell, { findUsableWindow: (id: string) => id || front.value, getWindowAppearance: () => "dark", showMenu: menu });
+Image.getSize = sizes;
+nativeModules.NativeDesktopMessageDialog = { call: native };
 // The Windows version also imports the native module that it stands in for, so it has to be loaded first.
 const windows = await import("../packages/message-dialog/src/NativeDesktopMessageDialog.windows");
 vi.doMock("../packages/message-dialog/src/NativeDesktopMessageDialog", () => windows);

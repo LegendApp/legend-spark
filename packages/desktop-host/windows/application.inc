@@ -43,7 +43,7 @@ struct WindowResources : winrt::implements<WindowResources, RNW::Composition::IC
   void ResourcesChanged(winrt::event_token const &token) noexcept { changed.remove(token); }
   void SetTheme(int value) { theme = value; changed(*this, nullptr); }
 };
-struct Window { RNW::ReactNativeWindow view{nullptr}; UI::AppWindow app{nullptr}; HWND hwnd = nullptr; UI::OverlappedPresenter normal{nullptr}; double minWidth = 100, minHeight = 100, maxWidth = 20000, maxHeight = 20000; std::string instanceId, guardId; std::vector<RNW::ReactPromise<std::string>> closeWaiters; std::string parentId; bool modal = false; bool overlay = false; bool transparent = false; bool shadow = true; bool disabledByModal = false; bool enabledBeforeModal = false; bool guard = false; bool pending = false; bool allow = false; uint64_t request = 0; HMONITOR monitor = nullptr; bool fullscreen = false; bool closable = true; bool restoreFrame = false; int theme = -1; COLORREF eraseColor = CLR_INVALID; winrt::com_ptr<WindowResources> resources; winrt::Microsoft::UI::Composition::SpriteVisual background{nullptr}; };
+struct Window { RNW::ReactNativeWindow view{nullptr}; UI::AppWindow app{nullptr}; HWND hwnd = nullptr; UI::OverlappedPresenter normal{nullptr}; double minWidth = 100, minHeight = 100, maxWidth = 20000, maxHeight = 20000; std::string instanceId, guardId; std::vector<RNW::ReactPromise<std::string>> closeWaiters; std::string parentId; bool modal = false; bool overlay = false; bool transparent = false; bool shadow = true; bool disabledByModal = false; bool enabledBeforeModal = false; bool guard = false; bool pending = false; bool allow = false; uint64_t request = 0; HMONITOR monitor = nullptr; bool fullscreen = false; bool closable = true; bool restoreFrame = false; bool maximized = false; bool opensMaximized = false; bool showsQuietly = false; int theme = -1; COLORREF eraseColor = CLR_INVALID; winrt::com_ptr<WindowResources> resources; winrt::Microsoft::UI::Composition::SpriteVisual background{nullptr}; };
 static std::map<std::string, Window> windows;
 static RNW::ReactNativeHost host{nullptr};
 static winrt::Microsoft::UI::Composition::Compositor compositor{nullptr};
@@ -78,13 +78,9 @@ static std::string hiddenFocus;
 static bool mainWindowHidden = false;
 static int emptyChecks = 0;
 static std::filesystem::path dataDirectory;
-struct Shortcut { std::string id, windowId; UINT key; int modifiers; bool repeat; };
-static std::map<std::string, Shortcut> shortcuts;
-static HHOOK keyboardHook = nullptr;
-static std::map<UINT, RNW::JSValueObject> menuActions;
+static std::map<UINT, std::string> menuActions;
 static HMENU currentMenu = nullptr;
 static Json::JsonArray menus{nullptr};
-static HACCEL acceleratorTable = nullptr;
 // Kept from the start, because an app window that is gone cannot be asked and messages still arrive while the app ends.
 static HWND Hwnd(Window const &window) { return window.hwnd ? window.hwnd : winrt::Microsoft::UI::GetWindowFromWindowId(window.app.Id()); }
 static void UpdateModality() {
@@ -201,9 +197,15 @@ static Json::JsonObject LogicalRect(RECT const &rect, DisplayGeometry const &dis
   result.SetNamedValue(L"height", Json::JsonValue::CreateNumberValue((rect.bottom - rect.top) / display.scale));
   return result;
 }
+// Where a minimized or maximized window goes when it is restored.
+static RECT NormalFrame(HWND hwnd) {
+  WINDOWPLACEMENT placement{}; placement.length = sizeof(placement); if (!GetWindowPlacement(hwnd, &placement)) winrt::throw_last_error();
+  auto frame = placement.rcNormalPosition; auto display = OwningDisplay(frame); OffsetRect(&frame, display.work.left - display.frame.left, display.work.top - display.frame.top);
+  return frame;
+}
 static Json::JsonObject Info(std::string const &id) {
   auto &window = windows.at(id); auto hwnd = Hwnd(window); RECT frame{}; if (!GetWindowRect(hwnd, &frame)) winrt::throw_last_error();
-  if (IsIconic(hwnd)) { WINDOWPLACEMENT placement{}; placement.length = sizeof(placement); if (GetWindowPlacement(hwnd, &placement)) { frame = placement.rcNormalPosition; auto display = OwningDisplay(frame); OffsetRect(&frame, display.work.left - display.frame.left, display.work.top - display.frame.top); } }
+  if (IsIconic(hwnd)) frame = NormalFrame(hwnd);
   auto display = OwningDisplay(frame); auto bounds = LogicalRect(frame, display); bounds.SetNamedValue(L"displayId", Json::JsonValue::CreateStringValue(display.id));
   Json::JsonObject result;
   result.SetNamedValue(L"id", Json::JsonValue::CreateStringValue(to_hstring(id))); result.SetNamedValue(L"instanceId", Json::JsonValue::CreateStringValue(to_hstring(window.instanceId)));
@@ -295,6 +297,7 @@ static void RestoreFrame(std::string const &id) {
     bounds.SetNamedValue(L"x", Json::JsonValue::CreateNumberValue(std::clamp(bounds.GetNamedNumber(L"x"), left, left + std::max(0.0, work.GetNamedNumber(L"width") - width))));
     bounds.SetNamedValue(L"y", Json::JsonValue::CreateNumberValue(std::clamp(bounds.GetNamedNumber(L"y"), top, top + std::max(0.0, work.GetNamedNumber(L"height") - height))));
     bounds.SetNamedValue(L"displayId", Json::JsonValue::CreateStringValue(display.id)); SetBounds(window, bounds);
+    window.maximized = window.opensMaximized = saved.GetNamedBoolean(L"maximized", false);
   } catch (...) { /* Invalid or old development data uses configured defaults. */ }
 }
 static void ApplyOptions(Window &window, Json::JsonObject const &options) {
@@ -428,10 +431,12 @@ static bool ForwardLaunch() {
   }
 }
 static void SaveFrame(std::string const &id, HWND hwnd) {
-  if (dataDirectory.empty() || !safeModeTrigger.empty() || !windows.at(id).restoreFrame || IsIconic(hwnd) || IsZoomed(hwnd) || windows.at(id).fullscreen) return;
+  if (dataDirectory.empty() || !safeModeTrigger.empty() || !windows.at(id).restoreFrame || IsIconic(hwnd) || windows.at(id).fullscreen) return;
   auto file = SparkFile(id), temporary = file; temporary += L".pending";
-  RECT frame{}; if (!GetWindowRect(hwnd, &frame)) return;
-  Json::JsonObject saved; saved.SetNamedValue(L"version", Json::JsonValue::CreateNumberValue(1)); saved.SetNamedValue(L"bounds", Info(id).GetNamedObject(L"bounds")); saved.SetNamedValue(L"persistentId", Json::JsonValue::CreateStringValue(OwningDisplay(frame).persistentId));
+  const bool maximized = windows.at(id).opensMaximized || IsZoomed(hwnd);
+  RECT frame{}; if (IsZoomed(hwnd)) frame = NormalFrame(hwnd); else if (!GetWindowRect(hwnd, &frame)) return;
+  auto display = OwningDisplay(frame);
+  Json::JsonObject saved; saved.SetNamedValue(L"version", Json::JsonValue::CreateNumberValue(1)); saved.SetNamedValue(L"bounds", LogicalRect(frame, display)); saved.SetNamedValue(L"persistentId", Json::JsonValue::CreateStringValue(display.persistentId)); saved.SetNamedValue(L"maximized", Json::JsonValue::CreateBooleanValue(maximized));
   auto text = to_string(saved.Stringify()); std::ofstream stream(temporary, std::ios::binary | std::ios::trunc); stream << text; stream.close();
   if (stream) MoveFileExW(temporary.c_str(), file.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
 }
@@ -535,6 +540,16 @@ static void ApplyIcon(HWND hwnd) {
   if (found->second.first) SendMessageW(hwnd, WM_SETICON, ICON_BIG, reinterpret_cast<LPARAM>(found->second.first));
   if (found->second.second) SendMessageW(hwnd, WM_SETICON, ICON_SMALL, reinterpret_cast<LPARAM>(found->second.second));
 }
+// Spark draws the title bar of such a window, with the app's menus in it.
+static bool DrawsTitleBar(HWND hwnd) {
+  auto found = windows.find(Id(hwnd)); return found != windows.end() && found->second.app.TitleBar().ExtendsContentIntoTitleBar();
+}
+static bool AttachMenu(HWND target, HMENU menu) {
+  if (target && !SetMenu(target, menu)) return false;
+  for (auto const &[id, window] : windows) if (auto hwnd = Hwnd(window); hwnd != target && GetMenu(hwnd)) { SetMenu(hwnd, nullptr); DrawMenuBar(hwnd); }
+  if (target) DrawMenuBar(target);
+  return true;
+}
 static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR, DWORD_PTR) {
   auto id = Id(hwnd);
   if (!id.empty()) {
@@ -559,11 +574,29 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
       const double scale = GetDpiForWindow(hwnd) / 96.0;
       limits->ptMinTrackSize = {static_cast<LONG>(std::ceil(window.minWidth * scale)), static_cast<LONG>(std::ceil(window.minHeight * scale))}; limits->ptMaxTrackSize = {static_cast<LONG>(std::floor(window.maxWidth * scale)), static_cast<LONG>(std::floor(window.maxHeight * scale))}; return 0;
     }
+    if (message == WM_WINDOWPOSCHANGING && windows.at(id).showsQuietly) reinterpret_cast<WINDOWPOS *>(lParam)->flags |= SWP_NOACTIVATE;
+    // Maximized from the first frame on. Only a window on screen can be maximized, and this one is about to be.
+    if (message == WM_SHOWWINDOW && wParam && std::exchange(windows.at(id).opensMaximized, false)) ShowWindow(hwnd, SW_SHOWMAXIMIZED);
     if (message == WM_SHOWWINDOW) PostMessageW(hwnd, WM_APP + 18, 0, 0);
     if (message == WM_APP + 18) { UpdateModality(); Emit({{"type", "visibilityChanged"}, {"windowId", id}}); return 0; }
     if (message == WM_SETTINGCHANGE || message == WM_THEMECHANGED) ApplyAppearance(windows.at(id));
     if (message == WM_SYSCOMMAND && (wParam & 0xfff0) == SC_CLOSE && !windows.at(id).closable) return 0;
     if (message == WM_EXITSIZEMOVE) SaveFrame(id, hwnd);
+    // Later, because full screen changes a maximized window before it says that it is full screen.
+    if (message == WM_SIZE && wParam != SIZE_MINIMIZED && !!IsZoomed(hwnd) != windows.at(id).maximized) PostMessageW(hwnd, WM_APP + 21, 0, 0);
+    if (message == WM_APP + 21) {
+      WindowTransitions(id); auto &window = windows.at(id);
+      if (!window.fullscreen && !IsIconic(hwnd) && !!IsZoomed(hwnd) != window.maximized) { window.maximized = !window.maximized; SaveFrame(id, hwnd); }
+      return 0;
+    }
+    if (message == WM_APP + 22) {
+      if (!IsIconic(hwnd)) {
+        const auto client = windows.at(id).app.ClientSize(); const float scale = GetDpiForWindow(hwnd) / 96.0f;
+        const winrt::Windows::Foundation::Size size{client.Width / scale, client.Height / scale};
+        windows.at(id).view.ReactNativeIsland().Arrange({size, size, RNW::LayoutDirection::Undefined}, {0, 0});
+      }
+      return 0;
+    }
     if (message == WM_DPICHANGED) ApplyIcon(hwnd);
     if (message == WM_ACTIVATEAPP) {
       const bool active = wParam != 0;
@@ -574,13 +607,10 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     if (message == WM_SIZE) Emit({{"type", "resize"}, {"windowId", id}});
     if (message == WM_NCDESTROY && id == "main") SetNotificationWindow(nullptr);
     if (message == WM_NCDESTROY && currentMenu && GetMenu(hwnd) == currentMenu) { currentMenu = nullptr; menuActions.clear(); }
-    if (message == WM_ACTIVATE && LOWORD(wParam) != WA_INACTIVE && currentMenu && GetMenu(hwnd) != currentMenu) {
-      for (auto const &[name, other] : windows) { auto otherHwnd = Hwnd(other); if (GetMenu(otherHwnd) == currentMenu) { SetMenu(otherHwnd, nullptr); DrawMenuBar(otherHwnd); } }
-      SetMenu(hwnd, currentMenu); DrawMenuBar(hwnd);
-    }
+    if (message == WM_ACTIVATE && LOWORD(wParam) != WA_INACTIVE && currentMenu && GetMenu(hwnd) != currentMenu && !DrawsTitleBar(hwnd)) AttachMenu(hwnd, currentMenu);
     if (message == WM_ACTIVATE) Emit({{"type", LOWORD(wParam) == WA_INACTIVE ? "blur" : "focus"}, {"windowId", id}});
     if (message == WM_COMMAND && (HIWORD(wParam) == 0 || HIWORD(wParam) == 1)) {
-      auto found = menuActions.find(LOWORD(wParam)); if (found != menuActions.end() && context) { context.EmitJSEvent(L"RCTDeviceEventEmitter", L"NativeMenuAction", found->second.Copy()); return 0; }
+      auto found = menuActions.find(LOWORD(wParam)); if (found != menuActions.end() && context) { context.EmitJSEvent(L"RCTDeviceEventEmitter", L"sparkWindowsMenuBar", RNW::JSValueObject{{"key", found->second}, {"windowId", id}}); return 0; }
     }
     if (message == WM_TIMER && wParam == 0x4C49) { CheckEmpty(hwnd); return 0; }
     if (message == WM_TIMER && wParam == 0x4C48) { FinishQuit(false); return 0; }
@@ -596,6 +626,11 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
   ApplyIcon(Hwnd(window));
   auto app = window.app;
   app.Changed([id](auto const &, auto const &) { WindowTransitions(id); });
+  // React Native forgets a size that arrives before the window's first render, such as when it opens maximized.
+  view.ReactNativeIsland().SizeChanged([hwnd = Hwnd(window), app](auto const &, RNW::RootViewSizeChangedEventArgs const &args) {
+    const auto client = app.ClientSize(); const auto size = args.Size(); const float scale = GetDpiForWindow(hwnd) / 96.0f;
+    if (std::abs(size.Width * scale - client.Width) > 1 || std::abs(size.Height * scale - client.Height) > 1) PostMessageW(hwnd, WM_APP + 22, 0, 0);
+  });
   SetWindowSubclass(Hwnd(window), WindowProc, 0x4C47, 0);
   app.Closing([id](auto const &, UI::AppWindowClosingEventArgs const &args) {
     auto found = windows.find(id); if (found == windows.end() || found->second.allow) return;
@@ -617,8 +652,7 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
       // A menu attached to a destroyed HWND is otherwise destroyed by Windows.
       auto closing = windows.find(id);
       if (currentMenu && closing != windows.end() && GetMenu(Hwnd(closing->second)) == currentMenu) {
-        SetMenu(Hwnd(closing->second), nullptr);
-        auto main = Hwnd(windows.at("main")); SetMenu(main, currentMenu); DrawMenuBar(main);
+        auto main = Hwnd(windows.at("main")); AttachMenu(DrawsTitleBar(main) ? nullptr : main, currentMenu);
       }
       const bool overlay = windows.at(id).overlay;
       const auto parent = windows.at(id).parentId;
@@ -627,29 +661,6 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
       QuitWhenEmpty();
     }
   });
-}
-static LRESULT CALLBACK Keyboard(int code, WPARAM remove, LPARAM param) {
-  if (code >= 0 && remove == PM_REMOVE) {
-    auto message = reinterpret_cast<MSG *>(param);
-    auto target = GetAncestor(message->hwnd, GA_ROOT);
-    if (acceleratorTable && !Id(target).empty() && IsWindowEnabled(target) && TranslateAcceleratorW(target, acceleratorTable, message)) { message->message = WM_NULL; return CallNextHookEx(keyboardHook, code, remove, param); }
-    if (message->message == WM_KEYDOWN || message->message == WM_SYSKEYDOWN) {
-      auto id = Id(message->hwnd); int modifiers = 0;
-      if (GetKeyState(VK_CONTROL) < 0) modifiers |= 1 << 18;
-      if (GetKeyState(VK_MENU) < 0) modifiers |= 1 << 19;
-      if (GetKeyState(VK_SHIFT) < 0) modifiers |= 1 << 17;
-      if (GetKeyState(VK_LWIN) < 0 || GetKeyState(VK_RWIN) < 0) modifiers |= 1 << 20;
-      Shortcut const *match = nullptr;
-      for (auto const &[key, shortcut] : shortcuts) if (!id.empty() && (shortcut.windowId.empty() || shortcut.windowId == id) && shortcut.key == message->wParam && shortcut.modifiers == modifiers) {
-        if (!match || !shortcut.windowId.empty()) match = &shortcut;
-      }
-      if (match) {
-        if (match->repeat || !(message->lParam & (1LL << 30))) context.EmitJSEvent(L"RCTDeviceEventEmitter", L"shortcut", RNW::JSValueObject{{"id", match->id}});
-        message->message = WM_NULL;
-      }
-    }
-  }
-  return CallNextHookEx(keyboardHook, code, remove, param);
 }
 static RNW::JSValue Value(Json::IJsonValue const &value) {
   switch (value.ValueType()) {
@@ -661,75 +672,57 @@ static RNW::JSValue Value(Json::IJsonValue const &value) {
     default: return nullptr;
   }
 }
-static std::wstring MenuTitle(winrt::hstring const &title) {
-  std::wstring result; for (auto c : title) { result += c; if (c == L'&') result += c; } return result;
+static std::wstring MenuTitle(winrt::hstring const &title, std::wstring const &accessKey) {
+  std::wstring result; bool marked = accessKey.empty();
+  for (auto c : title) { if (c == L'&' || (!marked && towupper(c) == accessKey[0])) { result += L'&'; marked = marked || c != L'&'; } result += c; }
+  return result;
 }
-static HMENU BuildMenuItems(Json::JsonArray const &items, std::map<UINT, RNW::JSValueObject> &actions, std::vector<ACCEL> &accelerators, UINT &command, bool parentEnabled, bool root = false) {
+// `items` are `NativeMenuItem`s of the shell package. Shortcuts are only shown here, because JavaScript claims their keys.
+static HMENU BuildMenuItems(Json::JsonArray const &items, std::map<UINT, std::string> &actions, bool root = false) {
   auto popup = root ? CreateMenu() : CreatePopupMenu(); if (!popup) throw winrt::hresult_error(E_FAIL, L"Could not allocate application menu");
   try {
     for (auto const &entry : items) {
-      auto item = entry.GetObject(); if (item.GetNamedBoolean(L"hidden", false)) continue;
-      if (item.GetNamedBoolean(L"separator", false)) { if (!AppendMenuW(popup, MF_SEPARATOR, 0, nullptr)) throw winrt::hresult_error(E_FAIL, L"Could not add separator"); continue; }
-      const bool enabled = parentEnabled && item.GetNamedBoolean(L"enabled", true);
-      auto flags = MF_STRING | (enabled ? MF_ENABLED : MF_GRAYED) | (item.GetNamedBoolean(L"checked", false) ? MF_CHECKED : 0);
-      auto title = MenuTitle(item.GetNamedString(L"title", L""));
-      if (item.HasKey(L"items")) {
-        auto child = BuildMenuItems(item.GetNamedArray(L"items"), actions, accelerators, command, enabled);
+      auto item = entry.GetObject(); const auto type = item.GetNamedString(L"type");
+      if (type == L"separator") { if (!AppendMenuW(popup, MF_SEPARATOR, 0, nullptr)) throw winrt::hresult_error(E_FAIL, L"Could not add separator"); continue; }
+      const auto checked = item.GetNamedValue(L"checked", Json::JsonValue::CreateBooleanValue(false));
+      const bool marked = checked.ValueType() == Json::JsonValueType::String || checked.GetBoolean();
+      const auto flags = MF_STRING | (item.GetNamedBoolean(L"enabled") ? MF_ENABLED : MF_GRAYED) | (marked ? MF_CHECKED : 0);
+      auto title = MenuTitle(item.GetNamedString(L"label"), std::wstring(item.GetNamedString(L"accessKey", L"")));
+      if (type == L"submenu") {
+        auto child = BuildMenuItems(item.GetNamedArray(L"items"), actions);
         if (!AppendMenuW(popup, flags | MF_POPUP, reinterpret_cast<UINT_PTR>(child), title.c_str())) { DestroyMenu(child); throw winrt::hresult_error(E_FAIL, L"Could not add submenu"); }
         continue;
       }
-      if (command > 0xffff) throw winrt::hresult_invalid_argument(L"Too many application menu actions");
-      if (item.HasKey(L"shortcut") && item.GetNamedValue(L"shortcut").ValueType() == Json::JsonValueType::Object) {
-        auto shortcut = item.GetNamedObject(L"shortcut"); auto key = shortcut.GetNamedString(L"key", L"");
-        if (key.size() == 1 && command <= 0xffff) {
-          const auto bits = static_cast<int>(shortcut.GetNamedNumber(L"modifiers", 0));
-          BYTE modifiers = FVIRTKEY; if (bits & ((1 << 18) | (1 << 20))) modifiers |= FCONTROL;
-          if (bits & (1 << 19)) modifiers |= FALT; if (bits & (1 << 17)) modifiers |= FSHIFT;
-          wchar_t c = key[0]; WORD code = 0;
-          if (c >= 0xf704 && c <= 0xf717) code = VK_F1 + c - 0xf704;
-          else if (c == 0xf700) code = VK_UP; else if (c == 0xf701) code = VK_DOWN; else if (c == 0xf702) code = VK_LEFT; else if (c == 0xf703) code = VK_RIGHT;
-          else if (c == 0xf728) code = VK_DELETE; else if (c == 0x7f) code = VK_BACK;
-          else { auto scan = VkKeyScanW(c); if (scan != -1) { code = LOBYTE(scan); if (HIBYTE(scan) & 1) modifiers |= FSHIFT; if (HIBYTE(scan) & 2) modifiers |= FCONTROL; if (HIBYTE(scan) & 4) modifiers |= FALT; } }
-          if (code) {
-            if (enabled) accelerators.push_back({modifiers, code, static_cast<WORD>(command)});
-            title += L"\t"; if (modifiers & FCONTROL) title += L"Ctrl+"; if (modifiers & FALT) title += L"Alt+"; if (modifiers & FSHIFT) title += L"Shift+";
-            wchar_t label[80]{}; auto scan = MapVirtualKeyW(code, MAPVK_VK_TO_VSC); if (code == VK_LEFT || code == VK_RIGHT || code == VK_UP || code == VK_DOWN || code == VK_DELETE) scan |= 0x100;
-            GetKeyNameTextW(static_cast<LONG>(scan << 16), label, 80); title += label;
-          }
-        }
-      }
+      if (const auto shortcut = item.GetNamedString(L"shortcut", L""); !shortcut.empty()) title += L"\t" + std::wstring(shortcut);
+      const auto command = 0x5000 + static_cast<UINT>(actions.size()); if (command > 0xefff) throw winrt::hresult_invalid_argument(L"Too many application menu actions");
       if (!AppendMenuW(popup, flags, command, title.c_str())) throw winrt::hresult_error(E_FAIL, L"Could not add menu action");
-      if (enabled) actions.emplace(command, RNW::JSValueObject{{"ownerId", to_string(item.GetNamedString(L"_sparkOwner"))}, {"itemId", to_string(item.GetNamedString(L"id"))}});
-      command++;
+      actions.emplace(command, to_string(item.GetNamedString(L"key")));
     }
     return popup;
   } catch (...) { DestroyMenu(popup); throw; }
 }
 static void RebuildMenus(Json::JsonArray const &configuration) {
   if (configuration.Size() == 0) {
-    for (auto const &[id, window] : windows) if (currentMenu && GetMenu(Hwnd(window)) == currentMenu) { SetMenu(Hwnd(window), nullptr); DrawMenuBar(Hwnd(window)); }
+    AttachMenu(nullptr, nullptr);
     if (currentMenu) DestroyMenu(currentMenu); currentMenu = nullptr; menuActions.clear();
-    if (acceleratorTable) DestroyAcceleratorTable(acceleratorTable); acceleratorTable = nullptr;
     return;
   }
-  std::map<UINT, RNW::JSValueObject> actions; std::vector<ACCEL> accelerators; UINT command = 0x5000;
-  auto next = BuildMenuItems(configuration, actions, accelerators, command, true, true);
-  HACCEL keys = nullptr;
+  std::map<UINT, std::string> actions;
+  auto next = BuildMenuItems(configuration, actions, true);
   try {
-    if (!accelerators.empty()) { keys = CreateAcceleratorTableW(accelerators.data(), static_cast<int>(accelerators.size())); if (!keys) throw winrt::hresult_error(E_FAIL, L"Could not create menu accelerators"); }
-    auto target = GetForegroundWindow(); if (Id(target).empty()) { auto main = windows.find("main"); if (main == windows.end()) throw winrt::hresult_error(E_FAIL, L"Main window is unavailable"); target = Hwnd(main->second); }
-    if (!SetMenu(target, next)) throw winrt::hresult_error(E_FAIL, L"Could not attach application menu");
-    for (auto const &[id, window] : windows) if (Hwnd(window) != target && GetMenu(Hwnd(window)) == currentMenu) SetMenu(Hwnd(window), nullptr);
-    DrawMenuBar(target);
-  } catch (...) { if (keys) DestroyAcceleratorTable(keys); DestroyMenu(next); throw; }
+    auto target = GetForegroundWindow();
+    if (Id(target).empty() || DrawsTitleBar(target)) {
+      target = nullptr;
+      for (auto const &[id, window] : windows) if (auto hwnd = Hwnd(window); currentMenu ? GetMenu(hwnd) == currentMenu : id == "main" && !DrawsTitleBar(hwnd)) target = hwnd;
+    }
+    if (!AttachMenu(target, next)) throw winrt::hresult_error(E_FAIL, L"Could not attach application menu");
+  } catch (...) { DestroyMenu(next); throw; }
   auto old = currentMenu; currentMenu = next; menuActions = std::move(actions); if (old) DestroyMenu(old);
-  if (acceleratorTable) DestroyAcceleratorTable(acceleratorTable); acceleratorTable = keys;
 }
 static void Initialize(RNW::ReactNativeWin32App const &app) {
   // WinRT activation must follow init_apartment, never static initialization.
   pendingURLs = Json::JsonArray(); launchArguments = Json::JsonArray(); menus = Json::JsonArray();
   host = app.ReactNativeHost(); compositor = app.ReactNativeWindow().ReactNativeIsland().Compositor(); Attach("main", app.ReactNativeWindow());
-  keyboardHook = SetWindowsHookExW(WH_GETMESSAGE, Keyboard, nullptr, GetCurrentThreadId());
   // AsyncStorage's documented override supports unpackaged Win32 applications.
   PWSTR raw = nullptr; winrt::check_hresult(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &raw));
   std::filesystem::path directory(raw); CoTaskMemFree(raw);
@@ -748,6 +741,13 @@ static void Initialize(RNW::ReactNativeWin32App const &app) {
   style.SetNamedValue(L"height", Json::JsonValue::CreateNumberValue(config.GetNamedNumber(L"height", 700)));
   for (auto key : {L"minWidth", L"minHeight", L"maxWidth", L"maxHeight", L"resizable", L"minimizable", L"alwaysOnTop", L"closable", L"appearance", L"backgroundColor", L"restoreFrame", L"titleBarStyle", L"transparent", L"hasShadow"})
     if (config.HasKey(key)) style.SetNamedValue(key, config.GetNamedValue(key));
+  if (config.HasKey(L"windows")) {
+    // Spark draws this title bar when JavaScript runs. Until then the window has none, so that it does not change on screen.
+    appWindow.TitleBar().ExtendsContentIntoTitleBar(true); appWindow.TitleBar().PreferredHeightOption(UI::TitleBarHeightOption::Tall);
+    if (style.HasKey(L"titleBarStyle")) style.Remove(L"titleBarStyle");  // For the other platforms.
+    // The color would be painted over Mica.
+    if (config.GetNamedObject(L"windows").GetNamedString(L"backdrop", L"none") == L"mica" && style.HasKey(L"backgroundColor")) style.Remove(L"backgroundColor");
+  }
   ApplyOptions(windows.at("main"), style);
   RestoreFrame("main");
 
@@ -757,7 +757,7 @@ static void Initialize(RNW::ReactNativeWin32App const &app) {
 REACT_MODULE(SparkDesktopApp, L"NativeDesktopApp")
 struct SparkDesktopApp {
   REACT_INIT(Initialize)
-  void Initialize(winrt::Microsoft::ReactNative::ReactContext const &context) noexcept { if (context.Properties().Get(winrt::Microsoft::ReactNative::ReactPropertyId<bool>{L"Spark", L"SecondaryRuntime"}).value_or(false)) return; SparkWin::context = context; SparkWin::quitGuards.clear(); SparkWin::pendingQuitGuards.clear(); SparkWin::quitWaiters.clear(); SparkWin::quitPending = false; SparkWin::quitAccepted = false; SparkWin::shortcuts.clear(); for (auto &[id, window] : SparkWin::windows) { window.guard = false; window.pending = false; window.guardId.clear(); window.closeWaiters.clear(); KillTimer(SparkWin::Hwnd(window), 0x4C47); } }
+  void Initialize(winrt::Microsoft::ReactNative::ReactContext const &context) noexcept { if (context.Properties().Get(winrt::Microsoft::ReactNative::ReactPropertyId<bool>{L"Spark", L"SecondaryRuntime"}).value_or(false)) return; SparkWin::context = context; SparkWin::quitGuards.clear(); SparkWin::pendingQuitGuards.clear(); SparkWin::quitWaiters.clear(); SparkWin::quitPending = false; SparkWin::quitAccepted = false; for (auto &[id, window] : SparkWin::windows) { window.guard = false; window.pending = false; window.guardId.clear(); window.closeWaiters.clear(); KillTimer(SparkWin::Hwnd(window), 0x4C47); } }
   REACT_METHOD(addListener) void addListener(std::string) noexcept {}
   REACT_METHOD(removeListeners) void removeListeners(double) noexcept {}
   REACT_METHOD(call)
@@ -870,6 +870,7 @@ struct SparkDesktopWindows {
           bounds.SetNamedValue(L"x", Json::JsonValue::CreateNumberValue(work.GetNamedNumber(L"x") + (work.GetNamedNumber(L"width") - width) / 2)); bounds.SetNamedValue(L"y", Json::JsonValue::CreateNumberValue(work.GetNamedNumber(L"y") + (work.GetNamedNumber(L"height") - height) / 2));
           SetBounds(attached, bounds); RestoreFrame(id); bounds = Info(id).GetNamedObject(L"bounds");
           if (args.HasKey(L"size")) { bounds.SetNamedValue(L"width", Json::JsonValue::CreateNumberValue(width)); bounds.SetNamedValue(L"height", Json::JsonValue::CreateNumberValue(height)); }
+          if (args.HasKey(L"size") || args.HasKey(L"position")) attached.maximized = attached.opensMaximized = false;
           if (args.HasKey(L"position")) for (auto const &entry : args.GetNamedObject(L"position")) bounds.SetNamedValue(entry.Key(), entry.Value());
           SetBounds(attached, bounds); ApplyAppearance(attached); if (args.GetNamedBoolean(L"show", true)) app.Show(!overlay); UpdateModality(); Emit({{"type", "opened"}, {"windowId", id}});
           promise.Resolve(to_string(Info(id).Stringify())); return;
@@ -898,7 +899,7 @@ struct SparkDesktopWindows {
           bounds.SetNamedValue(L"displayId", Json::JsonValue::CreateStringValue(display.id));
           bounds.SetNamedValue(L"x", Json::JsonValue::CreateNumberValue(work.GetNamedNumber(L"x") + (work.GetNamedNumber(L"width") - bounds.GetNamedNumber(L"width")) / 2));
           bounds.SetNamedValue(L"y", Json::JsonValue::CreateNumberValue(work.GetNamedNumber(L"y") + (work.GetNamedNumber(L"height") - bounds.GetNamedNumber(L"height")) / 2)); SetBounds(window, bounds);
-        } else if (method == "bounds") { SetBounds(window, args.GetNamedObject(L"bounds"));
+        } else if (method == "bounds") { window.opensMaximized = false; SetBounds(window, args.GetNamedObject(L"bounds"));
         } else if (method == "fullscreen") {
           if (args.GetNamedBoolean(L"enabled")) window.app.SetPresenter(UI::AppWindowPresenterKind::FullScreen);
           else window.app.SetPresenter(window.normal);
@@ -916,7 +917,7 @@ struct SparkDesktopWindows {
           window.closeWaiters.push_back(promise); if (!window.pending) SendMessageW(hwnd, WM_CLOSE, 0, 0);
           auto stillOpen = windows.find(id); if (stillOpen != windows.end() && !stillOpen->second.pending && !(id == "main" && quitPending)) FinishClose(id, false);
           return;
-        } else if (method == "show") { const bool focus = args.GetNamedBoolean(L"focus", true) && !window.overlay; ShowWindow(hwnd, !focus ? SW_SHOWNOACTIVATE : IsIconic(hwnd) ? SW_RESTORE : SW_SHOW); UpdateModality(); if (focus) SetForegroundWindow(hwnd); }
+        } else if (method == "show") { const bool focus = args.GetNamedBoolean(L"focus", true) && !window.overlay; window.showsQuietly = !focus; ShowWindow(hwnd, IsIconic(hwnd) ? (focus ? SW_RESTORE : SW_SHOWNOACTIVATE) : focus ? SW_SHOW : SW_SHOWNA); window.showsQuietly = false; UpdateModality(); if (focus) SetForegroundWindow(hwnd); }
         else if (method == "hide") { window.app.Hide(); UpdateModality(); }
         else if (method == "minimize") ShowWindow(hwnd, SW_MINIMIZE);
         else if (method == "maximize") ShowWindow(hwnd, SW_MAXIMIZE);
@@ -924,31 +925,6 @@ struct SparkDesktopWindows {
         else throw winrt::hresult_invalid_argument(L"Unsupported window operation");
         promise.Resolve("null");
       } catch (winrt::hresult_error const &error) { if (!candidateId.empty() && windows.count(candidateId)) windows.at(candidateId).app.Destroy(); promise.Reject(RNW::ReactError{error.code() == E_INVALIDARG ? "E_INVALID_ARGUMENT" : error.code() == HRESULT_FROM_WIN32(ERROR_NOT_FOUND) ? "E_NOT_FOUND" : "E_NATIVE", to_string(error.message())}); }
-    });
-  }
-};
-REACT_MODULE(SparkDesktopShortcuts, L"NativeDesktopShortcuts")
-struct SparkDesktopShortcuts {
-  REACT_INIT(Initialize) void Initialize(winrt::Microsoft::ReactNative::ReactContext const &context) noexcept { if (context.Properties().Get(winrt::Microsoft::ReactNative::ReactPropertyId<bool>{L"Spark", L"SecondaryRuntime"}).value_or(false)) return; SparkWin::context = context; }
-  REACT_METHOD(addListener) void addListener(std::string) noexcept {}
-  REACT_METHOD(removeListeners) void removeListeners(double) noexcept {}
-  REACT_METHOD(call)
-  void call(std::string method, std::string encoded, winrt::Microsoft::ReactNative::ReactPromise<std::string> promise) noexcept {
-    SparkWin::context.UIDispatcher().Post([method, encoded, promise]() {
-      using namespace SparkWin;
-      try { auto args = Json::JsonObject::Parse(to_hstring(encoded)); auto id = to_string(args.GetNamedString(L"id"));
-        if (method == "remove") shortcuts.erase(id);
-        else if (method == "register") {
-          auto text = args.GetNamedString(L"key"); if (text.size() != 1) throw winrt::hresult_invalid_argument(L"Invalid shortcut");
-          wchar_t key = text[0]; UINT code = key >= 0xf704 && key <= 0xf717 ? VK_F1 + key - 0xf704 : key == 0xf700 ? VK_UP : key == 0xf701 ? VK_DOWN : key == 0xf702 ? VK_LEFT : key == 0xf703 ? VK_RIGHT : key == 0xf728 ? VK_DELETE : key == 0x7f ? VK_BACK : static_cast<UINT>(towupper(key));
-          auto windowId = to_string(args.GetNamedString(L"windowId", L""));
-          auto modifiers = static_cast<int>(args.GetNamedNumber(L"modifiers"));
-          for (auto const &[existingId, existing] : shortcuts) if (existing.key == code && existing.modifiers == modifiers && existing.windowId == windowId) {
-            promise.Reject(RNW::ReactError{"E_BUSY", "Shortcut already registered in this scope"}); return;
-          }
-          shortcuts[id] = {id, windowId, code, modifiers, args.GetNamedBoolean(L"repeat", false)};
-        } else throw winrt::hresult_invalid_argument(L"Unknown shortcut operation"); promise.Resolve("null");
-      } catch (winrt::hresult_error const &error) { promise.Reject(RNW::ReactError{"E_SHORTCUT", to_string(error.message())}); }
     });
   }
 };

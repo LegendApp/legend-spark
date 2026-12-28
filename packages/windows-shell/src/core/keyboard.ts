@@ -1,13 +1,16 @@
 import { SparkError, type AsyncRegistration, type Subscription } from "@legendapp/spark-desktop-app/src/contracts";
 import type { Accelerator } from "@legendapp/spark-desktop-app/src/contracts/accelerator";
 
+import { modifierBits } from "./modifiers";
 import { getShellAvailability, monitorKeyboard, onShellEvent, setKeyRules } from "../native/shell";
 
 /** The event Spark sends on the Mac. Ctrl is `KeyCodes.MODIFIER_CONTROL`, and key codes are the Mac's. */
 export type KeyboardEvent = Readonly<{ repeated: boolean; consumed: boolean; captured: boolean; windowId: string | null; key: string; keyCode: number; modifiers: number }>;
 export type KeyboardEventListener = (event: KeyboardEvent) => void;
 /** Windows acts on a key before JavaScript hears of it, so the keys that are commands are declared ahead. */
-export interface KeyRule extends Accelerator { allowExtraModifiers: boolean; windowIds?: readonly string[]; excludedWindowIds?: readonly string[] }
+export interface KeyRule extends Accelerator { allowExtraModifiers: boolean; /** Even when a text field has the keyboard and needs the key itself. */ beforeText?: boolean; windowIds?: readonly string[]; excludedWindowIds?: readonly string[] }
+/** Whether a consumed key was this one. It has the spelling of the rule it matched, and Caps Lock never changes a command. */
+export const isKey = (event: KeyboardEvent, { key, modifiers }: Accelerator) => event.key === key && (event.modifiers & ~modifierBits.capsLock) === modifiers;
 /** Runs a consumed key's command. Returns false when it has none, so that the next one can. */
 type Dispatcher = (event: KeyboardEvent) => boolean;
 

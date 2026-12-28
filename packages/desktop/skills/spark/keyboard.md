@@ -16,6 +16,7 @@ All share one accelerator syntax: `CmdOrCtrl+S`, `Alt+Left`, `Shift+Up`, `F5`.
 
 ## Rules
 
+- On Windows a `registerShortcut` key comes before a menu item with the same shortcut, and before a text field that uses it, such as `Ctrl+A`.
 - `defaultBindings` is always an array; an empty array disables the command.
 - Window-scoped registrations (priority 100) run before app-scoped ones (0). A handler returning `false` passes to the next Spark handler, but cannot hand the key back to AppKit: native consumption is decided before JS runs.
 - Only definitions with `repeat: true` fire on key repeat.

@@ -6,6 +6,7 @@ const booleans = ["resizable", "closable", "minimizable", "alwaysOnTop", "transp
 const dimension = { type: "number", minimum: 100, maximum: 20000 };
 const size = { type: "object", required: ["width", "height"], additionalProperties: false, properties: { width: dimension, height: dimension } };
 const materials = ["none", "sidebar", "windowBackground", "hudWindow", "popover"];
+const backdrops = ["none", "mica"], titleVisibilities = ["visible", "hidden"];
 const schema = {
   type: "object", additionalProperties: false,
   properties: {
@@ -16,6 +17,10 @@ const schema = {
     macos: { type: "object", additionalProperties: false, properties: {
       backgroundMaterial: { enum: materials },
       titleBar: { type: "object", additionalProperties: false, properties: { trafficLights: { type: "boolean" } } },
+    } },
+    windows: { type: "object", additionalProperties: false, properties: {
+      titleBar: { type: "object", additionalProperties: false, properties: { titleVisibility: { enum: titleVisibilities } } },
+      menuBar: { type: "boolean" }, backdrop: { enum: backdrops },
     } },
   },
 };
@@ -44,6 +49,16 @@ function validateWindow(options) {
     if (options.macos.titleBar !== undefined) {
       object(options.macos.titleBar, ["trafficLights"], "macos.titleBar");
       if (options.macos.titleBar.trafficLights !== undefined && typeof options.macos.titleBar.trafficLights !== "boolean") throw new Error("trafficLights must be a boolean");
+    }
+  }
+  if (options.windows !== undefined) {
+    const { titleBar, menuBar, backdrop } = options.windows ?? {};
+    object(options.windows, ["titleBar", "menuBar", "backdrop"], "windows");
+    if (menuBar !== undefined && typeof menuBar !== "boolean") throw new Error("windows.menuBar must be a boolean");
+    if (backdrop !== undefined && !backdrops.includes(backdrop)) throw new Error("Invalid windows.backdrop");
+    if (titleBar !== undefined) {
+      object(titleBar, ["titleVisibility"], "windows.titleBar");
+      if (titleBar.titleVisibility !== undefined && !titleVisibilities.includes(titleBar.titleVisibility)) throw new Error("Invalid windows.titleBar.titleVisibility");
     }
   }
   return options;

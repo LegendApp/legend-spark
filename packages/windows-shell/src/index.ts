@@ -1,3 +1,4 @@
+export * from "./AboutDialog";
 export * from "./controls/controls";
 export * from "./controls/Icon";
 export * from "./controls/OwnSize";
@@ -12,6 +13,8 @@ export { rowName } from "./core/rowName";
 export * from "./core/symbols";
 export * from "./core/theme";
 export * from "./Dialog";
+export * from "./frame/appMenus";
+export * from "./frame/chrome";
 export * from "./hooks";
 export * from "./native/shell";
 export { default as TabScope } from "./native/SparkTabScopeNativeComponent";

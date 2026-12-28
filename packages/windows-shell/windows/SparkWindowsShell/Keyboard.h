@@ -33,7 +33,7 @@ class Keyboard {
   void Monitor(bool enabled) { monitoring_ = enabled; }
   void SetRules(std::string const &owner, Json::JsonArray const &values, bool capture) {
     if (!values.Size() && !capture) { owners_.erase(owner); return; }
-    Owner next{{}, capture};
+    Owner next{{}, {}, capture};
     for (auto const &value : values) {
       const auto item = value.GetObject();
       keys::Rule rule{std::wstring(item.GetNamedString(L"key")), static_cast<uint32_t>(item.GetNamedNumber(L"modifiers")), spark::json::Flag(item, L"allowExtraModifiers")};
@@ -41,6 +41,7 @@ class Keyboard {
       rule.inEveryWindow = !windowIds;
       rule.windowIds = windowIds.value_or(std::vector<std::string>{});
       rule.excludedWindowIds = spark::json::Texts(item, L"excludedWindowIds").value_or(std::vector<std::string>{});
+      if (spark::json::Flag(item, L"beforeText")) next.beforeText.push_back(rule);
       next.rules.push_back(std::move(rule));
     }
     owners_.insert_or_assign(owner, std::move(next));
@@ -91,6 +92,8 @@ class Keyboard {
  private:
   struct Owner {
     std::vector<keys::Rule> rules;
+    /** Those that also win over what has the keyboard, unless that is a dialog. */
+    std::vector<keys::Rule> beforeText;
     bool capture;
   };
   HHOOK hook_ = nullptr;
@@ -146,14 +149,15 @@ class Keyboard {
     }
     const auto stroke = modifierKey ? keys::Stroke{} : StrokeOf(key, message.lParam, modifiers);
     const auto focus = focus_.find(windowId);
-    if (!modifierKey && !typesText && (focus == focus_.end() || !keys::StaysWith(focus->second, stroke, clicked_))) {
+    const bool stays = focus != focus_.end() && keys::StaysWith(focus->second, stroke, clicked_);
+    if (!modifierKey && !typesText && !(stays && focus->second == keys::Focus::dialog)) {
       for (auto const &[owner, value] : owners_) {
-        if (const auto match = keys::Find(value.rules, stroke, windowId)) {
+        if (const auto match = keys::Find(stays ? value.beforeText : value.rules, stroke, windowId)) {
           Emit("down", key, match->modifiers, &match->key, repeated, true, windowId);
           return true;
         }
       }
-      if (const auto letters = accessKeys_.find(windowId); letters != accessKeys_.end() && !repeated) {
+      if (const auto letters = accessKeys_.find(windowId); letters != accessKeys_.end() && !repeated && !stays) {
         if (key == VK_F10 && !modifiers) return OpenMenu(windowId, {});
         if (modifiers == keys::alt && stroke.key.size() == 1 && letters->second.find(static_cast<wchar_t>(std::towupper(stroke.key[0]))) != std::wstring::npos) return OpenMenu(windowId, stroke.key);
       }

@@ -79,6 +79,7 @@
     "./ui/sheet",
     "./ui/table",
     "./ui/windows",
+    "./windows/windows",
     "./markdown",
     "./html",
     "./printing",

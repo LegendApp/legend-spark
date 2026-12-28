@@ -8,6 +8,8 @@ export interface Spec extends TurboModule {
   readonly getTheme: () => string;
   /** "light" or "dark" when the window has an appearance of its own, or an empty text. */
   readonly getWindowAppearance: (windowId: string) => string;
+  /** The `chrome` that `configureTitleBar` got last, or the host's for the main window. An empty text for a window with the system's title bar. */
+  readonly getWindowChrome: (windowId: string) => string;
   /** The window with this ID if the user can see and use it, or for an empty text the front window that they can. An empty text if there is none. */
   readonly findUsableWindow: (windowId: string) => string;
   /** The modifier keys held now, as in `core/modifiers`. React Native Windows leaves them out of pointer events. */

@@ -33,7 +33,9 @@ the supported default range. Restoration constrains saved dimensions to current
 limits. AppKit content background materials are explicitly
 `window.macos.backgroundMaterial`; traffic lights are
 `window.macos.titleBar.trafficLights`. Private flat native transport fields are not
-accepted in public configuration. Windows rejects `window.macos` and
+accepted in public configuration. `window.windows` gives the main window [Spark's title
+bar on Windows](api-window-contract.md#title-bar-on-windows) from its first frame, and takes
+`titleBar.titleVisibility`, `menuBar` and `backdrop`. Windows rejects `window.macos` and
 `titleBarStyle: "overlay"` before native startup, including in direct Expo configuration.
 
 `macos.testDriverInRelease: true` compiles the in-app test driver into release builds too; Debug
@@ -129,7 +131,8 @@ when native output can be reused. Unknown fields throw `SparkError` with
 Shared `expo` values are merged first, then `expoByPlatform[buildTarget]` overrides
 them. Spark's canonical fields (including name, version, selected platforms and
 `extra.spark`) take precedence over both. Other platform overrides remain inactive.
-Valid `window.macos` configuration is retained but has no effect on Windows builds;
+Valid `window.macos` configuration is retained but has no effect on Windows builds, nor
+`window.windows` on macOS builds;
 put shared portable settings in `window`. Runtime requests for a macOS capability
 on Windows still reject `E_UNSUPPORTED_OPTION`.
 

@@ -1,4 +1,4 @@
-import type { MenuAction } from "@legendapp/spark-desktop-app/src/contracts/menu";
+import type { TitleBarControl, ToolbarItem, WindowsWindowOptions } from "@legendapp/spark-desktop-app/src/contracts/windowChrome";
 export type { MenuAction } from "@legendapp/spark-desktop-app/src/contracts/menu";
 export type WindowId = string;
 export type DisplayId = string;
@@ -44,10 +44,17 @@ export type WindowOpenOptions = WindowKind & WindowAppearanceOptions & {
   show?: boolean;
   /** macOS: show the window directly behind this window without focusing it, or in front without focusing it while that window is not visible. */
   showBehind?: WindowId;
+  /** Also remembers on Windows that the window was maximized. */
   restoreBounds?: boolean;
   macos?: MacOSWindowOptions;
+  /** Windows: draws the window's title bar with Spark, which an empty object is enough for. */
+  windows?: WindowsWindowOptions;
 };
-export interface WindowUpdateOptions extends WindowAppearanceOptions { macos?: MacOSWindowUpdateOptions }
+export interface WindowUpdateOptions extends WindowAppearanceOptions {
+  macos?: MacOSWindowUpdateOptions;
+  /** Windows: groups merge with what the window has, and lists of items replace theirs. */
+  windows?: WindowsWindowOptions;
+}
 export interface WindowInfo {
   id: WindowId;
   kind: "window" | "overlay";
@@ -79,15 +86,7 @@ export interface WindowEventMap {
   fullscreenChanged: { windowId: WindowId; fullscreen: boolean };
   closed: { windowId: WindowId };
 }
-export interface MacOSTitleBarControl {
-  id: string;
-  label?: string;
-  placement?: "left" | "right";
-  disabled?: boolean;
-  selected?: boolean;
-  symbol?: string;
-  tooltip?: string;
-}
+export type { TitleBarControl as MacOSTitleBarControl, ToolbarItem as MacOSToolbarItem, ToolbarSegment as MacOSToolbarSegment, WindowChromeEvent as MacOSWindowEvent, WindowChromeEvent as WindowsWindowEvent, TitleBarControl as WindowsTitleBarControl, ToolbarItem as WindowsToolbarItem, WindowsWindowOptions } from "@legendapp/spark-desktop-app/src/contracts/windowChrome";
 export interface MacOSTitleBarOptions {
   contentLayout?: "contentLayoutGuide" | "fullSize";
   transparent?: boolean;
@@ -101,31 +100,12 @@ export interface MacOSTitleBarOptions {
   /** #RRGGBB or #RRGGBBAA over the material; use alpha to keep the blur visible. Without `material` in the same call, uses `titlebar`. */
   tintColor?: string | { light: string; dark: string };
   trafficLights?: boolean;
-  controls?: readonly MacOSTitleBarControl[];
+  controls?: readonly TitleBarControl[];
 }
-export interface MacOSToolbarSegment { value: string; label: string; symbol?: string }
-interface ToolbarEntry { id: string; label?: string; placement?: "leading" | "trailing" }
-type ToolbarMenuEntry = { id: string; label: string; disabled?: boolean; hidden?: boolean; icon?: { type: "symbol"; name: string } };
-type ToolbarMenuItem =
-  | { type: "separator" }
-  | (ToolbarMenuEntry & { type: "action" })
-  | (ToolbarMenuEntry & { type: "checkbox"; checked: boolean })
-  | (ToolbarMenuEntry & { type: "slider"; min: number; max: number; value: number; suffix?: string });
-type ToolbarPopupMenuItem = Extract<ToolbarMenuItem, { type: "separator" | "action" }>;
-export type MacOSToolbarItem =
-  | (ToolbarEntry & { type: "button"; disabled?: boolean; bordered?: boolean; symbol?: string; tooltip?: string })
-  | (ToolbarEntry & { type: "menu"; disabled?: boolean; bordered?: boolean; symbol?: string; tooltip?: string; width?: number; items: readonly ToolbarMenuItem[] })
-  | (ToolbarEntry & { type: "label"; text: string; width?: number })
-  | (ToolbarEntry & { type: "search"; disabled?: boolean; collapses?: boolean; placeholder?: string; value?: string; width?: number })
-  | (ToolbarEntry & { type: "segmented"; segments: readonly MacOSToolbarSegment[]; value: string | null })
-  /** An NSPopUpButton showing the current `value` (null shows nothing selected); choosing an option emits `toolbarSelectionChanged`. `items` (actions and separators) follow the options after a separator and emit `toolbarMenuAction`, leaving the value shown. */
-  | (ToolbarEntry & { type: "popup"; options: readonly MacOSToolbarSegment[]; value: string | null; items?: readonly ToolbarPopupMenuItem[]; disabled?: boolean; tooltip?: string; width?: number })
-  /** An NSProgressIndicator: `value` from 0 to 1 is determinate; omitted or null is indeterminate (animating). `bar` (default) or `spinner`. Value changes update the item in place. */
-  | (ToolbarEntry & { type: "progress"; value?: number | null; variant?: "bar" | "spinner"; width?: number });
 export interface MacOSToolbarOptions {
   visible?: boolean;
   style?: "automatic" | "expanded" | "preference" | "unified" | "unifiedCompact";
-  items?: readonly MacOSToolbarItem[];
+  items?: readonly ToolbarItem[];
 }
 export interface MacOSStartupSplitViewOptions {
   sidebarWidth: number;
@@ -162,12 +142,6 @@ export interface MacOSWindowOptions {
 }
 /** Panel class and startup shell are fixed when the native window is created. */
 export type MacOSWindowUpdateOptions = Omit<MacOSWindowOptions, "panelStyle">;
-export type MacOSWindowEvent =
-  | { type: "titleBarAction"; windowId: string; controlId: string }
-  | { type: "toolbarAction"; windowId: string; itemId: string }
-  | { type: "toolbarSelectionChanged"; windowId: string; itemId: string; value: string }
-  | { type: "toolbarSearchChanged" | "toolbarSearchSubmitted"; windowId: string; itemId: string; value: string; shiftKey: boolean }
-  | { type: "toolbarMenuAction"; windowId: string; itemId: string; action: MenuAction };
 export interface MacOSWindowBoundsOptions { durationMs?: number }
 export interface SetWindowBoundsOptions { macos?: MacOSWindowBoundsOptions }
 export interface MacOSWindowBlurOptions { radius: number; durationMs?: number }

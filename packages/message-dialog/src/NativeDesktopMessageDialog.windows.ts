@@ -1,14 +1,13 @@
-import { getAppContext } from "@legendapp/spark-desktop-app/src/api";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
-import { findDialogWindow, getAppIcon, getShellAvailability, presentDialog } from "@legendapp/spark-windows-shell";
+import { type AboutOptions, findDialogWindow, getShellAvailability, presentDialog, showAbout } from "@legendapp/spark-windows-shell";
 import { createElement } from "react";
 import { Image } from "react-native";
-import { AboutDialog, type AboutProps, MessageDialog, type MessageProps, PromptDialog, type PromptProps } from "./dialogs.windows";
+import { MessageDialog, type MessageProps, PromptDialog, type PromptProps } from "./dialogs.windows";
 import Native from "./NativeDesktopMessageDialog.ts";
 import type { Spec } from "./NativeDesktopMessageDialog";
 
 type DialogRequest = { windowId?: string } & (Omit<MessageProps, "onClose"> | Omit<PromptProps, "onClose">);
-type AboutRequest = Partial<Omit<AboutProps, "icon" | "onClose">> & { iconPath?: string };
+type AboutRequest = Omit<AboutOptions, "icon"> & { iconPath?: string };
 
 const noWindow = () => new SparkError("E_NOT_FOUND", "There is no window to show the dialog in");
 let open = false;
@@ -30,19 +29,10 @@ async function show(request: DialogRequest, args: string): Promise<string> {
   } finally { open = false; }
 }
 
-let closeAbout: (() => void) | undefined;
-/** Done once the panel shows. Another one takes its place. */
 async function about({ iconPath, ...options }: AboutRequest) {
-  const uri = iconPath && `file:///${encodeURI(iconPath.replaceAll("\\", "/")).replaceAll("#", "%23").replaceAll("?", "%3F")}`;
-  if (uri) await Image.getSize(uri).catch(cause => { throw new SparkError("E_NOT_FOUND", "The About panel's icon does not exist or is not an image", { cause }); });
-  const [app, icon] = await Promise.all([getAppContext(), uri || getAppIcon(128)]);
-  const windowId = findDialogWindow();
-  if (!windowId) throw noWindow();
-  closeAbout?.();
-  void presentDialog(windowId, undefined, close => {
-    closeAbout = () => { closeAbout = undefined; close(undefined); };
-    return createElement(AboutDialog, { name: app.name, version: app.version, ...options, icon, onClose: closeAbout });
-  });
+  const icon = iconPath && `file:///${encodeURI(iconPath.replaceAll("\\", "/")).replaceAll("#", "%23").replaceAll("?", "%3F")}`;
+  if (icon) await Image.getSize(icon).catch(cause => { throw new SparkError("E_NOT_FOUND", "The About panel's icon does not exist or is not an image", { cause }); });
+  await showAbout({ ...options, icon });
 }
 
 const dialog: Pick<Spec, "call"> = {

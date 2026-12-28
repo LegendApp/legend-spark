@@ -1,6 +1,6 @@
 # Windows
 
-Exports: `@legendapp/spark/windows`, `/windows/macos`, `/diagnostics`, `/displays`. Main window is host-created with ID `'main'`; everything else is opened by your code.
+Exports: `@legendapp/spark/windows`, `/windows/macos`, `/windows/windows`, `/diagnostics`, `/displays`. Main window is host-created with ID `'main'`; everything else is opened by your code.
 
 ## Rules
 
@@ -66,6 +66,10 @@ const guard = await beforeWindowClose('editor', async () => !hasUnsavedChanges()
 await guard.remove();
 ```
 
+## Title bar on Windows
+
+`windows: {}` in `openWindow`, `setWindowOptions` or `window` of `desktop.config.json` replaces the system's title bar with one in WinUI's look that has the app's menus, over a Mica backdrop. Without it a window keeps the system's. `windows.titleBar` (`subtitle`, `controls`, `titleVisibility`) and `windows.toolbar` (`items`, `visible`) take the same shapes as under `macos`; `menuBar: false` leaves the menus out and `backdrop: 'none'` turns Mica off. `/windows/windows` has `addWindowsWindowListener`, `focusToolbarSearch` and `setToolbarItemText`. The options reject `E_UNSUPPORTED_OPTION` on macOS, so choose with `Platform.OS`. Leave the root view's background transparent for Mica to show.
+
 ## macOS-only options
 
 AppKit features live in typed `macos` groups (`macos.titleBar`, `macos.toolbar`, `macos.level`, `macos.restoreOnLaunch`, `macos.startupSplitView`, `macos.representedUri`, `macos.subtitle`, `macos.tabbing`) and in `/windows/macos` (`setWindowBlur`, `focusToolbarSearch`, `setToolbarItemText`, `addMacOSWindowListener`). On Windows a requested `macos` behavior that the target cannot honor rejects `E_UNSUPPORTED_OPTION`; it is never silently ignored. Animated frames use `setWindowBounds(id, bounds, { macos: { durationMs } })`; there is no separate animate call.
@@ -96,7 +100,7 @@ if (getDisplayAvailability().available) {
 
 ## Platforms
 
-macOS: shipped. Windows: development builds only; the same commands exist, `macos` groups reject. Mobile/web: not covered; do not call `/windows` from shared mobile code.
+macOS: shipped. Windows: development builds only; the same commands exist, `macos` groups reject and `windows` groups work. Mobile/web: not covered; do not call `/windows` from shared mobile code.
 
 Portable window chrome applies first; explicit `macos` fields then override the
 corresponding settings, including `macos.level` over `alwaysOnTop`. Contradictory

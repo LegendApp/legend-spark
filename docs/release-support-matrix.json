@@ -112,7 +112,8 @@
       "verification": {
         "unitTests": [
           "tests/menu-hooks.test.ts",
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/menus-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -154,7 +155,8 @@
           "packages/native-menu/ios/"
         ],
         "windows": [
-          "packages/native-menu/src/index.windows.ts"
+          "packages/native-menu/src/index.windows.ts",
+          "packages/native-menu/src/published-menus.windows.ts"
         ],
         "ios": [
           "packages/native-menu/ios/"
@@ -310,7 +312,8 @@
       "verification": {
         "unitTests": [
           "tests/window-api.test.ts",
-          "tests/window-hooks.test.ts"
+          "tests/window-hooks.test.ts",
+          "tests/window-frame-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -352,7 +355,8 @@
           "packages/desktop-windows/macos/"
         ],
         "windows": [
-          "packages/desktop-windows/src/index.windows.ts"
+          "packages/desktop-windows/src/index.windows.ts",
+          "packages/desktop-windows/src/window-frame.windows.ts"
         ],
         "ios": [],
         "android": [],
@@ -723,7 +727,8 @@
       "verification": {
         "unitTests": [
           "tests/keyboard-events.test.ts",
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/menus-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -765,7 +770,8 @@
           "packages/desktop-shortcuts/macos/"
         ],
         "windows": [
-          "packages/desktop-shortcuts/src/index.windows.ts"
+          "packages/desktop-shortcuts/src/index.windows.ts",
+          "packages/desktop-shortcuts/src/NativeDesktopShortcuts.windows.ts"
         ],
         "ios": [],
         "android": [],
@@ -4037,6 +4043,66 @@
         ],
         "windows": [
           "packages/desktop-windows/src/index.windows.ts"
+        ],
+        "ios": [],
+        "android": [],
+        "web": []
+      }
+    },
+    {
+      "path": "./windows/windows",
+      "sourceTarget": "./windows-windows.ts",
+      "kind": "runtime-api",
+      "scope": "windows-only",
+      "provider": "@legendapp/spark-desktop-windows",
+      "intendedTargets": [
+        "windows"
+      ],
+      "relatedCatalogCases": [],
+      "verification": {
+        "unitTests": [
+          "tests/window-frame-windows.test.ts"
+        ],
+        "portableCommand": "bun run test",
+        "platformAcceptance": {
+          "macos-arm64": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "macos-x64": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "windows-x64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
+          },
+          "windows-arm64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
+          },
+          "ios": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "android": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "web": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          }
+        }
+      },
+      "providerSources": [
+        "packages/desktop-windows/package.json"
+      ],
+      "platformSourceEvidence": {
+        "macos": [],
+        "windows": [
+          "packages/desktop-windows/src/frame.windows.ts",
+          "packages/windows-shell/windows/"
         ],
         "ios": [],
         "android": [],

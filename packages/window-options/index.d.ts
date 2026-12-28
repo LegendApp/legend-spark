@@ -19,7 +19,13 @@ export interface WindowConfiguration {
     backgroundMaterial?: "none" | "sidebar" | "windowBackground" | "hudWindow" | "popover";
     titleBar?: { trafficLights?: boolean };
   };
+  /** Draws the main window's title bar with Spark, as the same runtime option does. macOS ignores it. */
+  windows?: {
+    titleBar?: { titleVisibility?: "visible" | "hidden" };
+    menuBar?: boolean;
+    backdrop?: "none" | "mica";
+  };
 }
 export function validateWindow(options: unknown): WindowConfiguration;
-export function nativeWindowOptions(options: unknown): Record<string, string | number | boolean>;
+export function nativeWindowOptions(options: unknown): Record<string, string | number | boolean | object>;
 export const schema: Record<string, unknown>;

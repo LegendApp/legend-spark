@@ -75,6 +75,7 @@
     "./ui/windows": "./ui-windows.ts",
     "./contracts": "./contracts.ts",
     "./windows/macos": "./windows-macos.ts",
+    "./windows/windows": "./windows-windows.ts",
     "./diagnostics": "./diagnostics.ts",
     "./ai": "./ai.ts",
     "./fff": "./fff.ts",

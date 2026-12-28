@@ -28,6 +28,8 @@ export type MenuItemTree<Leaf extends Exclude<MenuItem, { type: "submenu" }>> = 
 export interface MenuWireItem {
   id?: string; title?: string; target?: MenuTarget; placement?: MenuPlacement; _sparkOwner?: string; _sparkIdentity?: string; enabled?: boolean; hidden?: boolean; checked?: boolean; separator?: boolean;
   shortcut?: Accelerator; items?: MenuWireItem[]; role?: MenuRole; radio?: boolean; alternate?: boolean; mixed?: boolean; destructive?: boolean; _sparkLifecycle?: boolean;
+  /** Windows: the command that Spark runs for the item, and the place in a menu where items without a placement go. */
+  _sparkRole?: MenuRole; _sparkEnd?: boolean;
   systemImageName?: string; imagePath?: string; slider?: { min: number; max: number; value: number; suffix?: string };
 }
 export interface MenuSupport { types: readonly MenuItem["type"][]; shortcuts?: boolean; icons?: readonly MenuIcon["type"][]; targeting?: boolean; alternates?: boolean; mixedState?: boolean; destructive?: boolean }

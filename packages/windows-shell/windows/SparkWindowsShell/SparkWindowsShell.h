@@ -41,6 +41,9 @@ struct SparkWindowsShell {
   REACT_SYNC_METHOD(getWindowAppearance)
   std::string getWindowAppearance(std::string windowId) noexcept { return WindowAppearanceOf(windowId); }
 
+  REACT_SYNC_METHOD(getWindowChrome)
+  std::string getWindowChrome(std::string windowId) noexcept { return WindowChrome::ChromeOf(windowId); }
+
   REACT_SYNC_METHOD(findUsableWindow)
   std::string findUsableWindow(std::string windowId) noexcept { return FindUsableWindow(windowId); }
 

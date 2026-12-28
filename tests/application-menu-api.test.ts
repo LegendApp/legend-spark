@@ -98,31 +98,6 @@ test("failed publication releases both listeners and owners without lifecycle ca
   await menu.remove();
 });
 
-test("Windows reports feature support, rejects unsupported requests before native publication and merges the semantic Help root", async () => {
-  state.platform.OS = "windows";
-  const { createMenu, getMenuAvailability } = await api();
-  expect(getMenuAvailability()).toEqual({ available: true });
-  expect(getMenuAvailability("hiddenItems")).toEqual({ available: true });
-  for (const feature of ["alternates", "lifecycle", "helpSearch", "mixedState", "icons"] as const) expect(getMenuAvailability(feature)).toEqual({ available: false, reason: "host-restriction" });
-  const requests: MenuOptions[] = [
-    { id: "alternate", items: root([{ type: "action", id: "x", label: "X", alternate: true }]) },
-    { id: "mixed", items: root([{ type: "checkbox", id: "x", label: "X", checked: "mixed" }]) },
-    { id: "icon", items: root([{ type: "action", id: "x", label: "X", icon: { type: "symbol", name: "folder" } }]) },
-    { id: "lifecycle", items: root(), onOpen() {} },
-  ];
-  for (const request of requests) await expect(createMenu(request)).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
-  expect(state.publish).not.toHaveBeenCalled();
-  const menu = await createMenu({ id: "hidden", items: root([{ type: "action", id: "x", label: "X", hidden: true }]) });
-  expect(wire()[0].items).toEqual([]);
-  await menu.remove();
-  const base = await createMenu({ id: "base-help", items: [{ type: "submenu", id: "base-help", label: "Help", target: { menu: "help" }, items: [{ type: "action", id: "about", label: "About" }] }] });
-  const help = await createMenu({ id: "help", items: [{ type: "submenu", id: "app-help", label: "Help", target: { menu: "help" }, items: [{ type: "action", id: "guide", label: "Guide" }] }] });
-  expect(wire()).toHaveLength(1);
-  expect(wire()[0].items.map((item: { id: string }) => item.id)).toEqual(["about", "guide"]);
-  await help.remove();
-  await base.remove();
-});
-
 test("alternates must directly follow a visible non-alternate command with the same key and different modifiers", async () => {
   const { createMenu } = await api();
   const open = { type: "action", id: "open", label: "Open", shortcut: "Cmd+O" } as const;

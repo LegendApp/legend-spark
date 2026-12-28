@@ -4,6 +4,8 @@ import { AppRegistry, StyleSheet, View, type WrapperComponentProvider } from "re
 
 import { nameKeys } from "./core/keyNames";
 import { describeTouches, watchPointer } from "./core/mouse";
+import { useWindowChrome, windowBackground } from "./frame/chrome";
+import { TitleBar } from "./frame/TitleBar";
 import { Layers, LayersContext, useLayers, useShownLayers } from "./layers";
 import { getShellAvailability } from "./native/shell";
 import ThemeView from "./native/SparkWindowThemeViewNativeComponent";
@@ -11,8 +13,8 @@ import { platformColors, useShellWindowId, useWindowAppearance, useWindowsTheme,
 import { watchFocus } from "./useKeyboardReturn";
 
 /**
- * What all of a window's content is in. It gives the content the window's colors, draws popovers, sheets and dialogs over it,
- * and adds the mouse button and the names of keys to React Native's events. One inside another takes over what is drawn over its own content.
+ * What all of a window's content is in. It gives the content the window's colors, draws the title bar of a window with `windows`
+ * options above it and popovers, sheets and dialogs over it, and adds the mouse button and the names of keys to React Native's events. One inside another takes over what is drawn over its own content.
  */
 export function WindowSurface({ children, windowId }: { children: ReactNode; windowId: string }) {
   const appearance = useWindowAppearance(windowId);
@@ -26,7 +28,11 @@ export function WindowSurface({ children, windowId }: { children: ReactNode; win
   );
 }
 function Surface({ children, themed, windowId }: { children: ReactNode; themed: boolean; windowId: string }) {
-  const { colors, dark } = useWindowsTheme();
+  const theme = useWindowsTheme();
+  const { colors, dark } = theme;
+  const native = getShellAvailability().available;
+  // Without the native module the window keeps the system's title bar.
+  const chrome = useWindowChrome(windowId), framed = !themed && native ? chrome : undefined;
   const [layers] = useState(() => new Layers());
   const shown = useShownLayers(layers);
   useEffect(() => layers.mount(windowId), [layers, windowId]);
@@ -35,13 +41,16 @@ function Surface({ children, themed, windowId }: { children: ReactNode; themed: 
   const behind = (index: number) => ({ collapsable: false, importantForAccessibility: shown.slice(index).some(({ modal }) => modal) ? "no-hide-descendants" : "auto" } as const);
   const content = (
     <LayersContext.Provider value={layers}>
-      <View {...watchPointer} {...watchFocus(layers)} style={styles.fill}>
-        <View {...behind(0)} style={styles.fill}>{children}</View>
+      <View {...watchPointer} {...watchFocus(layers)} style={[styles.fill, framed && { backgroundColor: windowBackground(theme, framed) }]}>
+        <View {...behind(0)} style={styles.fill}>
+          {framed ? <TitleBar chrome={framed} windowId={windowId} /> : null}
+          <View style={styles.content}>{children}</View>
+        </View>
         {shown.map(({ key, node }, index) => <View {...behind(index + 1)} key={key} pointerEvents="box-none" style={StyleSheet.absoluteFill}>{node}</View>)}
       </View>
     </LayersContext.Provider>
   );
-  return themed || !getShellAvailability().available ? content : <ThemeView colors={platform} dark={dark} style={styles.fill} windowId={windowId}>{content}</ThemeView>;
+  return themed || !native ? content : <ThemeView colors={platform} dark={dark} style={styles.fill} windowId={windowId}>{content}</ThemeView>;
 }
 
 describeTouches();
@@ -50,4 +59,4 @@ const MainSurface = ({ children }: { children?: ReactNode }) => <WindowSurface w
 // The host makes the main window itself, so nothing else would put a surface around its content. Other windows have a `WindowProvider`.
 AppRegistry.setWrapperComponentProvider((() => (SceneTracker.getActiveScene().name === "main" ? MainSurface : undefined)) as WrapperComponentProvider);
 
-const styles = StyleSheet.create({ fill: { flex: 1 } });
+const styles = StyleSheet.create({ content: { flex: 1, overflow: "hidden" }, fill: { flex: 1 } });
