@@ -14,6 +14,7 @@
 #include <thread>
 #include <vector>
 #include <winrt/Windows.Data.Json.h>
+#include "Commands.h"
 namespace winrt::SparkProcesses {
 namespace React = Microsoft::ReactNative;
 namespace Json = Windows::Data::Json;
@@ -24,30 +25,6 @@ inline std::wstring Quote(std::wstring const &argument) {
     result.append(c == L'"' ? slashes * 2 + 1 : slashes, L'\\'); slashes = 0; result += c;
   }
   result.append(slashes * 2, L'\\'); result += L'"'; return result;
-}
-inline std::wstring ResolveCommand(std::wstring const &name) {
-  if (name.empty() || name.find_first_of(L"/\\:") != std::wstring::npos) throw hresult_invalid_argument(L"Expected a command name");
-  DWORD size = GetEnvironmentVariableW(L"PATH", nullptr, 0);
-  if (!size) return {};
-  std::wstring paths(size, L'\0'); GetEnvironmentVariableW(L"PATH", paths.data(), size);
-  std::wstring absolutePaths; size_t start = 0;
-  while (start < paths.size()) {
-    auto end = paths.find(L';', start); auto directory = paths.substr(start, end == std::wstring::npos ? std::wstring::npos : end - start);
-    directory.resize(wcslen(directory.c_str()));
-    if (directory.size() >= 2 && directory.front() == L'"' && directory.back() == L'"') directory = directory.substr(1, directory.size() - 2);
-    if (std::filesystem::path(directory).is_absolute()) { if (!absolutePaths.empty()) absolutePaths += L';'; absolutePaths += directory; }
-    if (end == std::wstring::npos) break; start = end + 1;
-  }
-  if (absolutePaths.empty()) return {};
-  wchar_t result[32768]{};
-  DWORD count = SearchPathW(absolutePaths.c_str(), name.c_str(), L".exe", 32768, result, nullptr);
-  if (!count) return {};
-  if (count >= 32768) throw hresult_invalid_argument(L"Resolved command path is too long");
-  auto attributes = GetFileAttributesW(result);
-  if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) return {};
-  auto extension = std::filesystem::path(result).extension().wstring();
-  if (_wcsicmp(extension.c_str(), L".exe") && _wcsicmp(extension.c_str(), L".com")) return {};
-  return result;
 }
 class CapturedBytes final : public spark::binary::jsi::MutableBuffer {
   std::string bytes;
@@ -108,7 +85,7 @@ struct Process : std::enable_shared_from_this<Process> {
     if (limit < 0 || limit > 8 * 1024 * 1024) throw hresult_invalid_argument(L"Invalid capture limit");
     captureLimit = static_cast<size_t>(limit);
     auto executable = std::wstring(args.GetNamedString(L"executable"));
-    if (args.GetNamedBoolean(L"command", false)) { executable = ResolveCommand(executable); if (executable.empty()) throw hresult_error(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND), L"Command not found"); }
+    if (args.GetNamedBoolean(L"command", false)) { executable = ResolveCommand(executable).native(); if (executable.empty()) throw hresult_error(HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND), L"Command not found"); }
     if (executable.rfind(L"helper:", 0) == 0) {
       const auto name = executable.substr(7); if (name.empty() || name.find_first_not_of(L"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::wstring::npos) throw hresult_invalid_argument(L"Invalid helper name");
       wchar_t module[32768]{}; GetModuleFileNameW(nullptr, module, 32768);
@@ -125,7 +102,10 @@ struct Process : std::enable_shared_from_this<Process> {
       }
     }
     if (!std::filesystem::path(executable).is_absolute()) throw hresult_invalid_argument(L"Executable must be absolute");
-    std::wstring command = Quote(executable); for (auto const &value : args.GetNamedArray(L"args", Json::JsonArray())) { command += L' '; command += Quote(std::wstring(value.GetString())); }
+    const auto shim = ProgramOf(executable, SearchFolders());
+    if (shim) executable = shim->program.native();
+    std::wstring command = Quote(executable); if (shim && !shim->script.empty()) command += L' ' + Quote(shim->script.native());
+    for (auto const &value : args.GetNamedArray(L"args", Json::JsonArray())) { command += L' '; command += Quote(std::wstring(value.GetString())); }
     auto cwd = args.GetNamedString(L"cwd", L"");
     struct Less { bool operator()(std::wstring const &a, std::wstring const &b) const { return _wcsicmp(a.c_str(), b.c_str()) < 0; } };
     std::map<std::wstring, std::wstring, Less> environment;
@@ -173,7 +153,7 @@ struct SparkProcesses {
         if (!*current->active) { promise.Reject(React::ReactError{"E_CLOSED", "Process module is closed"}); return; }
         auto args = Json::JsonObject::Parse(to_hstring(encoded));
         if (method == "resolveCommand") {
-          auto path = ResolveCommand(std::wstring(args.GetNamedString(L"command")));
+          const auto path = ResolveCommand(std::wstring(args.GetNamedString(L"command"))).native();
           promise.Resolve(to_string(path.empty() ? Json::JsonValue::CreateNullValue().Stringify() : Json::JsonValue::CreateStringValue(path).Stringify())); return;
         }
         auto id = to_string(args.GetNamedString(L"id"));

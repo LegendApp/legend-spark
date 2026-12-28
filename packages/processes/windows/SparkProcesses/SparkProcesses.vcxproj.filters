@@ -21,6 +21,7 @@
     <ClInclude Include="resource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Commands.h" />
     <ClInclude Include="SparkProcesses.h">
       <Filter>Header Files</Filter>
     </ClInclude>

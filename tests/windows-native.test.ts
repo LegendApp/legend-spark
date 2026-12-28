@@ -5,11 +5,11 @@ import os from "node:os";
 import path from "node:path";
 
 const programs = path.join(import.meta.dirname, "windows-native");
-const headers = ["windows-shell/windows/SparkWindowsShell", "file-system/windows/SparkFileSystem"].map(name => `-I${path.resolve(import.meta.dirname, "../packages", name)}`);
+const headers = ["windows-shell/windows/SparkWindowsShell", "file-system/windows/SparkFileSystem", "processes/windows/SparkProcesses"].map(name => `-I${path.resolve(import.meta.dirname, "../packages", name)}`);
 const windows = process.platform === "win32";
 
 /** On Windows, run this from a Visual Studio command prompt. Only `key-match` needs nothing of Windows. */
-test.for(["key-match", "key-characters", "text-language", "text-fields", "fill-client", "fixed-version", "files", "folder-watch"])("Windows: %s", (name, { skip }) => {
+test.for(["key-match", "key-characters", "text-language", "text-fields", "fill-client", "fixed-version", "files", "folder-watch", "commands"])("Windows: %s", (name, { skip }) => {
   skip(!windows && !(name === "key-match" && process.platform === "darwin"));
   const directory = mkdtempSync(path.join(os.tmpdir(), "spark-windows-native-"));
   try {

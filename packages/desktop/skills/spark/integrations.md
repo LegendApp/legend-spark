@@ -48,7 +48,7 @@ Sparkle-based whole-app updates for distributed macOS Release builds; no JS OTA.
 
 ## Processes and helpers (`/processes`)
 
-- Targets are explicit: `{ type: 'executable', path }`, `{ type: 'helper', name }` (a binary bundled through `desktop.config.json` `helpers`) or `{ type: 'command', name }` (resolved on PATH; `resolveCommand(name)` checks first).
+- Targets are explicit: `{ type: 'executable', path }`, `{ type: 'helper', name }` (a binary bundled through `desktop.config.json` `helpers`) or `{ type: 'command', name }` (resolved on PATH; `resolveCommand(name)` checks first; on Windows it also finds commands installed by npm, pnpm or Yarn and starts them without the command prompt).
 - `runCommand` buffers output; `spawn` returns a handle with `write`, `closeInput`, `terminate` and `exited`, streaming through `onOutput`. Output is `Uint8Array`, so decode it yourself. Capture is capped (`captureLimitBytes`, at most 8 MiB per stream); streaming stays complete.
 - Arguments are passed without a shell. A nonzero exit is a result (`exit: { type: 'exited', code }`), not a rejection. `pty` runs the child on a pseudo-terminal (macOS).
 

@@ -9,6 +9,7 @@
 - app: Files on Windows network paths open. An open request that can't be read is skipped and logged instead of blocking the others.
 - files: `listEntries`, `stat` identities, `trash({ expectedIdentity })` and recursive watches of missing folders work on Windows. There a recursive watch no longer reports changes beside its folder, paths may be longer than 260 characters, junctions are links, locked files can be described, and a file in use rejects with `E_BUSY`.
 - processes: Windows keeps the result of a program that ends before its input is closed.
+- processes, ai: Windows finds commands that npm, pnpm or Yarn installed, such as Claude and Codex, and starts them without the command prompt.
 - cli: A failing native method on Windows rejects with a real `Error` that has a message, code and stack.
 - patches: Native modules that use Nitro's promises, dates, errors or type names link on Windows, and Nitro compiles there with Visual Studio 2026.
 - ui: Windows drop targets work in scrolled views, and a drag that leaves the window or is cancelled ends.

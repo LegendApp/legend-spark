@@ -97,9 +97,11 @@ Targets are explicit: `{ type: "executable", path }` takes an absolute native pa
 or local file URL; `{ type: "helper", name }` selects a packaged helper; and
 `{ type: "command", name }` resolves a basename through the host PATH. The lookup
 uses absolute PATH entries only. macOS also checks conventional user/system tool
-locations; Windows uses [SearchPathW](https://learn.microsoft.com/en-us/windows/win32/api/processenv/nf-processenv-searchpathw)
-with an explicit PATH and `.exe` default extension (`.com` may be named explicitly),
-without shell/batch parsing.
+locations. Windows looks for an `.exe` or `.com` program, then for the `.cmd` file
+that npm, pnpm or Yarn installs for a command. Spark never runs such a file, because
+the command prompt would take parts of an argument for commands. It reads which
+program or Node script the file starts, and starts that directly, also when the file
+is an `executable` target. Other batch files are not found.
 `resolveCommand(name)` returns the resolved absolute path or `null`. Per-process
 `env.PATH` overrides affect the child environment, not host command lookup.
 
