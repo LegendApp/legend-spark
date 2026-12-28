@@ -1,9 +1,11 @@
 #pragma once
 #include "NativeModules.h"
 #include <SparkComponentGeometry.h>
+#include <UIAutomationCore.h>
 #include <cmath>
 #include <map>
 #include <memory>
+#include <vector>
 #include <winrt/Microsoft.ReactNative.Composition.h>
 #include <winrt/Microsoft.ReactNative.Composition.Input.h>
 #include <winrt/Microsoft.UI.Input.DragDrop.h>
@@ -30,6 +32,33 @@ struct Props : implements<Props, React::IComponentProps> {
     if (name == L"sourceJson") React::ReadValue(reader, source); else if (name == L"optionsJson") React::ReadValue(reader, options); else if (name == L"disabled") React::ReadValue(reader, disabled);
   }
 };
+// Prebuilt React Native Windows lacks ISparkComponentGeometry. Its UI Automation providers are the only public way to learn
+// where a view is drawn once an ancestor is scrolled or transformed. Following them from the root makes each one on the way.
+inline bool Frame(Composition::ComponentView const &view, Point const &point, Point &local, int &depth) {
+  auto root = view.Root(); depth = 0; if (!root) return false;
+  std::vector<React::ComponentView> path;
+  for (React::ComponentView item = view; item.Tag() != root.Tag(); ) { path.push_back(item); item = item.Parent(); if (!item) return false; }
+  auto origin = root.ReactNativeIsland().GetUiaProvider().try_as<IRawElementProviderFragment>();
+  com_ptr<IRawElementProviderFragment> provider; UiaRect start{}, rect{};
+  if (!origin || FAILED(origin->get_BoundingRectangle(&start)) || FAILED(origin->Navigate(NavigateDirection_FirstChild, provider.put())) || !provider) return false;
+  auto scale = root.LayoutMetrics().PointScaleFactor; if (scale <= 0) scale = 1;
+  React::ComponentView parent = root; bool inside = true;
+  for (auto item = path.rbegin(); item != path.rend(); ++item, ++depth) {
+    uint32_t index = 0; if (!parent.Children().IndexOf(*item, index)) return false;
+    for (uint32_t step = 0; step <= index; ++step) {
+      com_ptr<IRawElementProviderFragment> next;
+      if (FAILED(provider->Navigate(step ? NavigateDirection_NextSibling : NavigateDirection_FirstChild, next.put())) || !next) return false;
+      provider = std::move(next);
+    }
+    parent = *item; const bool last = item + 1 == path.rend();
+    // What is scrolled out of sight takes no drop.
+    if (!last && !item->try_as<Composition::ScrollViewComponentView>()) continue;
+    if (FAILED(provider->get_BoundingRectangle(&rect))) return false;
+    local = {point.X - static_cast<float>((rect.left - start.left) / scale), point.Y - static_cast<float>((rect.top - start.top) / scale)};
+    inside = inside && local.X >= 0 && local.Y >= 0 && local.X < rect.width / scale && local.Y < rect.height / scale;
+  }
+  return inside && !path.empty();
+}
 struct DragView;
 struct RootState {
   apartment_context ui;
@@ -42,7 +71,9 @@ struct RootState {
     for (auto const &child : view.Children()) if (auto found = Find(child, tag)) return found;
     return nullptr;
   }
-  com_ptr<DragView> Target(Point point);
+  // Whether the system has asked this window about the drag that it started. From then on the system ends it.
+  bool asked = false;
+  com_ptr<DragView> Target(Drag::DragInfo const &info);
 };
 struct DragView : implements<DragView, Windows::Foundation::IInspectable> {
   weak_ref<Composition::ViewComponentView> view;
@@ -59,7 +90,9 @@ struct DragView : implements<DragView, Windows::Foundation::IInspectable> {
   }
   Point Local(Point point) {
     auto strong = view.get(); if (!strong) return {};
-    auto rect = strong.as<ISparkComponentGeometry>()->SparkClientRect(); auto scale = strong.LayoutMetrics().PointScaleFactor; if (scale <= 0) scale = 1;
+    auto geometry = strong.try_as<ISparkComponentGeometry>();
+    if (!geometry) { Point local; int depth; Frame(strong, point, local, depth); return local; }
+    auto rect = geometry->SparkClientRect(); auto scale = strong.LayoutMetrics().PointScaleFactor; if (scale <= 0) scale = 1;
     return {point.X - rect.left / scale, point.Y - rect.top / scale};
   }
   Json::JsonObject Options() { return Json::JsonObject::Parse(to_hstring(options.empty() ? "{}" : options)); }
@@ -107,9 +140,16 @@ struct DragView : implements<DragView, Windows::Foundation::IInspectable> {
         data.SetStorageItems(items);
       }
       if (mounted && !disabled && root == session) {
-        auto drag = operation.StartAsync(session->manager, point);
+        session->asked = false; auto drag = operation.StartAsync(session->manager, point);
         auto status = drag.Status();
         if (status == Windows::Foundation::AsyncStatus::Started || status == Windows::Foundation::AsyncStatus::Completed) Emit(L"dragStart");
+        // A button released before the system takes over the drag is lost, and the drag would then never end.
+        const bool mouse = point.PointerDeviceType() == Microsoft::UI::Input::PointerDeviceType::Mouse;
+        for (int idle = 0; mouse && !session->asked && drag.Status() == Windows::Foundation::AsyncStatus::Started;) {
+          co_await resume_after(std::chrono::milliseconds(50)); co_await session->ui;
+          idle = GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) < 0 ? 0 : idle + 1;
+          if (idle == 6 && !session->asked) { drag.Cancel(); throw hresult_canceled(); }
+        }
         resultOperation = co_await drag;
       }
     } catch (hresult_error const &error) { if (error.code() != E_ABORT && error.code() != HRESULT_FROM_WIN32(ERROR_CANCELLED)) Fail(error); }
@@ -124,14 +164,26 @@ struct DragView : implements<DragView, Windows::Foundation::IInspectable> {
     if (destroy) emitter = nullptr;
   }
 };
-inline com_ptr<DragView> RootState::Target(Point point) {
+// The innermost view that takes what is dragged. A row can be a drag source inside a list that takes the drop.
+inline com_ptr<DragView> RootState::Target(Drag::DragInfo const &info) {
+  const auto point = info.Position();
   auto strong = root.get(); if (!strong) return nullptr;
-  float x = 0, y = 0; auto tag = strong.as<ISparkComponentGeometry>()->SparkHitTest(point.X, point.Y, &x, &y);
+  auto geometry = strong.try_as<ISparkComponentGeometry>();
+  if (!geometry) {
+    com_ptr<DragView> best; int bestDepth = 0;
+    for (auto const &item : views) {
+      auto state = item.second.get(); auto view = state && state->Accept(info) != Operation::None ? state->view.get() : nullptr;
+      Point local; int depth = 0;
+      if (view && Frame(view, point, local, depth) && depth >= bestDepth) { best = state; bestDepth = depth; }
+    }
+    return best;
+  }
+  float x = 0, y = 0; auto tag = geometry->SparkHitTest(point.X, point.Y, &x, &y);
   if (tag < 0) return nullptr;
   auto target = Find(strong, tag);
   while (target) {
     auto found = views.find(target.Tag());
-    if (found != views.end()) if (auto state = found->second.get(); state && state->mounted && !state->disabled) return state;
+    if (found != views.end()) if (auto state = found->second.get(); state && state->Accept(info) != Operation::None) return state;
     target = target.Parent();
   }
   return nullptr;
@@ -154,10 +206,10 @@ struct DropTarget : implements<DropTarget, Drag::IDropOperationTarget> {
   std::shared_ptr<RootState> root; weak_ref<DragView> current;
   DropTarget(std::shared_ptr<RootState> value) : root(std::move(value)) {}
   IAsyncOperation<Operation> OverAsync(Drag::DragInfo info, Drag::DragUIOverride) {
-    auto keepAlive = get_strong(); co_await root->ui;
+    auto keepAlive = get_strong(); co_await root->ui; root->asked = true;
     com_ptr<DragView> target;
     try {
-      target = root->Target(info.Position());
+      target = root->Target(info);
       auto operation = target ? target->Accept(info) : Operation::None;
       if (operation == Operation::None) target = nullptr;
       auto previous = current.get();
@@ -178,7 +230,7 @@ struct DropTarget : implements<DropTarget, Drag::IDropOperationTarget> {
     auto keepAlive = get_strong(); co_await root->ui;
     com_ptr<DragView> target;
     try {
-      target = root->Target(info.Position());
+      target = root->Target(info);
       auto operation = target ? target->Accept(info) : Operation::None; if (operation == Operation::None) co_return operation;
       auto payload = co_await Payload(info, target->Local(info.Position()), target->Types(), operation);
       if (target->Accept(info) != operation) co_return Operation::None;
@@ -190,8 +242,6 @@ inline std::shared_ptr<RootState> ForRoot(Composition::RootComponentView const &
   static thread_local std::map<int32_t, std::weak_ptr<RootState>> roots;
   if (auto existing = roots[root.Tag()].lock()) if (existing->root.get() == root) return existing;
   auto state = std::make_shared<RootState>(); state->root = root; state->manager = Drag::DragDropManager::GetForIsland(root.ReactNativeIsland().Island());
-  // Fail at mount if an unpatched runtime was selected, instead of crashing on a drop.
-  root.as<ISparkComponentGeometry>();
   state->requested = state->manager.TargetRequested([weak = std::weak_ptr(state)](auto const &, auto const &args) { if (auto state = weak.lock()) args.SetTarget(make<DropTarget>(state)); });
   roots[root.Tag()] = state; return state;
 }
