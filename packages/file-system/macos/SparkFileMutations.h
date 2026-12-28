@@ -1,4 +1,8 @@
 #import <Foundation/Foundation.h>
+#import <sys/stat.h>
+
+NSString *SparkFileIdentity(const struct stat *info);
+BOOL SparkTrashFile(NSURL *url, NSString *identity, NSError **error);
 
 enum SparkTransferKind {
   SparkTransferCopy,

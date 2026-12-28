@@ -5,6 +5,7 @@
 #import "SparkFileIntegration.h"
 #import "SparkFileWatch.h"
 #import <RNDesktopApp/SparkDesktop.h>
+#import <dirent.h>
 #import <fcntl.h>
 #import <unistd.h>
 #import <sys/stat.h>
@@ -43,6 +44,31 @@ static id PathOperation(NSString *method, NSURL *url, NSURL *to, NSDictionary *a
   SparkTransferPath(url, to, [method isEqual:@"copy"] ? SparkTransferCopy : SparkTransferMove, [args[@"overwrite"] boolValue], &failure);
   if (failure) { if (error) *error = failure; return nil; }
   return NSNull.null;
+}
+/** One readdir pass. d_type gives each entry's type without a stat; lstat covers filesystems that report DT_UNKNOWN. */
+static NSArray *ListEntries(NSURL *url, NSError **error) {
+  DIR *directory = opendir(url.fileSystemRepresentation);
+  if (!directory) { *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil]; return nil; }
+  NSMutableArray *entries = [NSMutableArray new];
+  int failure = 0;
+  for (struct dirent *item; errno = 0, (item = readdir(directory));) {
+    if (!strcmp(item->d_name, ".") || !strcmp(item->d_name, "..")) continue;
+    unsigned char kind = item->d_type;
+    if (kind == DT_UNKNOWN) {
+      struct stat info;
+      if (fstatat(dirfd(directory), item->d_name, &info, AT_SYMLINK_NOFOLLOW) != 0) {
+        if (errno == ENOENT) continue;
+        failure = errno; break;
+      }
+      kind = S_ISDIR(info.st_mode) ? DT_DIR : S_ISLNK(info.st_mode) ? DT_LNK : DT_REG;
+    }
+    NSString *name = [NSFileManager.defaultManager stringWithFileSystemRepresentation:item->d_name length:strlen(item->d_name)];
+    if (name) [entries addObject:@{ @"name": name, @"type": kind == DT_DIR ? @"directory" : kind == DT_LNK ? @"symlink" : @"file" }];
+  }
+  if (!failure) failure = errno;
+  closedir(directory);
+  if (failure) { *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:failure userInfo:nil]; return nil; }
+  return entries;
 }
 static NSURL *FileURL(id value) {
   if (![value isKindOfClass:NSString.class] || ![value length]) return nil;
@@ -194,7 +220,13 @@ RCT_EXPORT_MODULE(NativeDesktopFileSystem)
           if (code) { close(fd); error = [NSError errorWithDomain:NSPOSIXErrorDomain code:code userInfo:nil]; }
           else { SparkOpenFile *file = [SparkOpenFile new]; file.descriptor = fd; NSString *identifier = NSUUID.UUID.UUIDString; self.files[identifier] = file; result = identifier; }
         }
-      } else if ([method isEqual:@"trash"]) { [fm trashItemAtURL:url resultingItemURL:nil error:&error]; }
+      } else if ([method isEqual:@"trash"]) {
+        NSString *expectedIdentity = args[@"expectedIdentity"];
+        if (expectedIdentity && (![expectedIdentity isKindOfClass:NSString.class] || !expectedIdentity.length)) {
+          SparkInvalid(reject, @"Expected a file identity from stat"); return;
+        }
+        SparkTrashFile(url, expectedIdentity, &error);
+      }
       else if ([method isEqual:@"reveal"]) {
         if (![fm attributesOfItemAtPath:url.path error:&error]) { SparkReject(reject, error); return; }
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -208,14 +240,22 @@ RCT_EXPORT_MODULE(NativeDesktopFileSystem)
       }
       else if ([method isEqual:@"mkdir"]) [fm createDirectoryAtURL:url withIntermediateDirectories:[args[@"recursive"] boolValue] attributes:nil error:&error];
       else if ([method isEqual:@"stat"]) {
-        NSDictionary *attrs = [fm attributesOfItemAtPath:url.path error:&error];
-        if (attrs) result = @{ @"size": attrs[NSFileSize], @"modifiedAt": @([attrs[NSFileModificationDate] timeIntervalSince1970] * 1000),
-          @"type": [attrs[NSFileType] isEqual:NSFileTypeDirectory] ? @"directory" : [attrs[NSFileType] isEqual:NSFileTypeSymbolicLink] ? @"symlink" : @"file" };
+        struct stat info;
+        if (lstat(url.fileSystemRepresentation, &info) != 0) {
+          error = [NSError errorWithDomain:NSPOSIXErrorDomain code:errno userInfo:nil];
+        } else {
+          NSMutableDictionary *entry = [@{ @"size": @(info.st_size),
+            @"modifiedAt": @(info.st_mtimespec.tv_sec * 1000.0 + info.st_mtimespec.tv_nsec / 1000000.0),
+            @"type": S_ISDIR(info.st_mode) ? @"directory" : S_ISLNK(info.st_mode) ? @"symlink" : @"file" } mutableCopy];
+          if (S_ISREG(info.st_mode)) entry[@"identity"] = SparkFileIdentity(&info);
+          result = entry;
+        }
       }
       else if ([method isEqual:@"list"]) {
         NSArray *names = [fm contentsOfDirectoryAtPath:url.path error:&error];
         result = [names sortedArrayUsingSelector:@selector(compare:)];
       }
+      else if ([method isEqual:@"listEntries"]) result = ListEntries(url, &error);
       else if ([method isEqual:@"watch"]) {
         NSString *watchID = args[@"id"];
         if (self.watches[watchID] || self.recursiveWatches[watchID]) { SparkInvalid(reject, @"Watch id already exists"); return; }

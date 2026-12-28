@@ -40,6 +40,15 @@ int main(int argc, const char **argv) { @autoreleasepool {
   check([[NSString stringWithContentsOfURL:racingChild encoding:NSUTF8StringEncoding error:nil] isEqual:@"keep"], "concurrent child survives");
   check(SparkRemoveFile(racingChild, NO, &error) && !error, "remove regular file nonrecursively");
   check(SparkRemoveFile(racingDirectory, NO, &error) && !error, "remove empty directory nonrecursively");
+  NSURL *replaced = [root URLByAppendingPathComponent:@"replaced"];
+  check([@"first" writeToURL:replaced atomically:YES encoding:NSUTF8StringEncoding error:&error], "create file to trash");
+  struct stat observed; check(lstat(replaced.fileSystemRepresentation, &observed) == 0, "observe file");
+  NSString *identity = SparkFileIdentity(&observed);
+  check([@"second" writeToURL:replaced atomically:YES encoding:NSUTF8StringEncoding error:&error], "replace file");
+  check(!SparkTrashFile(replaced, identity, &error) && [error.domain isEqual:NSPOSIXErrorDomain] && error.code == ESTALE, "a replaced file is not trashed"); error = nil;
+  check([[NSString stringWithContentsOfURL:replaced encoding:NSUTF8StringEncoding error:nil] isEqual:@"second"], "the replacement survives");
+  check(SparkRemoveFile(replaced, NO, &error) && !error, "remove replacement");
+  check(!SparkTrashFile(replaced, identity, &error) && error.code == ESTALE, "a missing file is not trashed"); error = nil;
   NSURL *copySource = [root URLByAppendingPathComponent:@"copy-source"];
   check([@"source" writeToURL:copySource atomically:YES encoding:NSUTF8StringEncoding error:&error], "create transfer source");
   check(!SparkTransferPath(copySource, file, SparkTransferCopy, NO, &error) && error.code == NSFileWriteFileExistsError, "copy conflicts with an existing destination"); error = nil;

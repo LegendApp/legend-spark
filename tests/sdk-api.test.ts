@@ -512,6 +512,24 @@ test("dialogs distinguish cancellation, malformed output and unavailable targets
   await expect(messages.showMessage({ title: "Unsupported" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
 });
 
+test("typed listings and guarded trash validate both sides of the bridge on macOS only", async () => {
+  handlers.set("NativeDesktopFileSystem.listEntries", () => [{ name: "z", type: "symlink" }, { name: "a", type: "directory" }]);
+  expect(await files.listEntries("/tree/")).toEqual([{ name: "a", path: "/tree/a", type: "directory" }, { name: "z", path: "/tree/z", type: "symlink" }]);
+  for (const entry of [{ name: "../escape", type: "file" }, { name: "a", type: "socket" }, "a", null]) {
+    handlers.set("NativeDesktopFileSystem.listEntries", () => [entry]);
+    await expect(files.listEntries("/tree")).rejects.toMatchObject({ code: "E_INVALID_DATA" });
+  }
+  handlers.set("NativeDesktopFileSystem.stat", () => ({ type: "file", size: 1, modifiedAt: 0, identity: "" }));
+  await expect(files.stat("/file")).rejects.toMatchObject({ code: "E_INVALID_DATA" });
+  handlers.set("NativeDesktopFileSystem.trash", () => null);
+  await files.trash("/file", { expectedIdentity: "1:2" }); expect(calls.at(-1)).toMatchObject({ method: "trash", args: { path: "/file", expectedIdentity: "1:2" } });
+  for (const options of [{ expectedIdentity: "" }, { expectedIdentity: 1 }]) await expect(files.trash("/file", options as never)).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
+  await expect(files.trash("/file", { identity: "1:2" } as never)).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+  platform.OS = "windows";
+  await expect(files.trash("C:\\file", { expectedIdentity: "1:2" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+  await expect(files.listEntries("C:\\tree")).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+});
+
 test("file results validate shape and byte transport instead of trusting JSON casts", async () => {
   handlers.set("NativeDesktopFileSystem.stat", () => ({ type: "file", size: -1, modifiedAt: 0 }));
   await expect(files.stat("/file")).rejects.toMatchObject({ code: "E_INVALID_DATA" });

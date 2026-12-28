@@ -66,6 +66,26 @@ static BOOL SparkRejectUnsafeRelationship(NSURL *from, NSURL *to, NSError **erro
   return YES;
 }
 
+NSString *SparkFileIdentity(const struct stat *info) {
+  return [NSString stringWithFormat:@"%lld:%llu:%lld:%ld", (long long)info->st_dev, (unsigned long long)info->st_ino,
+    (long long)info->st_birthtimespec.tv_sec, info->st_birthtimespec.tv_nsec];
+}
+
+static BOOL SparkFileIdentityMatches(NSURL *url, NSString *identity, NSError **error) {
+  struct stat info;
+  if (lstat(url.fileSystemRepresentation, &info) == 0 && S_ISREG(info.st_mode) &&
+      [SparkFileIdentity(&info) isEqualToString:identity]) return YES;
+  if (error) *error = [NSError errorWithDomain:NSPOSIXErrorDomain code:ESTALE userInfo:@{
+    NSLocalizedDescriptionKey: @"The file changed while the action was pending. Try again.",
+  }];
+  return NO;
+}
+
+BOOL SparkTrashFile(NSURL *url, NSString *identity, NSError **error) {
+  if (identity && !SparkFileIdentityMatches(url, identity, error)) return NO;
+  return [NSFileManager.defaultManager trashItemAtURL:url resultingItemURL:nil error:error];
+}
+
 BOOL SparkWriteTextIfUnchanged(NSURL *url, NSString *expected, NSString *text, NSError **error) {
   NSString *current = [NSString stringWithContentsOfURL:url encoding:NSUTF8StringEncoding error:error];
   if (!current || ![current isEqualToString:expected]) return NO;

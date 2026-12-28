@@ -7,28 +7,34 @@ export { getFileSystemAvailability } from "./native";
 import { createFileHandle, iterateFile, writeFileChunks, type FileMode, type ReadChunksOptions } from "./handles";
 export { FileCleanupError } from "./handles";
 export type { FileHandle, FileMode, ReadChunksOptions } from "./handles";
-export interface FileInfo { type: "file" | "directory" | "symlink"; size: number; modifiedAt: number }
+export interface FileInfo { type: "file" | "directory" | "symlink"; size: number; modifiedAt: number; identity?: string }
 export interface DirectoryEntry { name: string; path: string }
+export interface DirectoryEntryInfo extends DirectoryEntry { type: FileInfo["type"] }
 export interface CreateDirectoryOptions { recursive?: boolean }
 /** coordinated: true runs the operation inside an NSFileCoordinator claim (macOS; see getFileCoordinationAvailability). */
 export interface CoordinatedOptions { coordinated?: boolean }
 export interface RemoveOptions extends CoordinatedOptions { recursive?: boolean }
 export interface CopyMoveOptions extends CoordinatedOptions { overwrite?: boolean }
+export interface TrashOptions { expectedIdentity?: string }
 export interface WatchOptions { recursive?: boolean }
 export interface OpenFileOptions { mode?: FileMode }
 export interface WriteChunksOptions { mode?: "write" | "createNew"; signal?: AbortSignal }
 /** NSFileCoordinator claims for the coordinated option. Windows has no coordination service. */
 export function getFileCoordinationAvailability(): Availability { return featureAvailability("coordination"); }
 const isString = (value: unknown): value is string => typeof value === "string";
+const isEntryName = (name: unknown): name is string => isString(name) && name.length > 0 && ![".", ".."].includes(name) && !name.includes("/") && !name.includes("\0") && (Platform.OS !== "windows" || !name.includes("\\"));
+const isFileType = (type: unknown) => ["file", "directory", "symlink"].includes(type as string);
 function validResponse(method: string, value: unknown): boolean {
   if (["directory", "openFile"].includes(method)) return isString(value) && value.length > 0;
   if (["readText"].includes(method)) return isString(value);
   if (method === "readBytes" || method === "readChunk") return value instanceof ArrayBuffer;
-  if (method === "list") return Array.isArray(value) && value.every(name => isString(name) && name.length > 0 && ![".", ".."].includes(name) && !name.includes("/") && !name.includes("\0") && (Platform.OS !== "windows" || !name.includes("\\")));
+  if (method === "list") return Array.isArray(value) && value.every(isEntryName);
+  if (method === "listEntries") return Array.isArray(value) && value.every(entry => !!entry && typeof entry === "object" && isEntryName(entry.name) && isFileType(entry.type));
   if (method === "stat") {
     if (!value || typeof value !== "object") return false;
     const info = value as FileInfo;
-    return ["file", "directory", "symlink"].includes(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" && Number.isFinite(info.modifiedAt);
+    return isFileType(info.type) && Number.isSafeInteger(info.size) && info.size >= 0 && typeof info.modifiedAt === "number" &&
+      Number.isFinite(info.modifiedAt) && (info.identity === undefined || (isString(info.identity) && info.identity.length > 0));
   }
   if (method === "writeChunk") return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
   if (method === "remove" || method === "writeTextIfUnchanged") return typeof value === "boolean";
@@ -45,6 +51,12 @@ function coordinatedOption(options: CoordinatedOptions): boolean {
   return coordinated;
 }
 function coordinated(options: CoordinatedOptions, label: string) { return coordinatedOption(checkedOptions(options, ["coordinated"], label)); }
+function mutationIdentity(expected: string | undefined): string | undefined {
+  if (expected === undefined) return;
+  if (!isString(expected) || expected.length === 0) throw new SparkError("E_INVALID_ARGUMENT", "Expected a file identity from stat");
+  if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "File identity guards require macOS");
+  return expected;
+}
 export async function getDirectory(kind: "data" | "cache" | "temp"): Promise<string> {
   if (!["data", "cache", "temp"].includes(kind)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid directory kind");
   const path = await call<string>("directory", { kind });
@@ -62,7 +74,7 @@ export async function writeBytes(path: string, bytes: Uint8Array, options: Coord
   if (!(bytes instanceof Uint8Array)) throw new SparkError("E_INVALID_ARGUMENT", "Expected Uint8Array");
   await call("writeBytes", { path: absolute(path), bytes, coordinated: coordinated(options, "writeBytes") });
 }
-/** Describes the link itself, without following it. modifiedAt is Unix milliseconds. */
+/** Describes the link itself, without following it. modifiedAt is Unix milliseconds. On macOS regular files include an opaque identity for guarded mutations. */
 export async function stat(path: string): Promise<FileInfo> { return call("stat", { path: absolute(path) }); }
 export async function exists(path: string): Promise<boolean> {
   try { await stat(path); return true; } catch (error) {
@@ -76,6 +88,14 @@ export async function list(path: string): Promise<DirectoryEntry[]> {
   const names = await call<string[]>("list", { path: directory });
   const separator = Platform.OS === "windows" ? "\\" : "/";
   return names.sort().map(name => ({ name, path: directory.replace(/[\\/]+$/, "") + separator + name }));
+}
+/** macOS. Like list, with each entry's stat type from the same native call; links are not followed. Entries removed during the listing are omitted. */
+export async function listEntries(path: string): Promise<DirectoryEntryInfo[]> {
+  if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_PLATFORM", `Typed directory listing is not supported on ${Platform.OS}`);
+  const directory = absolute(path);
+  const entries = await call<{ name: string; type: FileInfo["type"] }[]>("listEntries", { path: directory });
+  return entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
+    .map(({ name, type }) => ({ name, path: directory.replace(/\/+$/, "") + "/" + name, type }));
 }
 export async function mkdir(path: string, options: CreateDirectoryOptions = {}): Promise<void> { await call("mkdir", { path: absolute(path), recursive: recursiveOption(options, true) }); }
 /** Absence is success; deleting a nonempty directory requires recursive: true. */
@@ -127,7 +147,10 @@ export async function writeChunks(path: string, chunks: AsyncIterable<Uint8Array
   return writeFileChunks(() => openFile(path, { mode: options.mode ?? "write" }), chunks, options.signal);
 }
 /** Move to the OS Trash/Recycle Bin. Never falls back to permanent deletion. */
-export async function trash(path: string): Promise<void> { await call("trash", { path: absolute(path) }); }
+export async function trash(path: string, options: TrashOptions = {}): Promise<void> {
+  const { expectedIdentity } = checkedOptions(options, ["expectedIdentity"], "trash");
+  await call("trash", { path: absolute(path), expectedIdentity: mutationIdentity(expectedIdentity) });
+}
 
 /** Reveal an existing path in Finder or Explorer. */
 export async function revealInFileManager(path: string): Promise<void> { await call("reveal", { path: absolute(path) }); }

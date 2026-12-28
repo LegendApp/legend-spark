@@ -78,6 +78,20 @@ delete as a fallback. Missing paths, permissions, unavailable recycling, or abor
 operations reject. Restore through Finder/Explorer; the framework does not expose
 restore or empty-Trash APIs. Permanent deletion remains the explicit `remove` API.
 
+On macOS, `stat` gives regular files an opaque `identity`. Pass it back to trash only
+the file the user saw, for example after a confirmation that stayed open:
+
+```ts
+const { identity } = await stat(absolutePath);
+// Ask the user, then:
+await trash(absolutePath, { expectedIdentity: identity });
+```
+
+A file that was replaced or removed meanwhile rejects and stays where it is. Editing
+a file in place keeps its identity; an atomic save replaces the file and changes it.
+A change between the check and the move can still slip through. Windows rejects
+`expectedIdentity` with `E_UNSUPPORTED_OPTION`.
+
 macOS uses `NSFileManager.trashItemAtURL`. Windows uses `IFileOperation` on an STA
 thread and a progress sink that vetoes non-recyclable deletion. It checks both the
 operation and item result before reporting success. See Microsoft's

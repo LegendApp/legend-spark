@@ -12,7 +12,8 @@ Exports: `@legendapp/spark/files`, `/fff`, `/dialogs`, `/drag-drop`.
 - All IO is async. Paths are absolute native paths; local `file://` URLs are accepted and decoded once. Don't hand-encode spaces or `%`.
 - Binary IO uses `Uint8Array` (`readBytes`/`writeBytes`), never base64. Use `readChunks`/`writeChunks`/`openFile` for large files.
 - Whole-file writes are atomic. `writeTextIfUnchanged(path, previous, next)` returns `{ written: false }` on conflict.
-- `remove` is non-recursive by default and succeeds when the path is absent; `mkdir` is recursive by default. `copy`/`move` reject an existing destination unless `{ overwrite: true }`. Prefer `trash` for user-visible deletes.
+- `remove` is non-recursive by default and succeeds when the path is absent; `mkdir` is recursive by default. `copy`/`move` reject an existing destination unless `{ overwrite: true }`. Prefer `trash` for user-visible deletes; on macOS pass `expectedIdentity: (await stat(path)).identity` when the user confirmed first, so a file replaced meanwhile stays.
+- `listEntries` (macOS) is `list` plus each entry's `type`; use it for file trees instead of a `stat` per entry.
 - `watch` notifications mean "re-read"; they are not an exact change log. Remove watches when done.
 - `scanFiles` (macOS) enumerates large trees in batches with `AbortSignal` support.
 - Writes reject with `E_READ_ONLY` on a read-only volume and `E_NO_SPACE` when it is full. `readText`/`readBytes`/`writeText`/`writeBytes`/`copy`/`move`/`remove` take `coordinated: true` for an `NSFileCoordinator` claim (macOS).
