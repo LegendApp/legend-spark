@@ -46,7 +46,9 @@ export function spawnProcess(argv: string[], options: ProcessOptions = {}): Mana
   let child: ChildProcess;
   try {
     const stdio: StdioOptions = [options.stdin ?? "ignore", output(options.stdout), output(options.stderr), ...(options.ipc ? ["ipc" as const] : [])];
-    child = spawn(argv[0]!, argv.slice(1), { cwd: options.cwd, env: options.env ?? process.env, stdio, detached: options.detached, serialization: options.serialization ?? "json" });
+    // cross-spawn is for command shims. It reports any program that fails and comes from the Microsoft Store, such as PowerShell, as missing.
+    const start = process.platform === "win32" && /\.exe$/i.test(argv[0]!) ? nodeSpawn : spawn;
+    child = start(argv[0]!, argv.slice(1), { cwd: options.cwd, env: options.env ?? process.env, stdio, detached: options.detached, serialization: options.serialization ?? "json" });
   } finally {
     // The child owns duplicated handles; do not leak parent descriptors.
     for (const descriptor of descriptors.values()) closeSync(descriptor);

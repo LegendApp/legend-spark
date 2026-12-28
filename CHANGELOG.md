@@ -33,7 +33,7 @@
 - cli: `spark build` makes standalone Windows releases for x64 and ARM64, and `spark package` an installer for them. Installers are not signed yet. See [Windows installers](docs/packaging.md#windows-installers).
 - windows: Windows apps keep drawing after the graphics driver restarts or the GPU is removed; before, their next text or picture ended them. The first window opens in the theme the app used last.
 - [Behavior change] webview: On Windows, web views keep their cookies and storage in the app's data folder instead of beside the program, where an update would delete them.
-- cli: Spark finds PowerShell from the Microsoft Store. Windows apps build again without `expo.windows` in their configuration and without Spark's file modules. Windows builds generate the code of Spark's own native modules.
+- cli: Spark finds PowerShell from the Microsoft Store. Windows apps build again without `expo.windows` in their configuration and without Spark's file modules. Windows builds generate the code of Spark's own native modules. Development builds register the app's links and file types; before, they stopped there with `spawn pwsh.exe ENOENT`.
 - ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).
 - shortcuts: `formatHotkey` uses the Mac symbols on iOS.
 - ios: Apps with a `desktop.config.json` of their own launch when built with Xcode 27, which requires the scene life cycle that Expo SDK 55's template lacks. Declare `UIApplicationSceneManifest` in `expo.ios.infoPlist` to keep your own scenes.
