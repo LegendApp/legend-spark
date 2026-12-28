@@ -1,0 +1,40 @@
+diff --git a/ios/segments/ENRMCodeBlockContainerView.m b/ios/segments/ENRMCodeBlockContainerView.m
+--- a/ios/segments/ENRMCodeBlockContainerView.m
++++ b/ios/segments/ENRMCodeBlockContainerView.m
+@@ -280,7 +280,8 @@ - (void)drawRect:(CGRect)rect
+ {
+ #if TARGET_OS_OSX
+   if (_wrapWidth <= 0) {
+-    [self.lineLayout drawInRect:CGRectIntersection(rect, self.visibleRect) atPoint:self.textOrigin];
++    // AppKit may draw beyond the visible part and keep the result for scrolling.
++    [self.lineLayout drawInRect:rect atPoint:self.textOrigin];
+     return;
+   }
+ #endif
+diff --git a/ios/views/ENRMContextMenuTextView+macOS.m b/ios/views/ENRMContextMenuTextView+macOS.m
+--- a/ios/views/ENRMContextMenuTextView+macOS.m
++++ b/ios/views/ENRMContextMenuTextView+macOS.m
+@@ -162,22 +162,12 @@ - (NSMenu *)menuForEvent:(NSEvent *)event
+   }
+ 
+   if (self.contextMenuProvider && self.selectedRange.length > 0) {
+-    NSMenu *customMenu = self.contextMenuProvider(baseMenu, self);
+-    customMenu.delegate = self;
+-    return customMenu;
++    return self.contextMenuProvider(baseMenu, self);
+   }
+ 
+   return baseMenu;
+ }
+ 
+-- (void)menuDidClose:(NSMenu *)menu
+-{
+-  if (menu.delegate == self) {
+-    self.selectedRange = NSMakeRange(0, 0);
+-    menu.delegate = nil;
+-  }
+-}
+-
+ @end
+ 
+ #endif

@@ -109,7 +109,7 @@ coverage and does not promise macOS-only WebKit features.
 
 ## Library fixes
 
-Spark also carries fixes for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If it changes the same lines, as one with the same fix does, the app's patch wins: Spark leaves its fixes for that library out and says so.
+Spark also carries fixes, mostly for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If it changes the same lines, as one with the same fix does, the app's patch wins: Spark leaves its fixes for that library out and says so.
 
 | Library | What Spark fixes |
 | --- | --- |
@@ -119,6 +119,7 @@ Spark also carries fixes for libraries that work without a patch, in `patches/fi
 | `react-native-webgpu` 0.20.0 | Crashes when the app quits, and GPU memory counted against the JavaScript heap limit. |
 | `@shopify/react-native-skia` 2.14.0 | On macOS: blank recycled views, the wrong pixel density beside a second display, view snapshots, and a crash when a video is released during a frame. |
 | `lottie-react-native` 7.3.8 | Its macOS pod was turned off. |
+| `react-native-enriched-markdown` 1.2.0 | On macOS, closing the menu of selected text cleared the selection, so Command-C copied nothing, and scrolling could show code blocks partly undrawn. |
 | `react-devtools-core` 6.1.5 | Development builds kept every unmounted native view in memory. |
 
 ## App patches
