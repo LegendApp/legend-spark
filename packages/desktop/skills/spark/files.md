@@ -62,9 +62,10 @@ export const DropZone = () => (
 );
 ```
 
-## Workspace search (`/fff`, macOS only)
+## Workspace search (`/fff`)
 
-Import `FileFinder` from `@legendapp/spark/fff` in macOS code. Build a custom
+Import `FileFinder` from `@legendapp/spark/fff`. The index is for macOS; Windows and
+iOS have only `multiGrep`, in JavaScript, and the other methods reject. Build a custom
 runtime and keep one finder per open workspace.
 
 `create()` waits up to 120 seconds for initial file discovery and rejects on timeout.
@@ -94,4 +95,4 @@ Await `waitForWatcher()` before edits and use `watch` to refresh visible results
 
 ## Platforms
 
-macOS: all. Windows (dev builds): files, dialogs and drag-drop have backends; `scanFiles` and dialog accessory controls are macOS-only; Windows recursive watches need an existing directory. iOS: `/files` and `/dialogs` work inside the app's container, except coordination, bookmarks, Quick Look, icons, the dialog checkbox and accessory controls; picked files are copied into Documents, and stored paths need `toSandboxPath` from `/ios`. Android/web: not covered; use Expo FileSystem / DocumentPicker there.
+macOS: all. Windows (dev builds): files, dialogs and drag-drop have backends; `scanFiles` and dialog accessory controls are macOS-only; `/fff` has only `multiGrep`. iOS: `/files` and `/dialogs` work inside the app's container, except coordination, bookmarks, Quick Look, icons, the dialog checkbox and accessory controls; picked files are copied into Documents, and stored paths need `toSandboxPath` from `/ios`. Android/web: not covered; use Expo FileSystem / DocumentPicker there.
