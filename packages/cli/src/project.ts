@@ -3,6 +3,7 @@ import { SparkError, validatePackageSettings } from "@legendapp/spark-desktop-co
 import { assertEnrichedHtmlPins } from "./enriched-html-pins.ts";
 import { nativeWindowOptions } from "@legendapp/spark-window-options";
 import { appPatchEntries, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName } from "@legendapp/spark-desktop-config/native-patches.cjs";
+import { macOSEditedFiles } from "@legendapp/spark-desktop-config/macos-dependencies.cjs";
 import { macOSReleaseSettings } from "./macos-release.ts";
 import { projectPlatform, architecture, type DesktopPlatform } from "./platform.ts";
 import { resolveHelpers } from "./helpers.ts";
@@ -408,6 +409,20 @@ export function localSigningIdentity(root: string, mode: string): string {
     throw new Error("macOSDevelopmentIdentity must name a signing certificate or its SHA-1 fingerprint");
   return identity;
 }
+// The contents of every file that Spark's or the app's patches or Spark's macOS edits change. Module signatures miss most of
+// them, and a reinstall can bring back original files without changing a version.
+function patchedContents(root: string, installed: Package[], platform: DesktopPlatform) {
+  const files = new Map<string, Set<string>>();
+  const add = (name: string, names: string[]) => files.set(name, new Set([...files.get(name) ?? [], ...names]));
+  const patched = (text: string) => [...text.matchAll(/^(?:---|\+\+\+) (?:[ab]\/)?([^\t\r\n]+)/gm)].map(match => match[1]!).filter(name => name !== "/dev/null");
+  if (platform === "macos") for (const [name, names] of Object.entries(macOSEditedFiles)) add(name, names);
+  for (const { name, bytes } of appPatchFiles(root).patches) add(name, patched(bytes.toString()).map(file => file.replace(`node_modules/${name}/`, "")));
+  for (const pkg of installed) {
+    const own = path.join(pkg.root, ".spark-base.patch");
+    if (existsSync(own)) add(pkg.name, patched(readFileSync(own, "utf8")));
+  }
+  return installed.flatMap(pkg => files.has(pkg.name) ? [[pkg.name, hashFiles(pkg.root, [...files.get(pkg.name)!], false, [], true)]] : []);
+}
 export function runtimeFor(
   root: string,
   packages: NativePackage[],
@@ -417,7 +432,8 @@ export function runtimeFor(
   const modules = Object.fromEntries(
     packages.map((p) => [p.name, p.signature]),
   );
-  const pins = installedPackages(root)
+  const installed = installedPackages(root);
+  const pins = installed
     .filter((p) =>
       [
         "react",
@@ -449,6 +465,7 @@ export function runtimeFor(
         // sourceMap: Release bundles keep line info in main.jsbundle.map beside the app.
         ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings, sourceMap: true } : {}),
         modules,
+        patched: patchedContents(root, installed, platform),
         pins,
         config,
         customize: platform === "macos" && mode === "release" && customize ? {

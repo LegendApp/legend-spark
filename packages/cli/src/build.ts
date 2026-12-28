@@ -1,4 +1,5 @@
 import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
+import { prepareMacOSDependencies } from "@legendapp/spark-desktop-config/macos-dependencies.cjs";
 import { ensurePatchRegistry } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { restoreNativeMetadata } from "./native-metadata.ts";
 import { assertNativePatchPreflight } from "./native-patch-preflight.ts";
@@ -278,6 +279,7 @@ export async function prebuild(root: string): Promise<void> {
   if (projectPlatform(root) !== "macos") throw new Error("macOS preparation requires --platform macos.");
   await withBuildLock(root, async () => {
     prepareConfig(root);
+    prepareMacOSDependencies(root);
     await doctor(root, { nativeBuild: false });
     const chosen = { included: nativePackages(root), excluded: [] as NativePackage[] };
     validateBuildModules("dev", chosen.included);
@@ -324,6 +326,7 @@ async function buildUnlocked(
 ): Promise<BuildResult> {
   if (projectPlatform(root) === "windows") return buildWindows(root, mode, force);
   prepareConfig(root);
+  prepareMacOSDependencies(root);
   if (mode === "release") warnExampleBundleId(readAppConfig(root));
   if (mode === "go") {
     const issues = goConfigurationIssues(readAppConfig(root));
