@@ -235,10 +235,10 @@ writeBytes(path, bytes, options?): Promise<void>;
 stat(path): Promise<FileInfo>;
 exists(path): Promise<boolean>;
 list(path, options?): Promise<DirectoryEntry[]>;
-listEntries(path): Promise<DirectoryEntryInfo[]>; // macOS; adds each entry's stat type.
+listEntries(path): Promise<DirectoryEntryInfo[]>; // Adds each entry's stat type.
 mkdir(path, options?): Promise<void>;
 remove(path, options?): Promise<void>;
-trash(path, options?: { expectedIdentity?: string }): Promise<void>; // The identity from stat; macOS.
+trash(path, options?: { expectedIdentity?: string }): Promise<void>; // The identity from stat.
 copy(source, destination, options?): Promise<void>;
 move(source, destination, options?): Promise<void>;
 writeTextIfUnchanged(path, expected, contents): Promise<{ written: boolean }>;

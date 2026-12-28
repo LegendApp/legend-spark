@@ -513,7 +513,7 @@ test("dialogs distinguish cancellation, malformed output and unavailable targets
   await expect(messages.showMessage({ title: "Unsupported" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
 });
 
-test("typed listings and guarded trash validate both sides of the bridge on macOS only", async () => {
+test("typed listings and guarded trash validate both sides of the bridge", async () => {
   handlers.set("NativeDesktopFileSystem.listEntries", () => [{ name: "z", type: "symlink" }, { name: "a", type: "directory" }]);
   expect(await files.listEntries("/tree/")).toEqual([{ name: "a", path: "/tree/a", type: "directory" }, { name: "z", path: "/tree/z", type: "symlink" }]);
   for (const entry of [{ name: "../escape", type: "file" }, { name: "a", type: "socket" }, "a", null]) {
@@ -527,8 +527,9 @@ test("typed listings and guarded trash validate both sides of the bridge on macO
   for (const options of [{ expectedIdentity: "" }, { expectedIdentity: 1 }]) await expect(files.trash("/file", options as never)).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
   await expect(files.trash("/file", { identity: "1:2" } as never)).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
   platform.OS = "windows";
-  await expect(files.trash("C:\\file", { expectedIdentity: "1:2" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
-  await expect(files.listEntries("C:\\tree")).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
+  await files.trash("C:\\file", { expectedIdentity: "1:2" }); expect(calls.at(-1)).toMatchObject({ method: "trash", args: { path: "C:\\file", expectedIdentity: "1:2" } });
+  handlers.set("NativeDesktopFileSystem.listEntries", () => [{ name: "z", type: "file" }, { name: "a", type: "symlink" }]);
+  expect(await files.listEntries("C:\\tree\\")).toEqual([{ name: "a", path: "C:\\tree\\a", type: "symlink" }, { name: "z", path: "C:\\tree\\z", type: "file" }]);
 });
 
 test("file results validate shape and byte transport instead of trusting JSON casts", async () => {

@@ -15,10 +15,12 @@
 #include <deque>
 #include <functional>
 #include <map>
+#include <variant>
 #include <vector>
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include "FolderWatch.h"
 #include "Trash.h"
 #pragma comment(lib, "Ole32.lib")
 #pragma comment(lib, "Shell32.lib")
@@ -29,7 +31,6 @@
 namespace winrt::SparkFileSystem {
 namespace React = Microsoft::ReactNative;
 namespace Json = Windows::Data::Json;
-namespace fs = std::filesystem;
 
 inline fs::path FilePath(hstring const &input) {
   std::wstring value(input);
@@ -48,13 +49,15 @@ inline fs::path FilePath(hstring const &input) {
     throw hresult_invalid_argument(L"Expected a filesystem path");
   fs::path result(value);
   if (!result.is_absolute()) throw hresult_invalid_argument(L"Expected an absolute path");
-  return result;
+  // Files are saved under a temporary name beside this one, which has to fit within 260 characters as well.
+  return value.size() < 180 ? result : Extended(result);
 }
 inline std::string PathString(fs::path const &path) { return to_string(path.wstring()); }
 inline std::string ErrorCode(DWORD error) {
   switch (error) {
-    case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: return "E_NOT_FOUND";
+    case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: case ERROR_DIRECTORY: case ERROR_BAD_NETPATH: case ERROR_BAD_NET_NAME: return "E_NOT_FOUND";
     case ERROR_ACCESS_DENIED: case ERROR_PRIVILEGE_NOT_HELD: return "E_PERMISSION";
+    case ERROR_SHARING_VIOLATION: case ERROR_LOCK_VIOLATION: return "E_BUSY";
     case ERROR_ALREADY_EXISTS: case ERROR_FILE_EXISTS: return "E_EXISTS";
     case ERROR_DIR_NOT_EMPTY: return "E_NOT_EMPTY";
     case ERROR_WRITE_PROTECT: return "E_READ_ONLY";
@@ -73,7 +76,8 @@ template <class Promise> inline void Reject(Promise const &promise) noexcept {
   try { throw; }
   catch (fs::filesystem_error const &e) {
     auto code = e.code(); std::string kind = "E_IO";
-    if (code == std::errc::no_such_file_or_directory) kind = "E_NOT_FOUND";
+    if (code.category() == std::system_category()) kind = ErrorCode(code.value());
+    else if (code == std::errc::no_such_file_or_directory) kind = "E_NOT_FOUND";
     else if (code == std::errc::permission_denied) kind = "E_PERMISSION";
     else if (code == std::errc::file_exists) kind = "E_EXISTS";
     else if (code == std::errc::directory_not_empty) kind = "E_NOT_EMPTY";
@@ -111,7 +115,7 @@ inline void Write(fs::path const &path, std::vector<uint8_t> const &data) {
       offset += count;
     }
     if (!FlushFileBuffers(file.get())) throw_last_error(); file.close();
-    if (!MoveFileExW(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) throw_last_error();
+    if (const auto error = Rename(temporary, path, MOVEFILE_REPLACE_EXISTING)) throw_hresult(HRESULT_FROM_WIN32(error));
   } catch (...) { std::error_code ignored; fs::remove(temporary, ignored); throw; }
 }
 inline bool PathContains(fs::path const &parent, fs::path const &child) {
@@ -120,7 +124,7 @@ inline bool PathContains(fs::path const &parent, fs::path const &child) {
   return p == parent.end();
 }
 inline void Transfer(fs::path const &from, fs::path const &to, bool move, bool overwrite) {
-  auto source = fs::weakly_canonical(from), destination = fs::weakly_canonical(to);
+  auto source = Resolved(from), destination = Resolved(to);
   std::error_code identityError;
   bool sameFile = fs::equivalent(from, to, identityError);
   if (identityError && identityError != std::errc::no_such_file_or_directory) throw fs::filesystem_error("Could not compare transfer paths", from, to, identityError);
@@ -134,35 +138,33 @@ inline void Transfer(fs::path const &from, fs::path const &to, bool move, bool o
   bool stagedByRename = false;
   try {
     wchar_t sourceVolume[32768]{}, destinationVolume[32768]{};
-    bool sameVolumeMove = move && GetVolumePathNameW(from.parent_path().c_str(), sourceVolume, ARRAYSIZE(sourceVolume)) &&
-      GetVolumePathNameW(to.parent_path().c_str(), destinationVolume, ARRAYSIZE(destinationVolume)) &&
+    bool sameVolumeMove = move && GetVolumePathNameW(Extended(from.parent_path()).c_str(), sourceVolume, ARRAYSIZE(sourceVolume)) &&
+      GetVolumePathNameW(Extended(to.parent_path()).c_str(), destinationVolume, ARRAYSIZE(destinationVolume)) &&
       _wcsicmp(sourceVolume, destinationVolume) == 0;
-    if (sameVolumeMove) { fs::rename(from, stage); stagedByRename = true; }
-    else fs::copy(from, stage, fs::copy_options::recursive | fs::copy_options::copy_symlinks);
-    if (destinationExists && !MoveFileExW(to.c_str(), backup.c_str(), MOVEFILE_WRITE_THROUGH)) {
-      auto failure = GetLastError();
-      bool restoredSource = !stagedByRename || MoveFileExW(stage.c_str(), from.c_str(), MOVEFILE_WRITE_THROUGH);
+    if (sameVolumeMove) { if (const auto error = Rename(from, stage)) throw_hresult(HRESULT_FROM_WIN32(error)); stagedByRename = true; }
+    else fs::copy(Extended(from), Extended(stage), fs::copy_options::recursive | fs::copy_options::copy_symlinks);
+    if (const auto failure = destinationExists ? Rename(to, backup) : 0) {
+      bool restoredSource = !stagedByRename || !Rename(stage, from);
       if (!restoredSource) throw hresult_error(HRESULT_FROM_WIN32(ERROR_WRITE_FAULT), L"Destination staging failed and source rollback failed; recoverable source: " + stage.wstring());
       throw hresult_error(HRESULT_FROM_WIN32(failure));
     }
-    if (!MoveFileExW(stage.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH)) {
-      auto failure = GetLastError();
-      bool restoredDestination = !destinationExists || MoveFileExW(backup.c_str(), to.c_str(), MOVEFILE_WRITE_THROUGH);
-      bool restoredSource = !stagedByRename || MoveFileExW(stage.c_str(), from.c_str(), MOVEFILE_WRITE_THROUGH);
+    if (const auto failure = Rename(stage, to)) {
+      bool restoredDestination = !destinationExists || !Rename(backup, to);
+      bool restoredSource = !stagedByRename || !Rename(stage, from);
       if (!restoredDestination || !restoredSource)
         throw hresult_error(HRESULT_FROM_WIN32(ERROR_WRITE_FAULT), L"Publication and rollback failed; recoverable paths: " + stage.wstring() + L"; " + backup.wstring());
       throw hresult_error(HRESULT_FROM_WIN32(failure));
     }
     if (move && !stagedByRename) {
-      std::error_code sourceError; fs::remove_all(from, sourceError);
+      std::error_code sourceError; fs::remove_all(Extended(from), sourceError);
       if (sourceError) throw fs::filesystem_error("Source cleanup failed after publishing " + PathString(to) + "; source may be partially removed; previous destination is retained at " + PathString(backup), from, sourceError);
     }
     if (destinationExists) {
-      std::error_code cleanupError; fs::remove_all(backup, cleanupError);
+      std::error_code cleanupError; fs::remove_all(Extended(backup), cleanupError);
       if (cleanupError) throw fs::filesystem_error("Transfer committed at " + PathString(to) + "; previous destination cleanup failed; recoverable backup: " + PathString(backup), backup, cleanupError);
     }
   } catch (...) {
-    if (!stagedByRename) { std::error_code ignored; fs::remove_all(stage, ignored); }
+    if (!stagedByRename) { std::error_code ignored; fs::remove_all(Extended(stage), ignored); }
     throw;
   }
 }
@@ -221,7 +223,7 @@ inline int ImageSize(Json::JsonObject const &args) {
 inline std::vector<uint8_t> ShellImage(fs::path const &path, int size, bool thumbnail) {
   RequireExisting(path);
   com_ptr<IShellItemImageFactory> factory;
-  check_hresult(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(factory.put())));
+  check_hresult(SHCreateItemFromParsingName(ShellPath(path).c_str(), nullptr, IID_PPV_ARGS(factory.put())));
   HBITMAP bitmap = nullptr;
   auto result = factory->GetImage(SIZE{size, size}, thumbnail ? SIIGBF_THUMBNAILONLY : SIIGBF_ICONONLY, &bitmap);
   if (FAILED(result)) {
@@ -307,7 +309,7 @@ inline void OpenWith(fs::path const &path, fs::path const &application) {
   bool opened = false;
   EachHandler(path, [&](com_ptr<IAssocHandler> const &handler, std::wstring const &executable, std::wstring const &) {
     if (CompareStringOrdinal(executable.c_str(), -1, application.c_str(), -1, TRUE) != CSTR_EQUAL) return false;
-    com_ptr<IShellItem> item; check_hresult(SHCreateItemFromParsingName(path.c_str(), nullptr, IID_PPV_ARGS(item.put())));
+    com_ptr<IShellItem> item; check_hresult(SHCreateItemFromParsingName(ShellPath(path).c_str(), nullptr, IID_PPV_ARGS(item.put())));
     com_ptr<IDataObject> data; check_hresult(item->BindToHandler(nullptr, BHID_DataObject, IID_PPV_ARGS(data.put())));
     check_hresult(handler->Invoke(data.get())); opened = true; return true;
   });
@@ -318,7 +320,7 @@ inline void RunShellAction(std::string const &method, Json::JsonObject const &ar
   auto path = FilePath(args.GetNamedString(L"path"));
   if (method == "openWith") { OpenWith(path, FilePath(args.GetNamedString(L"application"))); return; }
   PIDLIST_ABSOLUTE item = nullptr;
-  check_hresult(SHParseDisplayName(path.c_str(), nullptr, &item, 0, nullptr));
+  check_hresult(SHParseDisplayName(ShellPath(path).c_str(), nullptr, &item, 0, nullptr));
   auto result = SHOpenFolderAndSelectItems(item, 0, nullptr, 0);
   CoTaskMemFree(item); check_hresult(result);
 }
@@ -347,22 +349,21 @@ struct Watch {
   std::vector<HANDLE> notifications;
   handle stop{CreateEventW(nullptr, TRUE, FALSE, nullptr)};
   std::thread thread;
-  Watch(fs::path const &path, std::string id, React::ReactContext context, bool recursive) {
+  Watch(fs::path const &path, std::function<void()> changed) {
     if (!stop) throw_last_error();
-    if (recursive && !fs::is_directory(path)) throw hresult_invalid_argument(L"Recursive watch requires an existing directory");
     const auto observed = fs::is_directory(path) ? path : path.parent_path();
-    auto observe = [this](fs::path const &directory, bool subtree) {
-      auto handle = FindFirstChangeNotificationW(directory.c_str(), subtree,
+    auto observe = [this](fs::path const &directory) {
+      auto handle = FindFirstChangeNotificationW(directory.c_str(), FALSE,
         FILE_NOTIFY_CHANGE_FILE_NAME | FILE_NOTIFY_CHANGE_DIR_NAME | FILE_NOTIFY_CHANGE_ATTRIBUTES | FILE_NOTIFY_CHANGE_SIZE | FILE_NOTIFY_CHANGE_LAST_WRITE);
       if (handle == INVALID_HANDLE_VALUE) throw_last_error();
       notifications.push_back(handle);
     };
     try {
-      observe(observed, recursive);
+      observe(observed);
       // A directory's own rename/deletion changes its parent, not its contents.
       // Keep that invalidation too; as on macOS, listeners must re-read the path.
-      if (observed.has_parent_path() && observed.parent_path() != observed) observe(observed.parent_path(), recursive);
-      thread = std::thread([this, id, context, path = PathString(path)] {
+      if (observed.has_parent_path() && observed.parent_path() != observed) observe(observed.parent_path());
+      thread = std::thread([this, changed] {
         init_apartment(apartment_type::multi_threaded);
         std::vector<HANDLE> signals{stop.get()}; signals.insert(signals.end(), notifications.begin(), notifications.end());
         for (;;) {
@@ -370,7 +371,7 @@ struct Watch {
           if (result < WAIT_OBJECT_0 + 1 || result >= WAIT_OBJECT_0 + signals.size()) break;
           const bool rearmed = FindNextChangeNotification(signals[result - WAIT_OBJECT_0]) != FALSE;
           if (WaitForSingleObject(stop.get(), 0) != WAIT_TIMEOUT) break;
-          context.EmitJSEvent(L"RCTDeviceEventEmitter", L"change", React::JSValueObject{{"id", id}, {"path", path}});
+          changed();
           if (!rearmed) {
             const auto index = result - WAIT_OBJECT_0;
             auto failed = signals[index]; signals.erase(signals.begin() + index);
@@ -385,11 +386,14 @@ struct Watch {
   }
   ~Watch() { SetEvent(stop.get()); if (thread.joinable()) thread.join(); for (auto handle : notifications) FindCloseChangeNotification(handle); }
 };
+inline Json::JsonValue KindValue(EntryKind kind) {
+  return Json::JsonValue::CreateStringValue(kind == EntryKind::Link ? L"symlink" : kind == EntryKind::Folder ? L"directory" : L"file");
+}
 struct FileQueue {
   React::ReactContext context;
   std::mutex mutex; std::condition_variable ready; bool stopping = false;
   std::deque<std::function<void()>> pending;
-  std::map<std::string, std::unique_ptr<Watch>> watches;
+  std::map<std::string, std::variant<std::unique_ptr<Watch>, std::unique_ptr<FolderWatch>>> watches;
   std::map<std::string, handle> files;
   std::thread worker;
   explicit FileQueue(React::ReactContext value) : context(value), worker([this] {
@@ -445,7 +449,9 @@ struct FileQueue {
       GUID guid{}; check_hresult(CoCreateGuid(&guid)); wchar_t identifier[40]{}; StringFromGUID2(guid, identifier, 40);
       files.emplace(to_string(hstring(identifier)), std::move(file)); return Json::JsonValue::CreateStringValue(identifier);
     }
-    if (method == "trash") { Trash(path); return Json::JsonValue::Parse(L"null"); }
+    if (method == "trash") {
+      if (args.HasKey(L"expectedIdentity") && Describe(path).identity != to_string(args.GetNamedString(L"expectedIdentity"))) throw CodedError("E_BUSY", "The file changed while the action was pending. Try again.");
+      Trash(ShellPath(path)); return Json::JsonValue::Parse(L"null"); }
     if (method == "diskSpace") return DiskSpace(path);
     if (method == "icon" || method == "thumbnail") {
       if (!output) throw hresult_invalid_argument(L"Expected binary transport");
@@ -475,28 +481,35 @@ struct FileQueue {
       if (args.GetNamedBoolean(L"recursive", true)) fs::create_directories(path);
       else if (!fs::create_directory(path)) throw hresult_error(HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS));
     } else if (method == "remove") {
-      if (args.GetNamedBoolean(L"recursive", false)) return Json::JsonValue::CreateBooleanValue(fs::remove_all(path) != 0);
+      if (args.GetNamedBoolean(L"recursive", false)) return Json::JsonValue::CreateBooleanValue(fs::remove_all(Extended(path)) != 0);
       return Json::JsonValue::CreateBooleanValue(fs::remove(path));
     } else if (method == "copy" || method == "move") {
       auto to = FilePath(args.GetNamedString(L"to"));
       Transfer(path, to, method == "move", args.GetNamedBoolean(L"overwrite", false));
     } else if (method == "stat") {
-      // OPEN_REPARSE_POINT describes a link itself, including dangling links.
-      auto file = Open(path, FILE_READ_ATTRIBUTES, OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT);
-      BY_HANDLE_FILE_INFORMATION info{}; if (!GetFileInformationByHandle(file.get(), &info)) throw_last_error();
-      ULARGE_INTEGER time{}; time.LowPart = info.ftLastWriteTime.dwLowDateTime; time.HighPart = info.ftLastWriteTime.dwHighDateTime;
+      const auto info = Describe(path);
       Json::JsonObject result;
-      result.SetNamedValue(L"type", Json::JsonValue::CreateStringValue(fs::is_symlink(fs::symlink_status(path)) ? L"symlink" : (info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) ? L"directory" : L"file"));
-      result.SetNamedValue(L"size", Json::JsonValue::CreateNumberValue(static_cast<double>((uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow)));
-      result.SetNamedValue(L"modifiedAt", Json::JsonValue::CreateNumberValue(static_cast<double>(time.QuadPart) / 10000.0 - 11644473600000.0)); return result;
-    } else if (method == "list") {
-      std::vector<std::wstring> names; for (auto const &item : fs::directory_iterator(path)) names.push_back(item.path().filename().wstring());
-      std::sort(names.begin(), names.end()); Json::JsonArray result;
-      for (auto const &name : names) result.Append(Json::JsonValue::CreateStringValue(name)); return result;
+      result.SetNamedValue(L"type", KindValue(info.kind));
+      result.SetNamedValue(L"size", Json::JsonValue::CreateNumberValue(static_cast<double>(info.size)));
+      result.SetNamedValue(L"modifiedAt", Json::JsonValue::CreateNumberValue(info.modified));
+      if (!info.identity.empty()) result.SetNamedValue(L"identity", Json::JsonValue::CreateStringValue(to_hstring(info.identity)));
+      return result;
+    } else if (method == "list" || method == "listEntries") {
+      Json::JsonArray result;
+      for (auto const &entry : ListEntries(path)) {
+        const auto name = Json::JsonValue::CreateStringValue(entry.name);
+        if (method == "list") { result.Append(name); continue; }
+        Json::JsonObject item; item.SetNamedValue(L"name", name); item.SetNamedValue(L"type", KindValue(entry.kind)); result.Append(item);
+      }
+      return result;
     } else if (method == "watch") {
       auto id = to_string(args.GetNamedString(L"id"));
       if (id.empty() || watches.count(id)) throw hresult_invalid_argument(L"Watch id must be unique and nonempty");
-      watches.emplace(id, std::make_unique<Watch>(path, id, context, args.GetNamedBoolean(L"recursive", false)));
+      auto changed = [context = context, id, name = PathString(Plain(path))] { context.EmitJSEvent(L"RCTDeviceEventEmitter", L"change", React::JSValueObject{{"id", id}, {"path", name}}); };
+      if (args.GetNamedBoolean(L"recursive", false)) {
+        if (fs::status(path).type() == fs::file_type::regular) throw CodedError("E_NOT_FOUND", "Recursive watch requires a directory");
+        watches.emplace(id, std::make_unique<FolderWatch>(path, std::move(changed)));
+      } else watches.emplace(id, std::make_unique<Watch>(path, std::move(changed)));
     } else throw hresult_invalid_argument(L"Unknown filesystem operation");
     return Json::JsonValue::Parse(L"null");
   }

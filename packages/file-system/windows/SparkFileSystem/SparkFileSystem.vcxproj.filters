@@ -21,6 +21,8 @@
     <ClInclude Include="resource.h">
       <Filter>Header Files</Filter>
     </ClInclude>
+    <ClInclude Include="Entries.h" />
+    <ClInclude Include="FolderWatch.h" />
     <ClInclude Include="Trash.h" />
     <ClInclude Include="SparkFileSystem.h">
       <Filter>Header Files</Filter>

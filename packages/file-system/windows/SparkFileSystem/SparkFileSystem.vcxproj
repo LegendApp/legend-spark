@@ -105,6 +105,8 @@
   </ItemDefinitionGroup>
   <PropertyGroup Label="UserMacros" />
   <ItemGroup>
+    <ClInclude Include="Entries.h" />
+    <ClInclude Include="FolderWatch.h" />
     <ClInclude Include="Trash.h" />
     <ClInclude Include="SparkFileSystem.h" />
     <ClInclude Include="ReactPackageProvider.h">

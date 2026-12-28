@@ -54,7 +54,6 @@ function coordinated(options: CoordinatedOptions, label: string) { return coordi
 function mutationIdentity(expected: string | undefined): string | undefined {
   if (expected === undefined) return;
   if (!isString(expected) || expected.length === 0) throw new SparkError("E_INVALID_ARGUMENT", "Expected a file identity from stat");
-  if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "File identity guards require macOS");
   return expected;
 }
 export async function getDirectory(kind: "data" | "cache" | "temp"): Promise<string> {
@@ -74,7 +73,7 @@ export async function writeBytes(path: string, bytes: Uint8Array, options: Coord
   if (!(bytes instanceof Uint8Array)) throw new SparkError("E_INVALID_ARGUMENT", "Expected Uint8Array");
   await call("writeBytes", { path: absolute(path), bytes, coordinated: coordinated(options, "writeBytes") });
 }
-/** Describes the link itself, without following it. modifiedAt is Unix milliseconds. On macOS regular files include an opaque identity for guarded mutations. */
+/** Describes the link itself, without following it. modifiedAt is Unix milliseconds. Regular files include an opaque identity for guarded mutations, except on Windows drives that have none. */
 export async function stat(path: string): Promise<FileInfo> { return call("stat", { path: absolute(path) }); }
 export async function exists(path: string): Promise<boolean> {
   try { await stat(path); return true; } catch (error) {
@@ -82,20 +81,19 @@ export async function exists(path: string): Promise<boolean> {
     throw error;
   }
 }
+const childPath = (directory: string, name: string) => Platform.OS === "windows" ? `${directory.replace(/[\\/]+$/, "")}\\${name}` : `${directory.replace(/\/+$/, "")}/${name}`;
 /** Entries are sorted by name. Metadata is obtained explicitly with stat(entry.path). */
 export async function list(path: string): Promise<DirectoryEntry[]> {
   const directory = absolute(path);
   const names = await call<string[]>("list", { path: directory });
-  const separator = Platform.OS === "windows" ? "\\" : "/";
-  return names.sort().map(name => ({ name, path: directory.replace(/[\\/]+$/, "") + separator + name }));
+  return names.sort().map(name => ({ name, path: childPath(directory, name) }));
 }
-/** macOS. Like list, with each entry's stat type from the same native call; links are not followed. Entries removed during the listing are omitted. */
+/** Like list, with each entry's stat type from the same native call; links are not followed. Entries removed during the listing are omitted. */
 export async function listEntries(path: string): Promise<DirectoryEntryInfo[]> {
-  if (Platform.OS !== "macos") throw new SparkError("E_UNSUPPORTED_PLATFORM", `Typed directory listing is not supported on ${Platform.OS}`);
   const directory = absolute(path);
   const entries = await call<{ name: string; type: FileInfo["type"] }[]>("listEntries", { path: directory });
   return entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0)
-    .map(({ name, type }) => ({ name, path: directory.replace(/\/+$/, "") + "/" + name, type }));
+    .map(({ name, type }) => ({ name, path: childPath(directory, name), type }));
 }
 export async function mkdir(path: string, options: CreateDirectoryOptions = {}): Promise<void> { await call("mkdir", { path: absolute(path), recursive: recursiveOption(options, true) }); }
 /** Absence is success; deleting a nonempty directory requires recursive: true. */
@@ -116,7 +114,7 @@ export async function move(source: string, destination: string, options: CopyMov
   await call("move", { path: absolute(source), to: absolute(destination), ...transferOptions(options) });
 }
 let nextWatch = 0;
-/** Invalidation, not an exact change log. On macOS, recursive watches also observe directories created after registration. */
+/** Invalidation, not an exact change log. Recursive watches also observe a directory created after registration. */
 export async function watch(path: string, listener: (path: string) => void, options: WatchOptions = {}): Promise<AsyncRegistration> {
   const location = absolute(path), recursive = recursiveOption(options, false);
   if (typeof listener !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Expected a watch listener");

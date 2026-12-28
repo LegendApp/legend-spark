@@ -2,7 +2,7 @@
 
 Import file operations and types from `@legendapp/spark/files`. This capability requires a macOS or Windows Spark host, or [iOS](ios.md). `getFileSystemAvailability()` is safe to call when the native module is missing; operations reject with a `SparkError`. Native runtime changes require a rebuilt host.
 
-All IO is asynchronous. Paths are absolute native paths; local `file://` URLs are also accepted and decoded once. On Windows a file URL with a host names a network path (`file://server/share/a.txt` is `\\server\share\a.txt`); elsewhere it rejects. Queries and fragments reject. Permissions are errors, not missing-file results.
+All IO is asynchronous. Paths are absolute native paths; local `file://` URLs are also accepted and decoded once. On Windows a file URL with a host names a network path (`file://server/share/a.txt` is `\\server\share\a.txt`); elsewhere it rejects. Queries and fragments reject. Permissions are errors, not missing-file results. On Windows paths may be longer than 260 characters, and a file that another program keeps open without sharing rejects with `E_BUSY`; replacing or moving one first waits up to a third of a second.
 
 ```ts
 const entries = await list(await getDirectory("data"));
@@ -17,11 +17,11 @@ await revealInFileManager(path);
 await remove(destination); // void; absence is success
 ```
 
-`list` returns immediate entries sorted by name, without issuing a metadata request for every child. `listEntries` (macOS) adds each entry's `type` from the same native call, so a file tree needs no `stat` per entry; links are reported as `symlink`, not followed. `stat` describes symlinks themselves. `copy` recursively copies directories and preserves links, and `move` may copy then delete across volumes; both reject an existing destination with `E_ALREADY_EXISTS` unless `{ overwrite: true }` replaces it. Neither promises a transaction across multiple files. `mkdir` defaults to recursive creation; `remove` defaults to nonrecursive removal and rejects nonempty directories.
+`list` returns immediate entries sorted by name, without issuing a metadata request for every child. `listEntries` adds each entry's `type` from the same native call, so a file tree needs no `stat` per entry; links are reported as `symlink`, not followed. On Windows that includes junctions, but not a drive mounted in a folder. `stat` describes symlinks themselves. `copy` recursively copies directories and preserves links, and `move` may copy then delete across volumes; both reject an existing destination with `E_ALREADY_EXISTS` unless `{ overwrite: true }` replaces it. Neither promises a transaction across multiple files. `mkdir` defaults to recursive creation; `remove` defaults to nonrecursive removal and rejects nonempty directories.
 
 Whole-file writes replace atomically on supported desktop backends. Conditional writes compare observed UTF-8 text before replacing; another process can still write between those steps. A conflict returns `{ written: false }`; missing files and IO failures reject. Invalid UTF-8 rejects. Use the [streaming APIs](file-streams.md) for bounded memory on large files.
 
-`watch(path, listener, { recursive })` resolves when native registration succeeds and returns an asynchronous `remove()`. Notifications invalidate cached data; they are not an exact change log. On macOS, recursive watches can target a missing path; an existing file at the target or an ancestor rejects with `E_NOT_FOUND` because the directory cannot be found. Windows requires an existing directory. Removal stops JS callbacks immediately, joins concurrent calls, and permits retry if native cleanup fails. File handles use `close()` with the same cleanup guarantees; new work rejects after closing starts, even if cleanup needs retry.
+`watch(path, listener, { recursive })` resolves when native registration succeeds and returns an asynchronous `remove()`. Notifications invalidate cached data; they are not an exact change log. Recursive watches can target a missing path; an existing file at the target rejects with `E_NOT_FOUND` because the directory cannot be found, as does one at an ancestor on macOS. Changes that come together are reported once. Removal stops JS callbacks immediately, joins concurrent calls, and permits retry if native cleanup fails. File handles use `close()` with the same cleanup guarantees; new work rejects after closing starts, even if cleanup needs retry.
 
 ## macOS clone isolation and migration
 

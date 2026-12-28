@@ -7,6 +7,7 @@
 - [Behavior change] cli: `spark package` stops before signing if a file in the app names your home folder, except where `CI` is set. Release and Runner builds use relative source paths, and Spark's own archives no longer contain any of the packager's folders.
 - [Behavior change] app: Windows asks the quit guards before a sign-out or shutdown, and waits up to ten minutes for a close or quit guard. An app whose hidden main window has no visible window left quits with its last window.
 - app: Files on Windows network paths open. An open request that can't be read is skipped and logged instead of blocking the others.
+- files: `listEntries`, `stat` identities, `trash({ expectedIdentity })` and recursive watches of missing folders work on Windows. There a recursive watch no longer reports changes beside its folder, paths may be longer than 260 characters, junctions are links, locked files can be described, and a file in use rejects with `E_BUSY`.
 - processes: Windows keeps the result of a program that ends before its input is closed.
 - cli: A failing native method on Windows rejects with a real `Error` that has a message, code and stack.
 - patches: Native modules that use Nitro's promises, dates, errors or type names link on Windows, and Nitro compiles there with Visual Studio 2026.
@@ -24,7 +25,7 @@
 
 Everything here is for macOS unless it says otherwise.
 
-- `@legendapp/spark/files`: `listEntries(path)` with `DirectoryEntryInfo`, which is `list` with each entry's type; `FileInfo.identity`; and `trash(path, { expectedIdentity })` with `TrashOptions`, which leaves a file alone if it was replaced since the app read it.
+- `@legendapp/spark/files`: `listEntries(path)` with `DirectoryEntryInfo`, which is `list` with each entry's type; `FileInfo.identity`; and `trash(path, { expectedIdentity })` with `TrashOptions`, which leaves a file alone if it was replaced since the app read it. Also on Windows and iOS.
 - `Sidebar`: `onPressStart` with `SidebarPressStartEvent`; `onContextMenu`; `contextMenuTargetId`; `contextHighlightEnabled`; `onFileDrop` with `SidebarFileDropEvent`; `listStyle="inset"`; and `SidebarItem` children beside `items`.
 - `Sidebar` items: `symbol`, `symbolColor`, `symbolSize`, `color`, `indent`, `disclosure` and `disclosureColor`.
 - `SidebarSplitView`: `contentGlassTint`, `contentGlassUnderSidebar`, `sharedGlassTint`, `dividerColor` and `startupPending`.
