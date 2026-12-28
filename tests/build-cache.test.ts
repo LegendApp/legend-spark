@@ -13,6 +13,7 @@ vi.setConfig({ testTimeout: 20_000 });
 const commands = vi.hoisted(() => ({ run: vi.fn(), restore: true }));
 vi.mock("../packages/cli/src/commands.ts", () => ({ doctor: vi.fn(), binary: (_root: string, name: string) => name, run: commands.run }));
 vi.mock("../packages/cli/src/native-patch-preflight.ts", () => ({ assertNativePatchPreflight: vi.fn() }));
+vi.mock("@legendapp/spark-desktop-config/macos-dependencies.cjs", async original => ({ ...await original<object>(), prepareMacOSDependencies: vi.fn() }));
 
 let root: string;
 let moduleRoot: string;

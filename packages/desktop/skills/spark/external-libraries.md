@@ -10,20 +10,6 @@ Spark selects the newest patch for the exact installed library version whose `mi
 
 Use `"spark": { "patches": { "<library>": false } }` in `package.json` to skip a library's check and Spark patch. A shared-root opt-out applies to its apps. `spark doctor` reports the same version findings with a `Fix:` line without prompts, migrations or filesystem writes. App patches still layer after Spark's selected recipe. SDK-owned native archives retain their provenance checks; use the matching SDK archive overrides when installing them.
 
-## Library fixes
-
-Spark also carries fixes for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If it changes the same lines, as one with the same fix does, the app's patch wins: Spark leaves its fixes for that library out and says so.
-
-| Library | What Spark fixes |
-| --- | --- |
-| `react-native-macos` 0.83.0 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. `setNativeProps` is safe while animations commit and mounts with the surrounding React commit. Native-driven `Animated` uses the same module as iOS. |
-| `react-native-worklets` 0.12.2 | Animation frames that the main thread missed on macOS were replayed in a burst, and a stopped frame queue could run once more. |
-| `react-native-screens` 4.23.0 | On iOS, a large title could lay out forever, or leave a gap after it collapsed. |
-| `react-native-webgpu` 0.20.0 | Crashes when the app quits, and GPU memory counted against the JavaScript heap limit. |
-| `@shopify/react-native-skia` 2.14.0 | On macOS: blank recycled views, the wrong pixel density beside a second display, view snapshots, and a crash when a video is released during a frame. |
-| `lottie-react-native` 7.3.8 | Its macOS pod was turned off. |
-| `react-devtools-core` 6.1.5 | Development builds kept every unmounted native view in memory. |
-
 No new Expo-owned packages are added to the registry. Existing Expo patches and the existing Clipboard/Document Picker redirects remain supported.
 
 
@@ -91,6 +77,21 @@ Version-matched copy of the integration table for this Spark release. Import eac
 | [Keyboard Controller](https://github.com/kirillzyusko/react-native-keyboard-controller) | `react-native-keyboard-controller` | Install 1.22.9. Its native module is iOS and Android only and threw at import on macOS; Spark's patch selects the package's own web bindings there, so its components and hooks render and report the keyboard hidden. A Mac has no software keyboard to avoid, so keyboard events never fire. |
 | [Sentry](https://docs.sentry.io/platforms/react-native/) | `@sentry/react-native` | Declare 8.32.0 in the app. Its native module and sentry-cocoa build for macOS; Spark's patch keeps the session replay mask views as plain containers there, because codegen still registers them and a missing class aborted the app at launch. Errors carry native macOS device and OS context; session replay is iOS only. |
 | [Expo Router](https://docs.expo.dev/router/introduction/) | `expo-router` | Works on macOS (55.0.18) without a patch: file-based routes, `Stack`, dynamic segments, search params and `Link` run on React Navigation and Spark's react-native-screens patch. Its native module (native tabs, toolbar, link previews, `expo-router/head`) is iOS only. Wrap layouts in React Navigation's `ThemeProvider` to follow the app's appearance. |
+
+## Library fixes
+
+Spark also carries fixes, mostly for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If it changes the same lines, as one with the same fix does, the app's patch wins: Spark leaves its fixes for that library out and says so.
+
+| Library | What Spark fixes |
+| --- | --- |
+| `react-native-macos` 0.83.0 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. `setNativeProps` is safe while animations commit and mounts with the surrounding React commit. Native-driven `Animated` uses the same module as iOS. |
+| `react-native-worklets` 0.12.2 | Animation frames that the main thread missed on macOS were replayed in a burst, and a stopped frame queue could run once more. |
+| `react-native-screens` 4.23.0 | On iOS, a large title could lay out forever, or leave a gap after it collapsed. |
+| `react-native-webgpu` 0.20.0 | Crashes when the app quits, and GPU memory counted against the JavaScript heap limit. |
+| `@shopify/react-native-skia` 2.14.0 | On macOS: blank recycled views, the wrong pixel density beside a second display, view snapshots, and a crash when a video is released during a frame. |
+| `lottie-react-native` 7.3.8 | Its macOS pod was turned off. |
+| `react-native-enriched-markdown` 1.2.0 | On macOS, closing the menu of selected text cleared the selection, so Command-C copied nothing, and scrolling could show code blocks partly undrawn. |
+| `react-devtools-core` 6.1.5 | Development builds kept every unmounted native view in memory. |
 
 ## Optional backend dependencies
 
