@@ -1,3 +1,39 @@
+diff --git a/LICENSE b/LICENSE
+new file mode 100644
+index 0000000..f8af7f5
+--- /dev/null
++++ b/LICENSE
+@@ -0,0 +1,20 @@
++MIT License
++
++Copyright (c) 2024 Marc Rousavy
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in all
++copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
++SOFTWARE.
+diff --git a/LICENSE.provenance b/LICENSE.provenance
+new file mode 100644
+index 0000000..39e63af
+--- /dev/null
++++ b/LICENSE.provenance
+@@ -0,0 +1,4 @@
++Upstream: react-native-nitro-modules@0.37.0
++Source: https://github.com/mrousavy/nitro/blob/195cfba0aae2d0ccef5f9594f4a075b2337c6b03/LICENSE
++Commit: 195cfba0aae2d0ccef5f9594f4a075b2337c6b03
++The accompanying LICENSE is copied verbatim from this upstream revision.
 diff --git a/NitroModules.podspec b/NitroModules.podspec
 index 9163edc..5067d95 100644
 --- a/NitroModules.podspec
@@ -23,6 +59,15 @@ index 9163edc..5067d95 100644
    xcconfig = {
      # Use C++ 20
      "CLANG_CXX_LANGUAGE_STANDARD" => "c++20",
+diff --git a/cpp/core/AnyMap.cpp b/cpp/core/AnyMap.cpp
+index bad7408..c6b9da8 100644
+--- a/cpp/core/AnyMap.cpp
++++ b/cpp/core/AnyMap.cpp
+@@ -1,3 +1,4 @@
++#include <stdexcept>
+ //
+ // Created by Marc Rousavy on 30.07.24.
+ //
 diff --git a/cpp/core/AnyMap.hpp b/cpp/core/AnyMap.hpp
 index 8aaf161..7b5ba34 100644
 --- a/cpp/core/AnyMap.hpp
@@ -113,6 +158,24 @@ index 79307b7..93eeeed 100644
  public:
    /**
     * Create a new instance of a `HybridObject`.
+diff --git a/cpp/core/Promise.hpp b/cpp/core/Promise.hpp
+index 07eac11..df5226b 100644
+--- a/cpp/core/Promise.hpp
++++ b/cpp/core/Promise.hpp
+@@ -1,3 +1,4 @@
++#include "NitroDefines.hpp"
+ //
+ // Created by Marc Rousavy on 18.11.24.
+ //
+@@ -301,7 +302,7 @@ private:
+ 
+ // Specialization for void
+ template <>
+-class Promise<void> final {
++class NITRO_WINDOWS_API Promise<void> final {
+ public:
+   using OnResolvedFunc = std::function<void()>;
+   using OnRejectedFunc = std::function<void(const std::exception_ptr&)>;
 diff --git a/cpp/entrypoint/InstallNitro.hpp b/cpp/entrypoint/InstallNitro.hpp
 index 7abbdcb..26909f6 100644
 --- a/cpp/entrypoint/InstallNitro.hpp
@@ -266,7 +329,7 @@ index d1498be..ce0482a 100644
    /**
     * Create a new ThreadPool with the given number of minimum workers/threads.
 diff --git a/cpp/utils/CommonGlobals.hpp b/cpp/utils/CommonGlobals.hpp
-index 388e74b..9df8515 100644
+index 388e74b..b3cec26 100644
 --- a/cpp/utils/CommonGlobals.hpp
 +++ b/cpp/utils/CommonGlobals.hpp
 @@ -1,3 +1,4 @@
@@ -283,6 +346,42 @@ index 388e74b..9df8515 100644
  public:
    CommonGlobals() = delete;
    ~CommonGlobals() = delete;
+@@ -58,7 +59,7 @@ public:
+   /**
+    * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object
+    */
+-  class Object final {
++  class NITRO_WINDOWS_API Object final {
+   public:
+     Object() = delete;
+     ~Object() = delete;
+@@ -97,7 +98,7 @@ public:
+   /**
+    * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise
+    */
+-  class Promise final {
++  class NITRO_WINDOWS_API Promise final {
+   public:
+     Promise() = delete;
+     ~Promise() = delete;
+@@ -113,7 +114,7 @@ public:
+   /**
+    * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date
+    */
+-  class Date final {
++  class NITRO_WINDOWS_API Date final {
+   public:
+     Date() = delete;
+     ~Date() = delete;
+@@ -125,7 +126,7 @@ public:
+   /**
+    * https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Error
+    */
+-  class Error final {
++  class NITRO_WINDOWS_API Error final {
+   public:
+     Error() = delete;
+     ~Error() = delete;
 diff --git a/cpp/utils/NitroDefines.hpp b/cpp/utils/NitroDefines.hpp
 index ba3ca68..8b06310 100644
 --- a/cpp/utils/NitroDefines.hpp
@@ -301,8 +400,17 @@ index ba3ca68..8b06310 100644
 +#else
 +#define NITRO_WINDOWS_API
 +#endif
+diff --git a/cpp/utils/NitroTypeInfo.cpp b/cpp/utils/NitroTypeInfo.cpp
+index 85c711a..dfb576a 100644
+--- a/cpp/utils/NitroTypeInfo.cpp
++++ b/cpp/utils/NitroTypeInfo.cpp
+@@ -1,3 +1,4 @@
++#include <unordered_map>
+ //
+ //  NitroTypeInfo.cpp
+ //  Nitro
 diff --git a/cpp/utils/NitroTypeInfo.hpp b/cpp/utils/NitroTypeInfo.hpp
-index 128b807..b0cabce 100644
+index 128b807..d7ff820 100644
 --- a/cpp/utils/NitroTypeInfo.hpp
 +++ b/cpp/utils/NitroTypeInfo.hpp
 @@ -1,3 +1,4 @@
@@ -310,6 +418,15 @@ index 128b807..b0cabce 100644
  //
  //  NitroTypeInfo.hpp
  //  Nitro
+@@ -16,7 +17,7 @@
+ 
+ namespace margelo::nitro {
+ 
+-struct TypeInfo final {
++struct NITRO_WINDOWS_API TypeInfo final {
+ public:
+   TypeInfo() = delete;
+ 
 diff --git a/cpp/utils/PropNameIDCache.hpp b/cpp/utils/PropNameIDCache.hpp
 index 1867ec9..51281db 100644
 --- a/cpp/utils/PropNameIDCache.hpp
@@ -354,7 +471,7 @@ index 94a422e..88928fd 100644
       * Get the ``UIView`` this HybridView is holding.
       *
 diff --git a/package.json b/package.json
-index 6dc44c9..4c28d09 100644
+index 6dc44c9..34aaa92 100644
 --- a/package.json
 +++ b/package.json
 @@ -22,7 +22,8 @@
@@ -375,7 +492,7 @@ index 6dc44c9..4c28d09 100644
 +  "spark": {
 +    "sdk": true,
 +    "upstreamIntegrity": "sha512-ULS2CBZcdwGw5d4Y35EV/tbCOsNsQOnQ9LC9CehMhDNm5c90lwF/LxRamzKuFpjI547G7teTQgD0peqYSGnP9g==",
-+    "patchHash": "3be0c6476412dcbd485fd4e340cfbb93daaa98c279a85c9d6f9a0d9678650bb9"
++    "patchHash": "8756a88233851c527ecbaf117a1bce781c94a21fcf490b01b83b8836cc6ab76c"
    }
  }
 diff --git a/react-native.config.js b/react-native.config.js
@@ -461,11 +578,12 @@ index 0000000..b4f554e
 +SOFTWARE.
 diff --git a/windows/SparkNitro/Platform.cpp b/windows/SparkNitro/Platform.cpp
 new file mode 100644
-index 0000000..f88ac62
+index 0000000..ad9bb70
 --- /dev/null
 +++ b/windows/SparkNitro/Platform.cpp
-@@ -0,0 +1,23 @@
+@@ -0,0 +1,24 @@
 +#include "pch.h"
++#include <ReactDispatcher.h>
 +#include <ThreadUtils.hpp>
 +#include <NitroLogger.hpp>
 +#include <future>

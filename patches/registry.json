@@ -469,7 +469,7 @@
           ],
           "sha256": "7c3f29fb56bad17bd47bce1aa71e2ef210d45467a1ec3bcdd18611ad83c45eab",
           "sdkPatch": "workspace/react-native-nitro-modules@0.37.0.patch",
-          "sdkSha256": "4493d009b3aeb8c90c9ee0a8287f7ac9e5063a84e2d1e6e9a95d72438e6d38ad"
+          "sdkSha256": "c3cb89f067ff495a0d89548e807fd48fa7ee5970d7db3d65c362e2e16d0278f7"
         }
       ]
     },
