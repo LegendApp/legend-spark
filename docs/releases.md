@@ -398,3 +398,8 @@ to fetch private modules. Validate both normalized manifest metadata and actual
 archive installation when changing the package format. Patched packages use the
 same archive writer as other packages and a single `package/` prefix for Yarn 4
 extraction.
+
+Packing fails if a packed file contains the home folder of whoever packs it, in
+text, binaries or nested archives. `packages/fff/scripts/build.sh` compiles the
+file search with a pinned Rust compiler and remapped source paths. The Runner is
+a Debug build, so packaging also strips its debug information before signing.

@@ -203,6 +203,18 @@ function harness(arch: "arm64" | "x64" = "arm64", binaryArch = arch === "x64" ? 
   return { root, source, map, state, dependencies, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
+test("an app that names the builder's home folder is not signed, except on a build service", async () => {
+  const h = harness();
+  try {
+    writeFileSync(path.join(h.source, "Contents/Resources/library.txt"), `${os.homedir()}/project/library.cpp`);
+    vi.stubEnv("CI", "");
+    await expect(packageApp(h.root, { waitMs: 0 }, h.dependencies)).rejects.toThrow("Contents/Resources/library.txt");
+    expect(h.state.calls.some(args => args[0] === "codesign" || args[1] === "notarytool")).toBe(false);
+    vi.stubEnv("CI", "true");
+    expect((await packageApp(h.root, { waitMs: 0 }, h.dependencies)).pending).toBe(true);
+  } finally { vi.unstubAllEnvs(); h.cleanup(); }
+});
+
 test("pending notarization resumes without resubmission and verifies the extracted final archive", async () => {
   const h = harness();
   try {
@@ -458,6 +470,10 @@ test("Runner packaging preserves development mode, needs no embedded JS, and ski
       prepareUpdate: async () => { throw new Error("Runner must not generate app update feeds"); },
     });
     expect(mode).toBe("go"); expect(result.pending).toBe(false);
+    // A Debug build's symbols list the object files of whoever built it.
+    const stripped = h.state.calls.findIndex(args => args[0] === "strip" && args[1] === "-S" && args[2]!.endsWith("MacOS/Probe"));
+    expect(stripped).toBeGreaterThanOrEqual(0);
+    expect(stripped).toBeLessThan(h.state.calls.findIndex(args => args[0] === "codesign"));
     expect(existsSync(path.join(h.root, "dist/probe-1.0.0-arm64.jsbundle.map"))).toBe(false);
     expect(h.state.submits).toBe(1);
   } finally { h.cleanup(); }

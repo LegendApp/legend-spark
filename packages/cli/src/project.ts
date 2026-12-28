@@ -464,6 +464,8 @@ export function runtimeFor(
         ...(platform === "macos" && mode === "dev" ? { developmentIdentity: localSigningIdentity(root, mode) } : {}),
         // sourceMap: Release bundles keep line info in main.jsbundle.map beside the app.
         ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings, sourceMap: true } : {}),
+        // Apps that are published don't name the folders of whoever built them.
+        ...(platform === "macos" && (mode === "release" || mode === "go") ? { sourcePaths: "relative" } : {}),
         modules,
         patched: patchedContents(root, installed, platform),
         pins,

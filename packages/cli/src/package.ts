@@ -2,12 +2,13 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { readAppConfig } from "./project.ts";
 import { prepareUpdate } from "./updates.ts";
 import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
-import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, renameSync, openSync, closeSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, renameSync, openSync, closeSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { build } from "./build.ts";
 import { credentials, notaryAuth, type Runner, type SigningCredentials } from "./credentials.ts";
 import { run } from "./commands.ts";
-import { releaseAppExpectation, signApp, validateApp } from "./signing.ts";
+import { releaseAppExpectation, signApp, signingOrder, validateApp } from "./signing.ts";
+import { assertNoHomeFolder } from "./private-paths.ts";
 import { digest, readJson, stateFile, writeJson } from "./project.ts";
 
 function stageSourceMap(target: string, legacy: string, build: string, expectedHash: string, previousHash = expectedHash): string {
@@ -104,6 +105,10 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
     cpSync(result.app, app, { recursive: true, verbatimSymlinks: true });
     if (artifactHash(app) !== inputHash) throw new Error("The release app changed while copying it. Retry packaging after the other build finishes.");
     const mapHash = releaseArtifacts && stageSourceMap(stagedMap, legacyMap, buildMap, releaseArtifacts.mapHash);
+    // The Runner is a Debug build, whose debug information lists every object file of the machine that built it.
+    if (options.runner) for (const file of signingOrder(app)) if (statSync(file).isFile()) await execute(root, ["strip", "-S", file], { capture: true });
+    // A build service's account is nobody's, and prebuilt libraries often come from the same one.
+    if (!process.env.CI) assertNoHomeFolder(app);
     await signApp(root, app, identity, entitlements, byPath, execute);
     await validateApp(root, app, identity, expected, false, execute);
     console.log("✓ Release app signed and verified");

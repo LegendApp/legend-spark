@@ -1,3 +1,5 @@
+import os from "node:os";
+
 // Shared by the compiler invocation and runtime cache fingerprint.
 export const macOSReleaseSettings = [
   "DEPLOYMENT_POSTPROCESSING=YES",
@@ -11,3 +13,12 @@ export const macOSReleaseSettings = [
   // small stubs every link is identical; they are also smaller, as the size-optimized release asks.
   "OTHER_LDFLAGS=$(inherited) -Wl,-objc_stubs_small",
 ];
+
+/**
+ * Compiled code names its source files, in assertions and logs, and would tell who built the app and where. Folders of the
+ * app become relative; of two matching prefixes the last applies.
+ */
+export function macOSSourcePathSettings(root: string, home = os.homedir()) {
+  const flags = [home, root].map(folder => `"-fmacro-prefix-map=${folder}/="`).join(" ");
+  return [`OTHER_CFLAGS=$(inherited) ${flags}`, `OTHER_CPLUSPLUSFLAGS=$(inherited) ${flags}`, "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES"];
+}

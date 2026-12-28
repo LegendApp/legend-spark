@@ -3,6 +3,7 @@ import { validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
 // @ts-ignore JavaScript build utility shared with the Node launcher.
 import { buildCLI } from "./build-node.mjs";
+import { assertNoHomeFolder } from "../packages/cli/src/private-paths.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -131,6 +132,7 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
       writeFileSync(location, source);
     }
     writeFileSync(path.join(contents, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
+    assertNoHomeFolder(contents);
     await command(["tar", "-czf", archive, "-C", final, "package"], root);
     const bytes = readFileSync(archive);
     const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 12);

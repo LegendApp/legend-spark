@@ -5,7 +5,7 @@ import { restoreNativeMetadata } from "./native-metadata.ts";
 import { assertNativePatchPreflight } from "./native-patch-preflight.ts";
 import { missingNativeFrameworks, preparationChanges, preserveMacOSPods, type NativePreparation } from "./native-preparation.ts";
 import { prepareCustomizeArtifacts } from "./customize-artifacts.ts";
-import { macOSReleaseSettings } from "./macos-release.ts";
+import { macOSReleaseSettings, macOSSourcePathSettings } from "./macos-release.ts";
 import { checkReleaseTestDriver } from "./release-driver.ts";
 import { macOSXcodeArchitecture, projectPlatform } from "./platform.ts";
 import { isUniversal, isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
@@ -401,6 +401,7 @@ async function buildUnlocked(
       "ONLY_ACTIVE_ARCH=YES",
       "CODE_SIGNING_ALLOWED=NO",
       ...(mode === "release" ? macOSReleaseSettings : []),
+      ...(mode === "release" || mode === "go" ? macOSSourcePathSettings(root) : []),
       "-jobs",
       /^\d+$/.test(process.env.SPARK_XCODEBUILD_JOBS ?? "") ? process.env.SPARK_XCODEBUILD_JOBS! : "8",
       "build",
