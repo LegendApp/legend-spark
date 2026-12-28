@@ -45,6 +45,7 @@ const root = path.resolve(values.project ?? `.spark/platform-tests/Platform${pla
 if (existsSync(root)) throw new Error("Choose a fresh --project directory; this runner creates a disposable consumer");
 const prepareOnly = !!values["prepare-only"];
 const desktop = platform === "macos" || platform === "windows";
+const mobile = platform === "ios" || platform === "android";
 const report = createReport(framework, root, { platform, arch: desktop ? architecture(platform) : "not-reported",
   device: values.device ?? (platform === "web" ? "browser" : desktop ? "interactive desktop" : "not selected"), mode: "dev" }, prepareOnly ? "prepare" : "runtime");
 const reportFile = path.resolve(values["report-dir"] ?? ".spark/test-results", `${report.runId}.json`);
@@ -136,7 +137,8 @@ try {
       const port = await availablePort();
       writeJson(stateFile(root, "session.json"), { compatible: true, target: "test", port });
       mkdirSync(path.dirname(stateFile(root, "contract-metro.log")), { recursive: true });
-      metro = spawnProcess(nodeCommand(root, "expo", "expo", ["start", "--localhost", "--port", String(port), "--max-workers", "2"]), {
+      // The mobile build reuses this server instead of starting its own, but Expo does not find one that listens on localhost only.
+      metro = spawnProcess(nodeCommand(root, "expo", "expo", ["start", mobile ? "--lan" : "--localhost", "--port", String(port), "--max-workers", "2"]), {
         cwd: root, env: { ...process.env, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --dns-result-order=ipv4first`, CI: "1" }, stdout: processLog(stateFile(root, "contract-metro.log")), stderr: processLog(stateFile(root, "contract-metro-errors.log")),
       });
       stage = "runtime.launch";
@@ -163,7 +165,7 @@ try {
           await run(root, ["adb", "-s", values.device!, "reverse", `tcp:${server.port}`, `tcp:${server.port}`], { capture: true }); androidReversePort = server.port;
         }
         mobileApplicationId = applicationId;
-        await run(root, nodeCommand(root, "expo", "expo", [`run:${platform}`, "--no-bundler", "--port", String(port), ...(values.device ? ["--device", values.device] : [])]), { capture: true });
+        await run(root, nodeCommand(root, "expo", "expo", [`run:${platform}`, "--port", String(port), ...(values.device ? ["--device", values.device] : [])]), { capture: true });
         record(report, { id: "build.native", status: "passed" });
       }
       stage = "runtime.launch"; checkpoint();
