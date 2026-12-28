@@ -44,16 +44,27 @@ function withAppEntry(config, root, excludeWorklets) {
   } } };
 }
 // React Native Windows' own files that Spark puts others in place of. Each of those says what it fixes.
-const windowsReplacements = new Map([["TurboModule/TurboModuleRegistry.js", path.join(__dirname, "windows-turbo-modules.cjs")]]);
+function windowsReplacements() {
+  const shell = path.join(path.dirname(require.resolve("@legendapp/spark-windows-shell/package.json")), "src/react-native");
+  return new Map([
+    ["TurboModule/TurboModuleRegistry.js", path.join(__dirname, "windows-turbo-modules.cjs")],
+    ["Text/Text.windows.js", path.join(shell, "Text.tsx")],
+    ["Components/Pressable/Pressable.windows.js", path.join(shell, "Pressable.tsx")],
+    ["Components/ScrollView/ScrollView.windows.js", path.join(shell, "ScrollView.tsx")],
+    ["Components/TextInput/TextInput.windows.js", path.join(shell, "TextInput.tsx")],
+    ["Components/TextInput/WindowsTextInputNativeComponent.js", path.join(shell, "TextInputView.tsx")],
+  ]);
+}
 function withWindowsReplacements(config, root) {
   const resolveRequest = config.resolver?.resolveRequest;
+  let replacements;
   return { ...config, resolver: { ...config.resolver, resolveRequest(context, name, platform) {
     const resolve = (context, name) => resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
     // The replacements reach the originals by this name. The app has React Native Windows, and Spark's own folder may not see it.
     if (name.startsWith(REACT_NATIVE_WINDOWS)) return resolve({ ...context, originModulePath: path.join(root, "package.json") }, name.slice("@legendapp/spark/".length));
     const resolved = resolve(context, name);
     const original = platform === "windows" && /[\\/]react-native-windows[\\/]Libraries[\\/](.+)$/.exec(resolved?.filePath)?.[1].replaceAll("\\", "/");
-    const filePath = original && windowsReplacements.get(original);
+    const filePath = original && (replacements ??= windowsReplacements()).get(original);
     return filePath ? { type: "sourceFile", filePath } : resolved;
   } } };
 }

@@ -13,6 +13,7 @@
 - ui: Windows drop targets work in scrolled views, and a drag that leaves the window or is cancelled ends.
 - [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
 - windows: Windows apps get fixes for React Native Windows 0.83.2 while they run: a drag that leaves the window keeps getting moves and its release, a text field that fails to draw no longer ends the app, and Chinese, Japanese and Korean text each uses its own font. With any other version Spark leaves them out and logs a warning.
+- [Behavior change] windows: On Windows, `Text`, `TextInput`, `Pressable` and `ScrollView` from React Native are Spark's own versions, which fix what React Native Windows gets wrong. Text wraps again when its width changes, and uses the Windows 11 fonts, also for Mac font names. Narrator can press a `Pressable`, which is named after its text. Text fields keep quickly typed letters. See [React Native on Windows](docs/external-libraries.md#react-native-on-windows).
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
 - ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).

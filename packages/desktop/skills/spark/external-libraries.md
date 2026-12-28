@@ -93,6 +93,19 @@ Spark also carries fixes, mostly for libraries that work without a patch, in `pa
 | `react-native-enriched-markdown` 1.2.0 | On macOS, closing the menu of selected text cleared the selection, so Command-C copied nothing, and scrolling could show code blocks partly undrawn. |
 | `react-devtools-core` 6.1.5 | Development builds kept every unmounted native view in memory. |
 
+### React Native on Windows
+
+React Native Windows has no patch file. Spark's Metro configuration puts these versions in place of its own when you import from `react-native`, so apps need no change:
+
+| Component | What Spark fixes |
+| --- | --- |
+| `Text` | Text wraps again when its width changes. Padding and corners work. The default font is Segoe UI Variable, and Mac system font names use the matching Windows font. Text of size 0 no longer ends the app. |
+| `Pressable` | Narrator can press it, change its state, and call it by the text inside. |
+| `ScrollView` | Hidden scroll bars stay hidden, and a bar appears when the content grows. |
+| `TextInput` | Quickly typed letters aren't lost, line ends are `\n`, Enter submits the whole text, and right padding is kept. |
+
+Spark also repairs React Native Windows itself while the app runs: drags that leave the window, text fields that ended the app, and fonts for Chinese, Japanese and Korean. Those repairs are for 64-bit apps with exactly version 0.83.2. With any other, Spark leaves them out and logs a warning.
+
 ## Optional backend dependencies
 
 Apps using `/markdown`, `/html`, `/webview`, or `/sqlite` must install the matching optional peer: `react-native-enriched-markdown@1.2.0`, `react-native-enriched-html@1.1.1`, `react-native-webview@16.0.0`, or `@op-engineering/op-sqlite@18.2.1`, and keep the SDK's overrides for WebView and SQLite (see [UPGRADING.md](UPGRADING.md)). `spark doctor` reports missing declarations. Universal apps targeting Windows exclude `react-native-enriched-html` and `react-native-enriched-markdown` in `expoByPlatform.windows.autolinking.exclude` in `desktop.config.json`; they have no Windows implementation. Spark applies the Enriched Markdown/HTML compatibility patches automatically; no package-manager patch declaration is needed.

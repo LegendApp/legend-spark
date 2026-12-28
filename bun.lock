@@ -253,6 +253,7 @@
         "@legendapp/spark-desktop-config": "0.0.11",
         "@legendapp/spark-expo-compat": "0.0.11",
         "@legendapp/spark-window-options": "0.0.11",
+        "@legendapp/spark-windows-shell": "0.0.11",
         "cross-spawn": "7.0.6",
         "diff": "8.0.4",
         "expo-desktop": "1.0.6",
