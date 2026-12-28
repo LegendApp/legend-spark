@@ -52,19 +52,36 @@ struct TabScopeProps : implements<TabScopeProps, React::IComponentProps> {
   void SetProp(uint32_t, hstring const &, React::IJSValueReader const &) noexcept {}
 };
 
-/** A dialog: Tab goes around inside it. It takes the keyboard itself only until then. */
+inline bool IsInside(React::ComponentView const &view, React::ComponentView const &scope) {
+  auto parent = view ? view.Parent() : nullptr;
+  while (parent && parent.Tag() != scope.Tag()) parent = parent.Parent();
+  return static_cast<bool>(parent);
+}
+
+inline React::ComponentView TopOf(React::ComponentView view) {
+  while (const auto parent = view.Parent()) view = parent;
+  return view;
+}
+
+/** A dialog: Tab goes around inside it. It takes the keyboard itself only until then, and never from a control inside. */
 inline void RegisterTabScope(React::IReactPackageBuilder const &package) {
   package.as<React::IReactPackageBuilderFabric>().AddViewComponent(L"SparkTabScope", [](React::IReactViewComponentBuilder const &builder) {
     builder.SetCreateProps([](React::ViewProps const &, React::IComponentProps const &) { return make<TabScopeProps>(); });
     builder.as<Composition::IReactCompositionViewComponentBuilder>().SetViewComponentViewInitializer([](Composition::ViewComponentView const &view) {
+      view.GettingFocus([](Windows::Foundation::IInspectable const &sender, React::GettingFocusEventArgs const &args) {
+        const auto scope = sender.as<React::ComponentView>();
+        const auto next = args.NewFocusedComponent();
+        if (next && next.Tag() == scope.Tag() && IsInside(args.OldFocusedComponent(), scope)) args.TryCancel();
+      });
       view.LosingFocus([](Windows::Foundation::IInspectable const &sender, React::LosingFocusEventArgs const &args) {
         if (!ByTab(args)) return;
         const auto scope = sender.as<React::ComponentView>();
         const auto next = args.NewFocusedComponent();
-        auto parent = next ? next.Parent() : nullptr;
-        while (parent && parent.Tag() != scope.Tag()) parent = parent.Parent();
-        if (parent && !IsText(next)) return;
-        const auto stop = NextStop(scope, parent ? next : nullptr, TabsForward(args));
+        // A closed dialog may still have the focus. A control in it is in no window, and React Native Windows crashes on one.
+        if (!next || TopOf(next) != TopOf(scope)) return;
+        const auto inside = IsInside(next, scope);
+        if (inside && !IsText(next)) return;
+        const auto stop = NextStop(scope, inside ? next : nullptr, TabsForward(args));
         if (stop) args.TrySetNewFocusedComponent(stop);
         else args.TryCancel();
       });

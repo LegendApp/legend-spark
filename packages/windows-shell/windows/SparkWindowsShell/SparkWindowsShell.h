@@ -38,6 +38,9 @@ struct SparkWindowsShell {
   REACT_SYNC_METHOD(getTheme)
   std::string getTheme() noexcept { return SystemTheme::Describe(); }
 
+  REACT_SYNC_METHOD(getWindowAppearance)
+  std::string getWindowAppearance(std::string windowId) noexcept { return WindowAppearanceOf(windowId); }
+
   REACT_SYNC_METHOD(getModifiers)
   int getModifiers() noexcept { return static_cast<int>(Keyboard::PressedModifiers()); }
 

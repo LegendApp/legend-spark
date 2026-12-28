@@ -692,8 +692,10 @@
     "SidebarPressStartEvent",
     "SidebarProps",
     "SidebarRowHeight",
+    "SidebarRowKeyEvent",
     "SidebarSelectionEvent",
     "SidebarSelectionProps",
+    "SidebarWindowsOptions",
     "getSidebarAvailability"
   ],
   "./ui/split-view": [
@@ -741,6 +743,30 @@
     "SegmentedControl",
     "Select",
     "TextInput"
+  ],
+  "./ui/windows": [
+    "Dialog",
+    "DialogButton",
+    "DialogProps",
+    "Icon",
+    "IconProps",
+    "Press",
+    "PressProps",
+    "PressState",
+    "Slider",
+    "SliderProps",
+    "Spinner",
+    "TabScope",
+    "WindowsColors",
+    "WindowsTheme",
+    "getPressedModifiers",
+    "handlesKeys",
+    "holdKeys",
+    "presentDialog",
+    "useWindowsColors",
+    "useWindowsTheme",
+    "windowsRadius",
+    "windowsType"
   ],
   "./updates": [
     "CheckForUpdatesOptions",

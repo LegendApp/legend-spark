@@ -53,7 +53,7 @@ test("invalid table options throw, and other platforms render the rows as text a
     await expect(mount(React.createElement(Table, { ...valid, ...props } as never))).rejects.toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
   }
   await expect(mount(React.createElement(Table, { ...valid, columns: [{ id: "a", title: "A", sortable: true }] } as never))).rejects.toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_OPTION" }));
-  platform.OS = "windows"; const onError = vi.fn();
+  platform.OS = "ios"; const onError = vi.fn();
   expect(getTableAvailability()).toEqual({ available: false, reason: "unsupported-platform" });
   await mount(React.createElement(Table, { ...valid, onError }));
   expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));

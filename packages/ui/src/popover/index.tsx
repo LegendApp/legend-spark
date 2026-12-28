@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
-import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl } from "../control";
-import { callback, finite, macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativePopover from "./PopoverNativeComponent";
+import { validatePopover } from "./validation";
 export interface PopoverAnchorRect { x: number; y: number; width: number; height: number }
 export interface PopoverProps extends SpecializedViewProps {
   /** Controlled visibility. */
@@ -22,12 +22,7 @@ export interface PopoverProps extends SpecializedViewProps {
 export function getPopoverAvailability() { return macosViewAvailability("SparkPopover"); }
 /** AppKit's NSPopover, anchored to this view (its children) or to `anchorRect` within it, hosting React `content`. */
 export function Popover({ visible, content, onClose, edge = "bottom", behavior = "transient", anchorRect, ref, onError, children, ...props }: PopoverProps) {
-  if (typeof visible !== "boolean" || !["bottom", "top", "leading", "trailing"].includes(edge) || !["transient", "semitransient", "applicationDefined"].includes(behavior)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid popover options");
-  callback(onClose, "onClose");
-  if (anchorRect !== undefined) {
-    if (!anchorRect || typeof anchorRect !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid popover anchorRect");
-    finite(anchorRect.x, "anchorRect x", -Infinity); finite(anchorRect.y, "anchorRect y", -Infinity); finite(anchorRect.width, "anchorRect width"); finite(anchorRect.height, "anchorRect height");
-  }
+  validatePopover({ visible, onClose, edge, behavior, anchorRect });
   const control = useControl({ ref, onError }, getPopoverAvailability());
   const [size, setSize] = useState<{ width: number; height: number }>();
   const shown = visible && !control.failed;

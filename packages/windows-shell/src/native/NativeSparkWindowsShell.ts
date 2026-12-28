@@ -6,6 +6,8 @@ export interface Spec extends TurboModule {
   readonly getMissingFixes: () => string;
   /** Read synchronously, so the first frame has the user's colors. */
   readonly getTheme: () => string;
+  /** "light" or "dark" when the window has an appearance of its own, or an empty text. */
+  readonly getWindowAppearance: (windowId: string) => string;
   /** The modifier keys held now, as in `core/modifiers`. React Native Windows leaves them out of pointer events. */
   readonly getModifiers: () => number;
   /** What the key with one of React Native's codes types by itself and with Shift, on the layout in use. Two texts, empty when it types nothing. */

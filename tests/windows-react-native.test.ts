@@ -7,6 +7,7 @@ const { create } = require("react-test-renderer");
 
 const { commands, focus, scrollTo } = vi.hoisted(() => ({ commands: vi.fn(), focus: vi.fn(), scrollTo: vi.fn() }));
 vi.mock("react-native", () => ({
+  Appearance: { addChangeListener() {} },
   NativeEventEmitter: class { addListener() { return { remove() {} }; } }, TurboModuleRegistry: { get: () => ({ getMissingFixes: () => "", setKeyFocus: focus }) },
   processColor: (color: string) => color.startsWith("#") ? parseInt(`ff${color.slice(1)}`, 16) : 0,
   StyleSheet: { create: (styles: unknown) => styles, flatten: function flatten(style: any): any { return Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : style || undefined; } },
@@ -120,6 +121,15 @@ test("Narrator can name and press a button, and Tab gives it its keys", async ()
   expect(focus.mock.calls).toEqual([["main", "button"], ["main", "other"]]);
   await button.update(h(Pressable, { "aria-label": "Store", disabled: true, onPress }, h("Text", null, "Save")));
   expect(button.props()).toMatchObject({ accessibilityLabel: "Store", onAccessibilityTap: undefined });
+});
+
+test("a button takes the keyboard when the mouse goes down, before what a press opens", async () => {
+  const onPressIn = vi.fn(), event = { currentTarget: { focus: vi.fn() } };
+  const button = await render(h(Pressable, { onPressIn }), "NativePressable");
+  expect(button.props().focusOnPress).toBe(false);
+  button.props().onPressIn(event); expect(event.currentTarget.focus).toHaveBeenCalledTimes(1); expect(onPressIn).toHaveBeenCalledWith(event);
+  await button.update(h(Pressable, { focusable: false, onPressIn })); button.props().onPressIn(event);
+  expect(event.currentTarget.focus).toHaveBeenCalledTimes(1);
 });
 
 test("a scroll view shows a bar only when its content does not fit, and keeps its place in a hidden pane", async () => {

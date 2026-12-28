@@ -7,5 +7,5 @@ interface NativeProps extends ViewProps {
   windowId: string;
 }
 
-/** A view whose content resolves `PlatformColor` with a window's own colors. Spark's text fields follow it too. */
+/** A view whose content resolves `PlatformColor` with a window's own colors. */
 export default codegenNativeComponent<NativeProps>("SparkWindowThemeView") as HostComponent<NativeProps>;

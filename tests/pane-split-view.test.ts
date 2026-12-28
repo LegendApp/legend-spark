@@ -71,7 +71,7 @@ test("reordering keyed panes preserves their content and discards stale native l
 });
 
 test("unsupported platforms render static panes using the requested axis and sizing", async () => {
-  platform.OS = "windows";
+  platform.OS = "ios";
   const onError = vi.fn(), onResize = vi.fn();
   await mount({ panes, orientation: "vertical", onError, onResize });
   expect(rendered.root.findAllByType("SparkSplitView")).toHaveLength(0);

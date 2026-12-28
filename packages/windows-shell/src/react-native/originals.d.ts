@@ -4,6 +4,10 @@ declare module "@legendapp/spark/react-native-windows/Libraries/Core/RawEventEmi
   const RawEventEmitter: { addListener(name: string, listener: (event: RawEvent) => void): { remove(): void }; emit(name: string, event: object): void };
   export default RawEventEmitter;
 }
+declare module "@legendapp/spark/react-native-windows/Libraries/Utilities/SceneTracker" {
+  const SceneTracker: { getActiveScene(): { name: string } };
+  export default SceneTracker;
+}
 declare module "@legendapp/spark/react-native-windows/Libraries/Text/Text" {
   export { Text as default } from "react-native";
 }
@@ -29,7 +33,7 @@ declare module "@legendapp/spark/react-native-windows/Libraries/Utilities/useMer
 declare module "@legendapp/spark/react-native-windows/Libraries/Components/Pressable/Pressable" {
   import type { ComponentType } from "react";
   import type { PressableProps, View } from "react-native";
-  const Pressable: ComponentType<Omit<PressableProps, "onAccessibilityAction" | "onAccessibilityTap"> & { onAccessibilityAction?: PressableProps["onPress"]; onAccessibilityTap?: PressableProps["onPress"]; ref?: import("react").Ref<View> }>;
+  const Pressable: ComponentType<Omit<PressableProps, "onAccessibilityAction" | "onAccessibilityTap"> & { onAccessibilityAction?: PressableProps["onPress"]; onAccessibilityTap?: PressableProps["onPress"]; focusOnPress?: boolean; ref?: import("react").Ref<View> }>;
   export default Pressable;
 }
 declare module "@legendapp/spark/react-native-windows/Libraries/Components/ScrollView/ScrollView" {

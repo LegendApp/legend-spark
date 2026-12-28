@@ -11,10 +11,14 @@
   "peerDependencies": {
     "react": "^19.2.0",
     "react-native": "0.83.10",
-    "react-native-windows": "0.83.2"
+    "react-native-windows": "0.83.2",
+    "react-native-svg": ">=15.15.3"
   },
   "peerDependenciesMeta": {
     "react-native-windows": {
+      "optional": true
+    },
+    "react-native-svg": {
       "optional": true
     }
   },

@@ -2,8 +2,9 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { View, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl } from "../control";
-import { callback, finite, identifier, macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { finite, identifier, macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativeSplitView, { type SplitViewLayoutEvent } from "./SplitViewNativeComponent";
+import { paneSizing, validateSplit } from "./validation";
 
 export interface SplitViewPane {
   id: string;
@@ -28,25 +29,8 @@ function matches(layout: SplitViewLayoutEvent, horizontal: boolean, panes: reado
 }
 
 export function SplitView({ panes, children, orientation = "horizontal", dividerStyle = "thin", onResize, onError, ref, ...props }: SplitViewProps) {
-  if (children !== undefined) throw new SparkError("E_INVALID_ARGUMENT", "Pass split-view content through panes");
-  if (orientation !== "horizontal" && orientation !== "vertical") throw new SparkError("E_INVALID_ARGUMENT", "Invalid split-view orientation");
-  if (!["thin", "thick", "paneSplitter"].includes(dividerStyle)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid split-view divider style");
-  callback(onResize, "resize");
-  const sizing = useMemo(() => {
-    if (!Array.isArray(panes)) throw new SparkError("E_INVALID_ARGUMENT", "Expected split-view panes");
-    const ids = new Set<string>();
-    return Array.from(panes as readonly SplitViewPane[], pane => {
-      if (!pane || typeof pane !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid split-view pane");
-      const { id, minSize = 0, maxSize, initialSize } = pane;
-      identifier(id, "split-view pane ID");
-      if (ids.has(id)) throw new SparkError("E_INVALID_ARGUMENT", `Duplicate split-view pane ID: ${id}`);
-      ids.add(id);
-      finite(minSize, "minimum pane size");
-      if (maxSize !== undefined) finite(maxSize, "maximum pane size", minSize);
-      if (initialSize !== undefined) finite(initialSize, "initial pane size", minSize, maxSize);
-      return { id, minSize, maxSize: maxSize ?? -1, initialSize: initialSize ?? -1 };
-    });
-  }, [panes]);
+  validateSplit({ panes, children, orientation, dividerStyle, onResize });
+  const sizing = useMemo(() => paneSizing(panes), [panes]);
   const control = useControl({ onError, ref }, macosViewAvailability("SparkSplitView"));
   const horizontal = orientation === "horizontal";
   const [layout, setLayout] = useState<SplitViewLayoutEvent>();

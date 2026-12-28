@@ -13,7 +13,7 @@ export interface ControlProps {
 }
 /**
  * A native text button. Without a width or height style it takes its intrinsic size on desktop.
- * `disclosure` is the macOS disclosure button (a chevron); it requires `expanded`, and its text names it for accessibility.
+ * `disclosure` is the disclosure button of macOS and Windows (a chevron); it requires `expanded`, and its text names it for accessibility.
  */
 export interface ButtonProps extends ControlProps {
   children: string;
@@ -21,9 +21,9 @@ export interface ButtonProps extends ControlProps {
   variant?: "default" | "bordered" | "borderless" | "disclosure";
   /** Controlled expansion of a `disclosure` button; toggle it in `onPress`. Only valid with that variant. */
   expanded?: boolean;
-  /** macOS SF Symbol shown before the title (not with `disclosure`). A name missing on this system reports `E_NOT_FOUND`; other platforms report `E_UNSUPPORTED_PLATFORM`. */
+  /** SF Symbol shown before the title on macOS (not with `disclosure`), or the icon that means the same on Windows. A name missing on this system reports `E_NOT_FOUND`; other platforms report `E_UNSUPPORTED_PLATFORM`. */
   symbol?: string;
-  /** AppKit control size; `regular` (default) everywhere, `small` and `mini` on macOS and web. */
+  /** Control size; `regular` (default) everywhere, `small` and `mini` on macOS, Windows and web. */
   size?: "regular" | "small" | "mini";
 }
 /** A controlled on/off switch. */
@@ -85,7 +85,7 @@ interface ChoiceControlProps extends ControlProps {
 }
 export interface SelectProps extends ChoiceControlProps {
   accessibilityHint?: string;
-  /** Borderless popup on macOS and web. Other platforms report `E_UNSUPPORTED_PLATFORM`. */
+  /** Borderless popup on macOS, Windows and web. Other platforms report `E_UNSUPPORTED_PLATFORM`. */
   variant?: "default" | "borderless";
 }
 export interface SegmentedControlProps extends ChoiceControlProps {
@@ -99,7 +99,7 @@ export interface SegmentedControlProps extends ChoiceControlProps {
 export interface RadioGroupProps extends ChoiceControlProps {
   /** `vertical` (default) stacks the buttons; `horizontal` puts them on one line. */
   orientation?: "vertical" | "horizontal";
-  /** AppKit control size: `regular` (default), `small` or `mini`. */
+  /** AppKit control size: `regular` (default), `small` or `mini`. Windows has one size. */
   size?: "regular" | "small" | "mini";
 }
 export type ControlKind = "button" | "text-input" | "select" | "segmented-control" | "checkbox" | "radio-group" | "switch";

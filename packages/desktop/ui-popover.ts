@@ -1,1 +1,1 @@
-export * from "@legendapp/spark-ui/src/popover/index.tsx";
+export * from "@legendapp/spark-ui/src/popover";

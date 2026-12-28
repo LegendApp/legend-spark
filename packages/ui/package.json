@@ -20,7 +20,8 @@
     "uniwind": "^1.6.3",
     "react-native-windows": "0.83.2",
     "expo-symbols": "~55.0.9",
-    "expo-glass-effect": "~55.0.11"
+    "expo-glass-effect": "~55.0.11",
+    "@legendapp/list": ">=3.7.3"
   },
   "peerDependenciesMeta": {
     "@expo/ui": {
@@ -36,6 +37,9 @@
       "optional": true
     },
     "expo-glass-effect": {
+      "optional": true
+    },
+    "@legendapp/list": {
       "optional": true
     }
   },
@@ -63,11 +67,6 @@
         "TextInputSearch": "RNTextInputSearch"
       },
       "modulesProvider": {}
-    },
-    "windows": {
-      "namespace": "FrameUICodegen",
-      "outputDirectory": "windows/SparkUI/codegen",
-      "separateDataTypes": true
     }
   },
   "spark": {
@@ -78,6 +77,8 @@
   "dependencies": {
     "clsx": "^2.1.1",
     "tailwind-merge": "^3.4.0",
-    "@legendapp/spark-desktop-app": "0.0.11"
+    "@legendapp/spark-desktop-app": "0.0.11",
+    "@legendapp/spark-drag-drop": "0.0.11",
+    "@legendapp/spark-windows-shell": "0.0.11"
   }
 }

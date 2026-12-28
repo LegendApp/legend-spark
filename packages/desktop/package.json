@@ -72,6 +72,7 @@
     "./ui/search": "./ui-search.ts",
     "./settings/observable": "./settings-observable.ts",
     "./ui/classnames": "./ui-classnames.ts",
+    "./ui/windows": "./ui-windows.ts",
     "./contracts": "./contracts.ts",
     "./windows/macos": "./windows-macos.ts",
     "./diagnostics": "./diagnostics.ts",

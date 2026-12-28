@@ -1,6 +1,6 @@
 # Common controls
 
-Import `Button`, `Checkbox`, `RadioGroup`, `Switch`, `TextInput`, `Select`, and `SegmentedControl` from `@legendapp/spark/ui`. Spark owns their props and consumer events; React Native, Expo UI and AppKit/WinUI implement the controls internally. The separate ordinary `NativeSelect` API and `/ui/select-controls` path are removed. Generated native components and their event envelopes are internal.
+Import `Button`, `Checkbox`, `RadioGroup`, `Switch`, `TextInput`, `Select`, and `SegmentedControl` from `@legendapp/spark/ui`. Spark owns their props and consumer events; React Native, Expo UI and AppKit implement the controls internally, and on Windows Spark draws them as WinUI does. The separate ordinary `NativeSelect` API and `/ui/select-controls` path are removed. Generated native components and their event envelopes are internal.
 
 All controls accept `disabled`, `accessibilityLabel`, `testID`, layout `style`, `onError`, and a `ref` to `ControlRef`. The ref exposes only `measureInWindow(callback)`, in React Native logical coordinates. A retained ref rejects after unmount; it does not expose backend objects or text setters. `TextInput`'s ref is a `TextInputRef`, which adds `focus()` and `blur()`. Button labels default to their text children. Layout styles size the native control; they do not restyle all OS chrome.
 
@@ -18,13 +18,13 @@ import { Button, Select, TextInput } from '@legendapp/spark/ui';
 <Button onPress={save} disabled={saving}>Save</Button>
 ```
 
-TextInput is single-line unless `multiline` is set; `placeholder` shows while it is empty. A `multiline` input is an AppKit `NSTextView` in a bezeled scroll view on macOS (a `textarea` on web, WinUI `TextBox` with `AcceptsReturn` on Windows, React Native's multiline input on mobile): Return inserts a newline, long text wraps and scrolls, and its default height is 80 pt. Switching `multiline` keeps the text. A controlled input receives `value`; an uncontrolled input receives optional `defaultValue`, read once on mount. They are mutually exclusive types. Switching modes requires a remount. Controlled desktop editing acknowledges native event counts so a render from before a keystroke cannot erase a newer edit. Returning the same controlled value restores that value after an edit. Mobile uses React Native's native TextInput for controlled editing and IME/selection handling: the pinned Expo UI fields provide an uncontrolled contract and are not exposed as Spark refs.
+TextInput is single-line unless `multiline` is set; `placeholder` shows while it is empty. A `multiline` input is an AppKit `NSTextView` in a bezeled scroll view on macOS (a `textarea` on web, React Native's multiline input on Windows and mobile): Return inserts a newline, long text wraps and scrolls, and its default height is 80 pt. Switching `multiline` keeps the text. A controlled input receives `value`; an uncontrolled input receives optional `defaultValue`, read once on mount. They are mutually exclusive types. Switching modes requires a remount. Controlled desktop editing acknowledges native event counts so a render from before a keystroke cannot erase a newer edit. Returning the same controlled value restores that value after an edit. Mobile uses React Native's native TextInput for controlled editing and IME/selection handling: the pinned Expo UI fields provide an uncontrolled contract and are not exposed as Spark refs.
 
 TextInput follows React Native's names and behavior where React Native has them. `onFocus`, `onBlur` and `onSubmitEditing` take no arguments. An installed `onSubmitEditing` handles single-line Return without changing focus (React Native's `submitBehavior="submit"`); text changes reach `onChangeText` before submission, Return while composing IME text goes to the input method, and multiline Return inserts a newline. `maxLength` limits the text the user enters, in UTF-16 code units; typing, pasting or committing IME text past it keeps the part that fits, ending on a whole character, and deleting always works. It does not trim `value` or `defaultValue`; on macOS, text already over the limit can shrink but not grow. `autoFocus` focuses the input once, when it mounts. `style` takes view styles plus `color` and `fontSize`; padding and border widths inset the text, and single-line text is vertically centered at any height.
 
-Use `<TextInput variant="search" />` for single-line search. It has the same focus, blur, submission and value handling as other text inputs. On macOS the native search field centers its editor and buttons together within the available height. Web uses a search input, mobile requests a search return key and Windows uses the standard text box.
+Use `<TextInput variant="search" />` for single-line search. It has the same focus, blur, submission and value handling as other text inputs. On macOS the native search field centers its editor and buttons together within the available height. Web uses a search input, mobile requests a search return key and Windows shows a search icon and a button that clears the text.
 
-`variant="borderless"` removes the native bezel and background (the AppKit bezel, the scroll view border of a multiline input, the browser input border, WinUI's border, and mobile's default gray border and padding), so a `style` border, radius and background are the only chrome. On macOS the single-line field still shows its focus ring; set `macos.showFocusRing` to `false` to hide it while keeping keyboard focus. Other platforms reject the `macos` option.
+`variant="borderless"` removes the native bezel and background (the AppKit bezel, the scroll view border of a multiline input, the browser input border, the box on Windows, and mobile's default gray border and padding), so a `style` border, radius and background are the only chrome. On macOS the single-line field still shows its focus ring; set `macos.showFocusRing` to `false` to hide it while keeping keyboard focus. Other platforms reject the `macos` option.
 
 ```tsx
 const composer = useRef<TextInputRef>(null);
@@ -33,21 +33,19 @@ const composer = useRef<TextInputRef>(null);
   style={{ height: 40, paddingHorizontal: 12, borderWidth: 1, borderColor: '#d0d0d0', borderRadius: 20, color: '#222', fontSize: 15 }} />
 ```
 
-On Windows, TextInput is unverified. It reports `E_UNSUPPORTED_PLATFORM` and renders the disabled fallback for a style `color` or padding (React Native Windows gives the TextBox neither) and for `maxLength={0}`, and `ref.blur()` throws `E_UNSUPPORTED_PLATFORM`.
+On macOS, `Button` and `Checkbox` take their AppKit intrinsic size (from the label and variant) unless a style sets `width` or `height`; the size arrives just after mount. On Windows they fit their label too. Mobile and web keep a fixed default button frame.
 
-On macOS, `Button` and `Checkbox` take their AppKit intrinsic size (from the label and variant) unless a style sets `width` or `height`; the size arrives just after mount. Other platforms keep a fixed default button frame (Windows 160x36).
+`Button`'s `variant="disclosure"` is AppKit's disclosure button (a chevron in a rounded button, no visible title). It requires a boolean `expanded`, and its text children become its accessible name; toggle `expanded` in `onPress`. A press that the parent does not apply leaves the chevron as rendered. `expanded` with any other variant throws. Disclosure buttons work on macOS, Windows and web; iOS and Android render the disabled fallback and report `E_UNSUPPORTED_PLATFORM`.
 
-`Button`'s `variant="disclosure"` is AppKit's disclosure button (a chevron in a rounded button, no visible title). It requires a boolean `expanded`, and its text children become its accessible name; toggle `expanded` in `onPress`. A press that the parent does not apply leaves the chevron as rendered. `expanded` with any other variant throws. Disclosure buttons are macOS and web only; Windows, iOS and Android render the disabled fallback and report `E_UNSUPPORTED_PLATFORM`.
-
-`Button`'s `symbol` shows an SF Symbol before its title, and `size` (`regular` default, `small`, `mini`) is the AppKit control size, which also sets the matching system font size. A symbol name missing on the running macOS reports `E_NOT_FOUND` through `onError` and the button keeps its title. Both are macOS options: `size` also applies on web (smaller text), while Windows, iOS and Android render the disabled fallback and report `E_UNSUPPORTED_PLATFORM` for a symbol or a size other than `regular`, and web does for a symbol. Disclosure buttons take no symbol.
+`Button`'s `symbol` shows an SF Symbol before its title, and `size` (`regular` default, `small`, `mini`) is the AppKit control size, which also sets the matching system font size. On Windows the symbol is the matching icon of the Segoe Fluent font. A symbol name missing on the running macOS, or without an icon on Windows, reports `E_NOT_FOUND` through `onError` and the button keeps its title. `size` also applies on web (smaller text), while iOS and Android render the disabled fallback and report `E_UNSUPPORTED_PLATFORM` for a symbol or a size other than `regular`, and web does for a symbol. Disclosure buttons take no symbol.
 
 ```tsx
 <Button symbol="sparkles" size="small" onPress={generate}>Generate</Button>
 ```
 
-`Checkbox` is a controlled checkbox: `value`, `onValueChange(next)` and optional string `children` as its label (without a label, `accessibilityLabel` is required). It is an AppKit checkbox (`NSButton` switch) on macOS, a WinUI `CheckBox` on Windows (160x36 default frame, like Windows buttons) and an HTML checkbox on web; iOS and Android render the disabled fallback and report `E_UNSUPPORTED_PLATFORM`.
+`Checkbox` is a controlled checkbox: `value`, `onValueChange(next)` and optional string `children` as its label (without a label, `accessibilityLabel` is required). It is an AppKit checkbox (`NSButton` switch) on macOS, WinUI's check box on Windows and an HTML checkbox on web; iOS and Android render the disabled fallback and report `E_UNSUPPORTED_PLATFORM`.
 
-`RadioGroup` is a controlled group of radio buttons, one per option: `options`, `value` and `onValueChange(next)` as for Select, plus `orientation` (`vertical` default, `horizontal`) and `size` (`regular` default, `small`, `mini`). On macOS it is AppKit radio buttons (`NSButton`) in a stack with the radio-group accessibility role, sized to its buttons unless a style sets a width or height; a click the parent does not accept snaps back. Web uses HTML radio inputs; Windows, iOS and Android render the options as disabled text and report `E_UNSUPPORTED_PLATFORM`.
+`RadioGroup` is a controlled group of radio buttons, one per option: `options`, `value` and `onValueChange(next)` as for Select, plus `orientation` (`vertical` default, `horizontal`) and `size` (`regular` default, `small`, `mini`). On macOS it is AppKit radio buttons (`NSButton`) in a stack with the radio-group accessibility role, sized to its buttons unless a style sets a width or height; a click the parent does not accept snaps back. Windows draws WinUI's radio buttons, which have one size. Web uses HTML radio inputs; iOS and Android render the options as disabled text and report `E_UNSUPPORTED_PLATFORM`.
 
 ```tsx
 <Checkbox value={amend} onValueChange={setAmend}>Amend last commit</Checkbox>
@@ -58,26 +56,26 @@ On macOS, `Button` and `Checkbox` take their AppKit intrinsic size (from the lab
 
 Select and SegmentedControl use the same `SelectOption` array and controlled `value`/`onValueChange`. Values are unique strings, including an empty string if desired; labels are nonempty strings and may repeat. There is no implicit selection of the first option when the requested value is missing. A native selection callback reports only a validated value, and a parent that retains its current value retains that selection.
 
-`Switch` takes a boolean `value` and `onValueChange(next)`. It uses React Native's platform switch, an AppKit `NSSwitch` on macOS. Give it an `accessibilityLabel` and, when useful, an `accessibilityHint`.
+`Switch` takes a boolean `value` and `onValueChange(next)`. It uses React Native's platform switch, an AppKit `NSSwitch` on macOS, and WinUI's toggle switch on Windows. Give it an `accessibilityLabel` and, when useful, an `accessibilityHint`.
 
-`Select variant="borderless"` removes the popup bezel on macOS and web while keeping the native menu. The default variant keeps the standard presentation. Windows, iOS and Android show the selected option as disabled text and report `E_UNSUPPORTED_PLATFORM` through `onError` for the borderless variant.
+`Select variant="borderless"` removes the popup bezel on macOS, Windows and web while keeping the native menu. The default variant keeps the standard presentation. iOS and Android show the selected option as disabled text and report `E_UNSUPPORTED_PLATFORM` through `onError` for the borderless variant.
 
 | Control | macOS | Windows | iOS | Android | React Native Web |
 | --- | --- | --- | --- | --- | --- |
-| Button | AppKit | WinUI | Expo SwiftUI | Expo Compose | HTML button |
-| TextInput | AppKit | WinUI | RN TextInput | RN TextInput | HTML input |
-| Select | Popup | ComboBox | Menu picker | Inline choices | HTML select |
-| SegmentedControl | Segmented control | Unsupported | Segmented picker | Inline choices | Button group |
-| Switch | AppKit `NSSwitch` | RN Switch | RN Switch | RN Switch | RN Web Switch |
-| Checkbox | Checkbox (`NSButton` switch) | WinUI `CheckBox` | Unsupported | Unsupported | HTML checkbox |
-| RadioGroup | Radio buttons (`NSButton` radio) | Unsupported | Unsupported | Unsupported | HTML radio inputs |
-| Button `disclosure` | Disclosure button | Unsupported | Unsupported | Unsupported | `aria-expanded` button |
-| Button `symbol` | SF Symbol image | Unsupported | Unsupported | Unsupported | Unsupported |
-| Button `size` small/mini | Control size | Unsupported | Unsupported | Unsupported | Smaller text |
+| Button | AppKit | Drawn as WinUI | Expo SwiftUI | Expo Compose | HTML button |
+| TextInput | AppKit | RN TextInput in WinUI's box | RN TextInput | RN TextInput | HTML input |
+| Select | Popup | Drawn, with a WinUI menu | Menu picker | Inline choices | HTML select |
+| SegmentedControl | Segmented control | Drawn as WinUI | Segmented picker | Inline choices | Button group |
+| Switch | AppKit `NSSwitch` | Drawn as WinUI | RN Switch | RN Switch | RN Web Switch |
+| Checkbox | Checkbox (`NSButton` switch) | Drawn as WinUI | Unsupported | Unsupported | HTML checkbox |
+| RadioGroup | Radio buttons (`NSButton` radio) | Drawn as WinUI | Unsupported | Unsupported | HTML radio inputs |
+| Button `disclosure` | Disclosure button | Chevron button | Unsupported | Unsupported | `aria-expanded` button |
+| Button `symbol` | SF Symbol image | Segoe Fluent icon | Unsupported | Unsupported | Unsupported |
+| Button `size` small/mini | Control size | Smaller button | Unsupported | Unsupported | Smaller text |
 
-SegmentedControl `size` (`regular` default, `small`) and `distribution` (`fit` default: segments sized to their labels; `fill`: equal segments across the control's width) apply on macOS and web. iOS and Android pickers have one size and fill their frame, so they keep those defaults.
+SegmentedControl `size` (`regular` default, `small`) and `distribution` (`fit` default: segments sized to their labels; `fill`: equal segments across the control's width) apply on macOS, Windows and web. iOS and Android pickers have one size and fill their frame, so they keep those defaults.
 
-Android retains inline selection instead of promising a dropdown absent from the pinned backend. Its choices use native Compose buttons, which support disabled state; the pinned Compose Picker does not. Windows has no segmented-control backend and reports that limitation explicitly.
+Android retains inline selection instead of promising a dropdown absent from the pinned backend. Its choices use native Compose buttons, which support disabled state; the pinned Compose Picker does not.
 
 `getControlAvailability('button' | 'text-input' | 'select' | 'segmented-control' | 'checkbox' | 'radio-group')` is a synchronous capability query. Missing or unsupported controls report `SparkError` through `onError` (default `console.error`) and render a disabled fallback containing the current label/text. Runtime host failure also uses this callback. Framework error instructions are not inserted into the application UI. Invalid props throw a shared argument/option error during render; an error boundary can handle them. Optional Expo view implementations load only when their native module is present.
 
@@ -89,15 +87,15 @@ Validation includes mounted React tests for disabled controls, controlled input/
 
 Mobile applications using Button/Select install optional peer `@expo/ui@55.0.17` for Expo SDK 55. Compose requires a development build; the [shared Settings starter](universal-settings.md) includes `expo-dev-client`. Desktop and web do not load Expo UI. See [styling setup](styling.md) for optional Uniwind classes and theme configuration.
 
-On Windows, the package supplies React Native's Appearance native module. Use `Appearance.setColorScheme('dark')`, `'light'`, or `null` to follow the system. Native theme notifications update mounted WinUI controls without recreating their editors. Native theme acceptance remains pending; see [Windows issues](windows-issues.md#foundation-work--2026-09-15).
+On Windows, the package supplies React Native's Appearance native module. Use `Appearance.setColorScheme('dark')`, `'light'`, or `null` to follow the system. The title bar follows, and mounted controls change color without losing what was typed. A window's `appearance` option wins over it, and a contrast theme wins over both.
 
 `bun run test:ui` builds a packed kitchen-sink consumer with the test-only driver and exercises native hit targets, actions, text delegates and selection. `bun run test:universal` generates real mobile/Windows projects and bundles the Settings entry for all five targets. These are heavier integration checks than the focused tests above, and have not been rerun for this API change.
 
 The earlier API passed packed macOS Settings/kitchen-sink checks and iPhone 17 simulator interaction on September 13, 2026; web interaction and five-target bundle checks also passed then. That historical evidence does not validate the new controlled-input and adapter behavior. Full target interaction, focus/accessibility behavior and the SwiftUI picker's remount after selection still require acceptance. The pinned SwiftUI picker ignores an unchanged selected index, so Spark remounts it after a choice to honor a parent that retains its existing value.
 
-## Specialized macOS views
+## Specialized views
 
-Search, sidebar, split view, swipe actions, glass, SF Symbols, progress indicators, popovers, tables and sheets keep capability-specific subpaths. They expose named props and owned events, layout refs and `onError`; generated native components are private. Availability queries are synchronous and use the shared result: `getSearchAvailability`, `getSidebarAvailability`, `getSplitViewAvailability`, `getGlassAvailability`, `getSFSymbolAvailability`, `getSwipeActionsAvailability`, `getProgressIndicatorAvailability`, `getPopoverAvailability`, `getTableAvailability`, and `getSheetAvailability`. Unsupported hosts preserve ordinary view content/layout and report through `onError`. These native implementations currently target macOS; a missing implementation is not advertised as platform parity.
+Search, sidebar, split view, swipe actions, glass, SF Symbols, progress indicators, popovers, tables and sheets keep capability-specific subpaths. They expose named props and owned events, layout refs and `onError`; generated native components are private. Availability queries are synchronous and use the shared result: `getSearchAvailability`, `getSidebarAvailability`, `getSplitViewAvailability`, `getGlassAvailability`, `getSFSymbolAvailability`, `getSwipeActionsAvailability`, `getProgressIndicatorAvailability`, `getPopoverAvailability`, `getTableAvailability`, and `getSheetAvailability`. Unsupported hosts preserve ordinary view content/layout and report through `onError`. The descriptions below are for macOS. Windows has all of them too, with the differences under [On Windows](#on-windows).
 
 On macOS these views and the controls above follow their React layout direction, including one set by a `direction: "rtl"` style on an ancestor, and update when it changes. In right to left: the split view's sidebar sits on the right and pane widths are kept; `onResize` x positions stay measured from the left edge. Segments run from the right, while option order and values are unchanged. The search field's magnifier, text and cancel button mirror. Leading swipe actions sit on the right and are revealed by a leftward swipe; a direction change closes an open row. Directional SF Symbols (such as `chevron.forward`) mirror, and text fields align right.
 
@@ -129,7 +127,7 @@ import { SplitView } from '@legendapp/spark/ui/split-view';
 
 Sizes are in points along the split axis. `initialSize` seeds each pane when its ID first appears and when the orientation changes. Unspecified panes share the available space after the initial sizes and minima. When the container resizes after a drag, the last pane absorbs the change first. Earlier panes absorb the rest as each pane reaches its bounds. If the container cannot fit the minima, the panes compress proportionally. If every pane reaches its maximum before the container is full, the last pane fills the excess. `onResize(sizes)` reports the measured sizes in pane order on initial layout and as they change. Sizes are kept for the mounted split view. To restore sizes across launches, supply your saved values as `initialSize`.
 
-Split views can nest in each other and within `SidebarSplitView`'s `content`. On Windows and other platforms, `SplitView` reports `E_UNSUPPORTED_PLATFORM` through `onError` and uses a React Native row or column with the supplied size hints and bounds. The fallback has static panes and no divider events.
+Split views can nest in each other and within `SidebarSplitView`'s `content`. On platforms other than macOS and Windows, `SplitView` reports `E_UNSUPPORTED_PLATFORM` through `onError` and uses a React Native row or column with the supplied size hints and bounds. The fallback has static panes and no divider events.
 
 `SidebarSplitView` under `/ui/split-view` uses named `sidebar` and `content` panes, rather than interpreting child positions. It retains width/minimum/collapsed settings and initial pane metrics. Title-bar customization is grouped:
 
@@ -150,7 +148,7 @@ A window whose `macos.startupSplitView` sets `waitsForReady` keeps its startup s
 
 An optional `list` pane adds AppKit's content-list column between sidebar and content (the Mail layout: mailboxes | messages | message) inside the same native split view, with `listWidth` and `listMinWidth`. Prefer it over nesting a second `SidebarSplitView` in `content`: a nested split only learns its frame after the outer split's metrics round-trip through React, so every outer divider drag resizes it a commit late and its panes tear. Sidebar and list hold their widths when the window resizes; the content column absorbs the change. `onResize` adds `listWidth`, `listHeight`, `listX` and `listY` (zero without a list).
 
-An optional `inspector` pane adds AppKit's inspector split item after the content (the Xcode or Keynote layout), with `inspectorWidth` (default `inspectorMinWidth`) and `inspectorMinWidth` (default 220). Like the sidebar, the user and `toggleInspector:` (a menu item or toolbar button) can collapse it: `inspectorCollapsed` is applied only when its value changes, and `onInspectorCollapsedChange(collapsed)` reports only the collapses AppKit makes itself. The inspector holds its width when the window resizes. `onResize` adds `inspectorWidth`, `inspectorHeight`, `inspectorX` and `inspectorY` (zero while absent or collapsed). Off macOS the inspector renders after the content unless collapsed.
+An optional `inspector` pane adds AppKit's inspector split item after the content (the Xcode or Keynote layout), with `inspectorWidth` (default `inspectorMinWidth`) and `inspectorMinWidth` (default 220). Like the sidebar, the user and `toggleInspector:` (a menu item or toolbar button) can collapse it: `inspectorCollapsed` is applied only when its value changes, and `onInspectorCollapsedChange(collapsed)` reports only the collapses AppKit makes itself. The inspector holds its width when the window resizes. `onResize` adds `inspectorWidth`, `inspectorHeight`, `inspectorX` and `inspectorY` (zero while absent or collapsed). On mobile and web the inspector renders after the content unless collapsed.
 
 ```tsx
 const [inspectorCollapsed, setInspectorCollapsed] = useState(true);
@@ -164,7 +162,7 @@ AppKit can collapse the sidebar itself (View > Hide Sidebar, the sidebar toolbar
 
 `onResize` reports owned pane dimensions, each pane's origin in split-view coordinates (`sidebarX`/`sidebarY`, `contentX`/`contentY`, `listX`/`listY`, `inspectorX`/`inspectorY`; exported as `SidebarSplitViewPaneOrigins`), total `height`, and `phase: 'provisional' | 'ready'`. Panes are laid out at those origins, so `measure()` matches the screen once React layout catches up; a pane's content stays at its AppKit position even while a commit still carries an older origin. Both phases update layout. Zero dimensions remain zero, so collapsed panes cannot inherit stale sizes. Initial metrics are a mount-time hint; readiness comes from native layout. Title-bar overlay colors use `#RRGGBB` or `#RRGGBBAA`, with opacity in `[0, 1]` (default 1 when an overlay is supplied). Application-specific chrome presets are not exported.
 
-`ProgressIndicator` under `/ui/progress` is AppKit's `NSProgressIndicator` for loading states: `variant` `bar` (default) or `spinner`, `size` (`regular` default, `small`; spinners also `mini`, since AppKit draws bars in two sizes) and `value` from 0 to 1 for determinate progress; an omitted or `null` value animates as indeterminate. A spinner takes its native size and a bar its native height (give it a width), unless a style sets them; `accessibilityLabel` names it. Values outside 0 to 1 throw during render. `getProgressIndicatorAvailability()` reports other platforms as unsupported; there the view keeps its layout and reports `E_UNSUPPORTED_PLATFORM`. For progress in a window toolbar, use a `progress` toolbar item (see the window docs).
+`ProgressIndicator` under `/ui/progress` is AppKit's `NSProgressIndicator` for loading states: `variant` `bar` (default) or `spinner`, `size` (`regular` default, `small`; spinners also `mini`, since AppKit draws bars in two sizes) and `value` from 0 to 1 for determinate progress; an omitted or `null` value animates as indeterminate. A spinner takes its native size and a bar its native height (give it a width), unless a style sets them; `accessibilityLabel` names it. Values outside 0 to 1 throw during render. `getProgressIndicatorAvailability()` reports mobile and web as unsupported; there the view keeps its layout and reports `E_UNSUPPORTED_PLATFORM`. For progress in a window toolbar, use a `progress` toolbar item (see the window docs).
 
 ```tsx
 import { ProgressIndicator } from '@legendapp/spark/ui/progress';
@@ -275,3 +273,37 @@ export const windows = createWindowsNavigator({
 - `SettingsRow` takes a `label`, optional `description` and `info` tooltip, and optional right-aligned control children. Supply accessibility labels and hints on custom controls.
 - `SettingsSwitchRow`, `SettingsSelectRow`, `SettingsSegmentedRow`, and `SettingsImageChoiceRow` take `value`, `onValueChange`, and optional `disabled`. The switch takes a boolean. The other rows take string values and `options`. Image choices take one React Native image `source` per option as its `image` field. Left and right arrows select a choice while its group has focus.
 - Keep values in the app's state. The settings UI applies platform colors and supplies labels and hints to its built-in controls.
+
+## On Windows
+
+Spark draws the controls and views with React Native views, in the colors, sizes and fonts of WinUI. Buttons, lists and dialogs work with the keyboard and Narrator, and follow light, dark and contrast themes, the accent color, transparency and the text size of Windows. Overlays (popovers, sheets and dialogs) need a surface around the window's content: the main window has one, and other windows get it from their `WindowProvider`, which fills its root.
+
+| View | What differs |
+| --- | --- |
+| `Select`, `SegmentedControl` with `fill` | 240 wide unless a style sets a width. |
+| `Sidebar`, `Table` | Need the optional peer `@legendapp/list` 3.7.3 or later. Without it they report `missing-module` and show their rows as plain text. Rows are at least 32 high. Arrow keys, Home, End and Page Up/Down move between rows, and Ctrl and Shift take the place of ⌘ and ⇧. |
+| `Sidebar` | Typing goes to a row, and Left and Right close and open it. A right-clicked row gets no outline unless `contextMenuTargetId` names it. The `windows` option adds `dragSource`, `onRowKeyDown` (F2 and Delete) and `selectionFollowsFocus`; other platforms reject it. |
+| `SidebarSplitView` | `titleBar`, `contentGlassUnderSidebar`, `initialPaneMetrics` and `startupPending` have no effect, because the title bar is above the split. Dividers also move with the arrow keys, and Enter hides or shows the sidebar and the inspector. |
+| `Popover` | Stays inside its window. A click in another window leaves it open. |
+| `Sheet` | A card over the dimmed window. `style` styles the card. |
+| `SwipeActions` | A right-click opens a menu with the actions, because rows don't swipe with a mouse. |
+| `GlassView` | A plain surface in the color of menus. |
+| `SFSymbol`, `symbol` | The Segoe Fluent icon with that meaning, for the symbols Spark knows. Some are drawn with the optional peer `react-native-svg`. Others report `E_NOT_FOUND`. |
+| `ProgressIndicator` | A bar has one height. |
+
+The window draws the content of a `Popover` or `Sheet`, so that content only sees the React contexts outside the nearest `WindowProvider`. Put your own providers around the `WindowProvider`, or inside `content`.
+
+`@legendapp/spark/ui/windows` has the pieces for controls of your own: `useWindowsTheme` and `useWindowsColors` for WinUI's colors, `windowsType` and `windowsRadius`, `Icon`, `Press` (hover, tooltip and right-click), `Slider`, `Spinner`, `Dialog`, `TabScope` (Tab goes around inside it), `handlesKeys`, `holdKeys` and `getPressedModifiers`. `presentDialog` opens a dialog from code:
+
+```tsx
+import { Dialog, presentDialog } from '@legendapp/spark/ui/windows';
+
+const choice = await presentDialog('main', 'cancel', close => (
+  <Dialog title="Delete the project?" onCancel={() => close('cancel')} buttons={[
+    { label: 'Delete', accent: true, onPress: () => close('delete') },
+    { label: 'Cancel', onPress: () => close('cancel') },
+  ]} />
+));
+```
+
+It resolves with the second argument if the window closes first. On other platforms the views and hooks throw `E_UNSUPPORTED_PLATFORM` and `presentDialog` rejects with it, so use them in `.windows.tsx` files.

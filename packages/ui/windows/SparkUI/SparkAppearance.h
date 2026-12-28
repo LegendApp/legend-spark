@@ -4,10 +4,9 @@
 
 namespace winrt::SparkUI {
 namespace React = Microsoft::ReactNative;
-// Per React host, shared by all its XAML islands. No application-level XAML
-// RequestedTheme mutation: WinUI does not allow changing that after startup.
+// Per React host. No application-level XAML RequestedTheme mutation: WinUI does
+// not allow changing that after startup.
 inline React::ReactPropertyId<int32_t> ThemePreference() { return {L"Spark.UI", L"ThemePreference"}; }
-inline React::ReactNotificationId<int32_t> ThemeChanged() { return {L"Spark.UI", L"ThemeChanged"}; }
 inline int32_t SystemTheme() {
   auto foreground = Windows::UI::ViewManagement::UISettings().GetColorValue(Windows::UI::ViewManagement::UIColorType::Foreground);
   return (5 * foreground.G + 2 * foreground.R + foreground.B) > 8 * 128 ? 1 : 0;
@@ -40,7 +39,6 @@ struct SparkAppearance : std::enable_shared_from_this<SparkAppearance> {
         auto theme = EffectiveTheme(self->context);
         if (self->lastTheme == theme) return;
         self->lastTheme = theme;
-        self->context.Notifications().SendNotification(ThemeChanged(), nullptr, theme);
         self->context.EmitJSEvent(L"RCTDeviceEventEmitter", L"appearanceChanged", React::JSValueObject{{"colorScheme", theme ? "dark" : "light"}});
       }
     });

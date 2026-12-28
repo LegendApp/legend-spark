@@ -100,7 +100,7 @@ React Native Windows has no patch file. Spark's Metro configuration puts these v
 | Component | What Spark fixes |
 | --- | --- |
 | `Text` | Text wraps again when its width changes. Padding and corners work. The default font is Segoe UI Variable, and Mac system font names use the matching Windows font. Text of size 0 no longer ends the app. |
-| `Pressable` | Narrator can press it, change its state, and call it by the text inside. |
+| `Pressable` | Narrator can press it, change its state, and call it by the text inside. It takes the keyboard when the mouse goes down, not after `onPress`. |
 | `ScrollView` | Hidden scroll bars stay hidden, and a bar appears when the content grows. |
 | `TextInput` | Quickly typed letters aren't lost, line ends are `\n`, Enter submits the whole text, and right padding is kept. |
 

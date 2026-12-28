@@ -41,7 +41,7 @@ test("a spinner takes its native size and a bar its native height, unless a styl
 });
 
 test("other platforms keep the view's layout and report the progress indicator as unsupported", async () => {
-  for (const os of ["windows", "ios", "android", "web"]) {
+  for (const os of ["ios", "android", "web"]) {
     platform.OS = os; const onError = vi.fn();
     expect(getProgressIndicatorAvailability()).toEqual({ available: false, reason: "unsupported-platform" });
     await mount(React.createElement(ProgressIndicator, { value: 0.5, style: { width: 100 }, onError }));

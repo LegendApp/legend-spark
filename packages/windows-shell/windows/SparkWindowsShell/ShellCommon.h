@@ -76,6 +76,20 @@ inline std::string WindowIdOf(HWND hwnd) {
   return id;
 }
 
+/** The host notes each window's `appearance` option on it. This one is for any thread. */
+inline std::string WindowAppearanceOf(std::string const &id) {
+  struct Search { std::wstring name; INT_PTR theme; } search{windowProperty + std::wstring(to_hstring(id)), 0};
+  EnumWindows([](HWND hwnd, LPARAM param) -> BOOL {
+    auto &target = *reinterpret_cast<Search *>(param);
+    DWORD process;
+    GetWindowThreadProcessId(hwnd, &process);
+    if (process != GetCurrentProcessId() || !GetPropW(hwnd, target.name.c_str())) return TRUE;
+    target.theme = reinterpret_cast<INT_PTR>(GetPropW(hwnd, L"Spark.WindowTheme"));
+    return FALSE;
+  }, reinterpret_cast<LPARAM>(&search));
+  return search.theme == 1 ? "light" : search.theme == 2 ? "dark" : "";
+}
+
 inline Windowing::AppWindow AppWindowOf(HWND hwnd) { return Windowing::AppWindow::GetFromWindowId(Microsoft::UI::GetWindowIdFromWindow(hwnd)); }
 inline double ScaleOf(HWND hwnd) { return GetDpiForWindow(hwnd) / static_cast<double>(USER_DEFAULT_SCREEN_DPI); }
 

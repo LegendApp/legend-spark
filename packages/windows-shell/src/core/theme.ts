@@ -95,14 +95,14 @@ export function opaque(color: string, background: string): string {
 }
 
 /** The type ramp. Text under 20 units uses the Small optical size and larger text the Display one, as WinUI does. */
-export const type = {
+export const windowsType = {
   caption: { fontFamily: fonts.small, fontSize: 12, lineHeight: 16 },
   body: { fontFamily: fonts.interface, fontSize: 14, lineHeight: 20 },
   bodyStrong: { fontFamily: fonts.interface, fontSize: 14, fontWeight: "600", lineHeight: 20 },
   subtitle: { fontFamily: fonts.display, fontSize: 20, fontWeight: "600", lineHeight: 28 },
   title: { fontFamily: fonts.display, fontSize: 28, fontWeight: "600", lineHeight: 36 },
 } as const;
-export const radius = { control: 4, overlay: 8 } as const;
+export const windowsRadius = { control: 4, overlay: 8 } as const;
 
 /** The colors `PlatformColor` gives, by AppKit's names for code shared with macOS and by WinUI's. */
 export const platformColorNames: Readonly<Record<string, keyof WindowsColors>> = {

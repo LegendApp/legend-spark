@@ -17,6 +17,9 @@
 - [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
 - windows: Windows apps get fixes for React Native Windows 0.83.2 while they run: a drag that leaves the window keeps getting moves and its release, a text field that fails to draw no longer ends the app, and Chinese, Japanese and Korean text each uses its own font. With any other version Spark leaves them out and logs a warning.
 - [Behavior change] windows: On Windows, `Text`, `TextInput`, `Pressable` and `ScrollView` from React Native are Spark's own versions, which fix what React Native Windows gets wrong. Text wraps again when its width changes, and uses the Windows 11 fonts, also for Mac font names. Narrator can press a `Pressable`, which is named after its text. Text fields keep quickly typed letters. See [React Native on Windows](docs/external-libraries.md#react-native-on-windows).
+- [Behavior change] ui: On Windows, Spark draws its controls with React Native views in WinUI's look, and no longer hosts XAML controls. They follow light, dark and contrast themes and the accent color, work with the keyboard and Narrator, and fit their labels. `RadioGroup`, `SegmentedControl`, disclosure buttons, `symbol`, `size`, borderless `Select`, colored `TextInput`s, `maxLength={0}` and `blur()` now work there.
+- [Behavior change] ui: `Sidebar`, `SidebarSplitView`, `SplitView`, `Table`, `Popover`, `Sheet`, `ProgressIndicator`, `SwipeActions`, `SFSymbol`, `GlassView` and `TextInputSearch` work on Windows, and their `get*Availability()` says so. `Sidebar` and `Table` need the optional peer `@legendapp/list`. See [On Windows](docs/ui.md#on-windows).
+- windows: On Windows, a window's title bar follows `Appearance.setColorScheme`.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
 - ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).
@@ -30,10 +33,12 @@ Everything here is for macOS unless it says otherwise.
 - `@legendapp/spark/files`: `listEntries(path)` with `DirectoryEntryInfo`, which is `list` with each entry's type; `FileInfo.identity`; and `trash(path, { expectedIdentity })` with `TrashOptions`, which leaves a file alone if it was replaced since the app read it. Also on Windows and iOS.
 - `Sidebar`: `onPressStart` with `SidebarPressStartEvent`; `onContextMenu`; `contextMenuTargetId`; `contextHighlightEnabled`; `onFileDrop` with `SidebarFileDropEvent`; `listStyle="inset"`; and `SidebarItem` children beside `items`.
 - `Sidebar` items: `symbol`, `symbolColor`, `symbolSize`, `color`, `indent`, `disclosure` and `disclosureColor`.
+- `Sidebar`: `windows` with `SidebarWindowsOptions` and `SidebarRowKeyEvent` (Windows): `dragSource`, `onRowKeyDown` and `selectionFollowsFocus`.
 - `SidebarSplitView`: `contentGlassTint`, `contentGlassUnderSidebar`, `sharedGlassTint`, `dividerColor` and `startupPending`.
 - `@legendapp/spark/dialogs`: `destructive` on `MessageDialogButton` and `ConfirmOptions`, and `@legendapp/spark/context-menu`: `destructive` on action items (macOS, iOS). They mark a choice that deletes or discards something in red. Windows accepts them and draws a normal button or item.
 - Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
 - Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
+- `@legendapp/spark/ui/windows` (Windows): WinUI's colors, type and icons, and the pieces for controls and dialogs of your own, such as `useWindowsTheme`, `Press`, `Slider`, `Dialog` and `presentDialog`.
 - `@legendapp/spark/ios` (iOS): `getDocumentsDirectory`, `getTrashDirectory`, `toSandboxPath`, `fromSandboxPath` and `isImportedCopy` for the app's own folders, and `registerFileProvider` with `FileProvider` and `FileProviderEntry`, and `registerProcessProvider` with `ProcessProvider`, which bring files and programs from another computer.
 - `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
 

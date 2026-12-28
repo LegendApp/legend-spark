@@ -11,7 +11,7 @@ const { characters, focus, native, raw, sent } = vi.hoisted(() => {
   const focus = new Map<string, string>(), characters = { current: ["", ""] };
   const rules = new Map<string, { rules: { key: string }[]; capture: boolean }>();
   const native = {
-    appearance: {} as object, modifiers: 0, monitoring: false, rules,
+    appearance: {} as object, scheme: "light", modifiers: 0, monitoring: false, rules,
     getMissingFixes: vi.fn(() => "Left out"),
     getTheme: () => JSON.stringify(native.appearance),
     getModifiers: () => native.modifiers,
@@ -22,7 +22,7 @@ const { characters, focus, native, raw, sent } = vi.hoisted(() => {
   };
   return { characters, focus, native, raw: listeners(), sent: listeners() };
 });
-vi.mock("react-native", () => ({ NativeEventEmitter: class { addListener = sent.add; }, TurboModuleRegistry: { get: () => native }, codegenNativeComponent: (name: string) => name }));
+vi.mock("react-native", () => ({ Appearance: { addChangeListener: (listener: Listener) => sent.add("appearance", listener), getColorScheme: () => native.scheme }, NativeEventEmitter: class { addListener = sent.add; }, TurboModuleRegistry: { get: () => native }, codegenNativeComponent: (name: string) => name }));
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Core/RawEventEmitter", () => ({ default: { addListener: raw.add } }));
 const warn = vi.hoisted(() => vi.spyOn(console, "warn").mockImplementation(() => {}));
 
@@ -80,6 +80,10 @@ test("a window's theme follows Windows and its own appearance, except in a contr
   vi.spyOn(console, "error").mockImplementation((...args) => { if (!String(args[0]).startsWith("react-test-renderer is deprecated")) original(...args); });
   let rendered: any;
   await act(async () => { rendered = create(React.createElement(WindowAppearanceContext.Provider, { value: "dark" }, React.createElement(Probe))); });
+  expect(theme).toMatchObject({ dark: true, colors: themes.dark });
+  await act(async () => { rendered.update(React.createElement(Probe)); });
+  expect(theme!.dark).toBe(false);
+  native.scheme = "dark"; await act(async () => { sent.emit("appearance"); });
   expect(theme).toMatchObject({ dark: true, colors: themes.dark });
   native.appearance = { ...defaultAppearance, highContrast: true };
   await act(async () => { sent.emit("sparkWindowsTheme"); });

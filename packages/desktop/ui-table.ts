@@ -1,1 +1,1 @@
-export * from "@legendapp/spark-ui/src/table/index.tsx";
+export * from "@legendapp/spark-ui/src/table";

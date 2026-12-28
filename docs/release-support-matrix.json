@@ -2832,15 +2832,17 @@
       "path": "./ui/split-view",
       "sourceTarget": "./ui-split-view.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -2853,12 +2855,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -2882,8 +2884,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/appkit-split-view/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -2901,15 +2902,17 @@
       "path": "./ui/sidebar",
       "sourceTarget": "./ui-sidebar.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -2922,12 +2925,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -2951,8 +2954,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/sidebar/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -3157,16 +3159,18 @@
       "path": "./ui/glass",
       "sourceTarget": "./ui-glass.ts",
       "kind": "ui",
-      "scope": "macos-and-ios",
+      "scope": "desktop-and-ios",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
         "macos",
+        "windows",
         "ios"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3179,12 +3183,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-tested",
@@ -3208,8 +3212,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/glass-effect-view/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/glass-effect-view/index.ios.tsx"
@@ -3227,15 +3230,17 @@
       "path": "./ui/progress",
       "sourceTarget": "./ui-progress.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/ui-progress.test.ts"
+          "tests/ui-progress.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3248,12 +3253,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -3277,8 +3282,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/progress/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -3296,15 +3300,17 @@
       "path": "./ui/popover",
       "sourceTarget": "./ui-popover.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/ui-popover.test.ts"
+          "tests/ui-popover.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3317,12 +3323,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -3346,8 +3352,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/popover/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -3365,15 +3370,17 @@
       "path": "./ui/sheet",
       "sourceTarget": "./ui-sheet.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/ui-sheet.test.ts"
+          "tests/ui-sheet.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3386,12 +3393,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -3415,8 +3422,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/sheet/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -3434,15 +3440,17 @@
       "path": "./ui/table",
       "sourceTarget": "./ui-table.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/ui-table.test.ts"
+          "tests/ui-table.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3455,12 +3463,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -3484,8 +3492,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/table/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -3503,15 +3510,17 @@
       "path": "./ui/swipe",
       "sourceTarget": "./ui-swipe.ts",
       "kind": "ui",
-      "scope": "macos-only",
+      "scope": "desktop-only",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
-        "macos"
+        "macos",
+        "windows"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/ui-specialized.test.ts"
+          "tests/ui-specialized.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3524,12 +3533,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-applicable",
@@ -3553,8 +3562,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/swipe-actions/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/index.ios.tsx"
@@ -3572,16 +3580,18 @@
       "path": "./ui/symbol",
       "sourceTarget": "./ui-symbol.ts",
       "kind": "ui",
-      "scope": "macos-and-ios",
+      "scope": "desktop-and-ios",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
         "macos",
+        "windows",
         "ios"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3594,12 +3604,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-tested",
@@ -3623,8 +3633,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/sf-symbol/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/sf-symbol/index.ios.tsx"
@@ -3642,16 +3651,18 @@
       "path": "./ui/search",
       "sourceTarget": "./ui-search.ts",
       "kind": "ui",
-      "scope": "macos-and-ios",
+      "scope": "desktop-and-ios",
       "provider": "@legendapp/spark-ui",
       "intendedTargets": [
         "macos",
+        "windows",
         "ios"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/sdk-api.test.ts"
+          "tests/sdk-api.test.ts",
+          "tests/ui-windows.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -3664,12 +3675,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md"
           },
           "windows-x64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
           },
           "windows-arm64": {
-            "status": "not-applicable",
-            "reason": "macOS-only provider; other targets are outside this API contract."
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
           },
           "ios": {
             "status": "not-tested",
@@ -3693,8 +3704,7 @@
           "packages/ui/macos/"
         ],
         "windows": [
-          "packages/ui/windows/",
-          "packages/ui/src/index.windows.tsx"
+          "packages/ui/src/text-input-search/index.windows.tsx"
         ],
         "ios": [
           "packages/ui/src/text-input-search/index.ios.tsx"
@@ -3706,6 +3716,66 @@
           "packages/ui/src/index.web.tsx",
           "packages/ui/uniwind.web.ts"
         ]
+      }
+    },
+    {
+      "path": "./ui/windows",
+      "sourceTarget": "./ui-windows.ts",
+      "kind": "ui",
+      "scope": "windows-only",
+      "provider": "@legendapp/spark-windows-shell",
+      "intendedTargets": [
+        "windows"
+      ],
+      "relatedCatalogCases": [],
+      "verification": {
+        "unitTests": [
+          "tests/ui-windows.test.ts"
+        ],
+        "portableCommand": "bun run test",
+        "platformAcceptance": {
+          "macos-arm64": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "macos-x64": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "windows-x64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
+          },
+          "windows-arm64": {
+            "status": "not-tested",
+            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
+          },
+          "ios": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "android": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          },
+          "web": {
+            "status": "not-applicable",
+            "reason": "Windows-only provider; other targets are outside this API contract."
+          }
+        }
+      },
+      "providerSources": [
+        "packages/windows-shell/package.json"
+      ],
+      "platformSourceEvidence": {
+        "macos": [],
+        "windows": [
+          "packages/windows-shell/windows/",
+          "packages/windows-shell/src/public.windows.ts"
+        ],
+        "ios": [],
+        "android": [],
+        "web": []
       }
     },
     {

@@ -33,6 +33,12 @@ struct WindowThemeProps : implements<WindowThemeProps, React::IComponentProps> {
 };
 struct WindowThemeState : implements<WindowThemeState, Windows::Foundation::IInspectable> {
   Composition::Theme theme{nullptr};
+  std::string windowId;
+  BOOL dark = FALSE;
+  /** The host only knows Windows' setting and the window's `appearance`, not the app's `Appearance.setColorScheme`. */
+  void ShowTitleBar() const {
+    if (const auto hwnd = FindShellWindow(windowId)) DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &dark, sizeof(dark));
+  }
 };
 /**
  * Views only point to their theme. The one with the keyboard still uses it after its window is gone, so a theme is never
@@ -65,7 +71,10 @@ inline void RegisterWindowTheme(React::IReactPackageBuilder const &package) {
       // The window hands its own theme down whenever it changes, and this one replaces it again.
       view.ThemeChanged([state](Windows::Foundation::IInspectable const &sender, auto const &) {
         const auto changed = sender.as<Composition::ComponentView>();
-        if (state->theme && changed.Theme() != state->theme) changed.Theme(state->theme);
+        if (!state->theme || changed.Theme() == state->theme) return;
+        changed.Theme(state->theme);
+        state->ShowTitleBar();
+        Shell::Get().Emit(L"sparkWindowsTheme", {});
       });
       // After a click React Native draws no focus rectangle until Tab, not even around what the arrow keys reach.
       view.GettingFocus([entered = false](auto const &, React::GettingFocusEventArgs const &args) mutable {
@@ -87,6 +96,9 @@ inline void RegisterWindowTheme(React::IReactPackageBuilder const &package) {
       const auto theme = ThemeFor(view.ReactContext(), props->colors, props->dark);
       if (theme == state->theme) return;
       state->theme = theme;
+      state->windowId = props->windowId;
+      state->dark = props->dark;
+      state->ShowTitleBar();
       HeldPointer::SetView(props->windowId, view.as<Composition::ComponentView>());
       view.as<Composition::ComponentView>().Theme(theme);
     });

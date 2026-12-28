@@ -2,8 +2,9 @@ import { useState, type ReactNode } from "react";
 import { View, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl } from "../control";
-import { appearance, callback, finite, macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { finite, macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativeSplitView from "./SidebarSplitViewNativeComponent";
+import { dividerColors, metrics, present, validateSidebarSplit } from "./validation";
 export type SidebarSplitViewAppearance = "system" | "light" | "dark";
 export type SidebarSplitViewTitlebarMaterial = "none" | "glass" | "titlebar" | "headerView" | "hudWindow" | "sidebar" | "windowBackground";
 export interface SidebarSplitViewPaneMetrics { contentHeight: number; contentWidth: number; sidebarHeight: number; sidebarWidth: number; listHeight?: number; listWidth?: number; inspectorHeight?: number; inspectorWidth?: number }
@@ -58,50 +59,12 @@ export interface SidebarSplitViewProps extends Omit<SpecializedViewProps, "child
   onInspectorCollapsedChange?: (collapsed: boolean) => void;
 }
 export function getSplitViewAvailability() { return macosViewAvailability("SidebarSplitView"); }
-function metrics(value: SidebarSplitViewPaneMetrics) {
-  if (!value || typeof value !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Expected pane metrics");
-  for (const key of ["contentHeight", "contentWidth", "sidebarHeight", "sidebarWidth"] as const) finite(value[key], key);
-  for (const key of ["listHeight", "listWidth", "inspectorHeight", "inspectorWidth"] as const) if (value[key] !== undefined) finite(value[key], key);
-}
 const paneKeys = ["contentHeight", "contentWidth", "sidebarHeight", "sidebarWidth", "listHeight", "listWidth", "inspectorHeight", "inspectorWidth", "sidebarX", "sidebarY", "contentX", "contentY", "listX", "listY", "inspectorX", "inspectorY"] as const;
 const originKeys = ["sidebarX", "sidebarY", "contentX", "contentY", "listX", "listY", "inspectorX", "inspectorY"] as const;
-function keys(value: unknown, allowed: readonly string[]) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new SparkError("E_INVALID_ARGUMENT", "Expected title-bar options");
-  for (const key of Object.keys(value)) if (!allowed.includes(key)) throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown title-bar option: ${key}`);
-}
-const hex = (value: unknown) => typeof value === "string" && /^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value);
-function dividerColors(value?: SidebarSplitViewDividerColor) {
-  if (value === undefined || hex(value)) return [value as string | undefined, undefined];
-  if (value && typeof value === "object" && hex(value.light) && hex(value.dark) && Object.keys(value).length === 2) return [value.light, value.dark];
-  throw new SparkError("E_INVALID_ARGUMENT", "Expected a #RRGGBB or #RRGGBBAA divider color, or { light, dark }");
-}
-function overlay(value?: SplitViewTitleBarOverlay) {
-  if (value === undefined) return;
-  keys(value, ["color", "opacity"]);
-  if (!hex(value.color)) throw new SparkError("E_INVALID_ARGUMENT", "Expected #RRGGBB or #RRGGBBAA title-bar color");
-  if (value.opacity !== undefined) finite(value.opacity, "overlay opacity", 0, 1);
-}
 export function SidebarSplitView({ sidebar, content, contentGlassTint, contentGlassUnderSidebar, sharedGlassTint, list, children, appearance: theme = "system", contentMinWidth = 320, sidebarMinWidth = 180, sidebarWidth, listMinWidth = 240, listWidth, inspector, inspectorMinWidth = 220, inspectorWidth, inspectorCollapsed = false, sidebarCollapsed = false, initialPaneMetrics, titleBar = {}, dividerColor, onResize, onSidebarCollapsedChange, onInspectorCollapsedChange, ref, onError, ...props }: SidebarSplitViewProps) {
-  appearance(theme); finite(contentMinWidth, "minimum content width"); finite(sidebarMinWidth, "minimum sidebar width"); finite(listMinWidth, "minimum list width");
-  if (sidebarWidth !== undefined) finite(sidebarWidth, "sidebar width", sidebarMinWidth);
-  if (listWidth !== undefined) finite(listWidth, "list width", listMinWidth);
-  finite(inspectorMinWidth, "minimum inspector width");
-  if (inspectorWidth !== undefined) finite(inspectorWidth, "inspector width", inspectorMinWidth);
-  const present = (pane: ReactNode) => pane !== undefined && pane !== null && typeof pane !== "boolean" && pane !== "";
-  const hasList = present(list), hasInspector = present(inspector);
-  if (typeof inspectorCollapsed !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "inspectorCollapsed must be a boolean");
-  if (typeof sidebarCollapsed !== "boolean" || children !== undefined) throw new SparkError("E_INVALID_ARGUMENT", "Use named sidebar/content panes and a boolean collapsed state");
-  if (initialPaneMetrics !== undefined) metrics(initialPaneMetrics);
-  keys(titleBar, ["content", "sidebar"]);
-  if (titleBar.content !== undefined) { keys(titleBar.content, ["height", "material", "overlay"]); if (titleBar.content.height !== undefined) finite(titleBar.content.height, "title-bar height"); }
-  if (titleBar.sidebar !== undefined) keys(titleBar.sidebar, ["overlay"]);
-  overlay(contentGlassTint);
-  overlay(sharedGlassTint);
-  overlay(titleBar.content?.overlay); overlay(titleBar.sidebar?.overlay);
+  validateSidebarSplit({ sidebar, content, appearance: theme, contentGlassTint, sharedGlassTint, children, contentMinWidth, sidebarMinWidth, sidebarWidth, listMinWidth, listWidth, inspectorMinWidth, inspectorWidth, inspectorCollapsed, sidebarCollapsed, initialPaneMetrics, titleBar, dividerColor, onResize, onSidebarCollapsedChange, onInspectorCollapsedChange });
+  const hasList = present(list), hasInspector = present(inspector), material = titleBar.content?.material ?? "none";
   const [dividerLight, dividerDark] = dividerColors(dividerColor);
-  const material = titleBar.content?.material ?? "none";
-  if (!["none", "glass", "titlebar", "headerView", "hudWindow", "sidebar", "windowBackground"].includes(material)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid title-bar material");
-  callback(onResize, "resize"); callback(onSidebarCollapsedChange, "sidebar collapsed change"); callback(onInspectorCollapsedChange, "inspector collapsed change");
   const control = useControl({ ref, onError }, getSplitViewAvailability());
   const [paneMetrics, setPaneMetrics] = useState<SidebarSplitViewPaneMetrics & Partial<SidebarSplitViewPaneOrigins> | undefined>(() => initialPaneMetrics ? { ...initialPaneMetrics } : undefined);
   function resize(event: NativeSyntheticEvent<SidebarSplitViewPaneMetrics & SidebarSplitViewPaneOrigins & { height: number; isLayoutReady: boolean }>) {
