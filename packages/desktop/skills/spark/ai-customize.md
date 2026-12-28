@@ -7,7 +7,7 @@ Exports: `@legendapp/spark/ai`, `/ai/codex`, `/customize`.
 - `/ai` runs the user's installed `claude` or `codex` command-line tools through Spark processes. Installing and logging in is the user's job; check `getAICommandAvailability()` first and explain what is missing.
 - Availability is advisory and never runs a prompt. Results are untrusted text: use `parseAIJson` / `extractJsonCandidate` and validate the shape yourself.
 - `/ai/codex` talks to Codex directly (`runCodexPrompt`, `cancelActiveCodexRuns`, `shutdownCodex`); call `shutdownCodex()` on app teardown. Prefer it over `runAITool({ tool: 'codex' })` when you need Codex-specific options (`developerInstructions`, `outputSchema`, `reasoningEffort`) or the thread/turn IDs; `runAITool` is a one-shot CLI call that works with either tool.
-- `/ai` needs Spark processes (macOS, Windows dev builds); availability reports both tools missing elsewhere. `/ai/codex` is macOS only (`E_UNSUPPORTED_PLATFORM` elsewhere). Neither runs on mobile/web.
+- `/ai` needs Spark processes (macOS and Windows); availability reports both tools missing elsewhere. `/ai/codex` is macOS only (`E_UNSUPPORTED_PLATFORM` elsewhere). Neither runs on mobile/web.
 
 ```ts
 import { getAICommandAvailability, parseAIJson, runAITool } from '@legendapp/spark/ai';

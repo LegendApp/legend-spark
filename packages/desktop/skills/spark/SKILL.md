@@ -24,7 +24,7 @@ Before writing code against a `@legendapp/spark/*` import, read the reference fo
 | Third-party libraries (camera, images, storage…), Spark errors and availability | [library-compat.md](library-compat.md) |
 | Running Claude/Codex CLIs, in-app customization | [ai-customize.md](ai-customize.md) |
 
-macOS is the shipped target; Windows is development-only; Files, dialogs, context menus, app events, open requests and a few others also run on iOS through optional Expo peers (`/ios` adds sandbox paths and providers). Other desktop APIs do not cover mobile/web beyond the Expo-shaped adapters.
+macOS is the shipped target; Windows is a preview; Files, dialogs, context menus, app events, open requests and a few others also run on iOS through optional Expo peers (`/ios` adds sandbox paths and providers). Other desktop APIs do not cover mobile/web beyond the Expo-shaped adapters.
 
 ## Create and develop
 
@@ -57,7 +57,7 @@ Follow pending-migration guidance; never stamp `.spark/version` to bypass it.
 
 `spark build` creates a standalone macOS `.app` with bundled JavaScript; `spark open` opens the last standalone build. `spark build --dev` creates the custom Debug runtime. `spark build --preview` uses production module selection in Debug. `spark build --platform ios --device <name or ID>` builds and installs an iOS Release app.
 
-Native macOS builds need full Xcode (license/first-launch setup and selected developer directory) and CocoaPods on PATH. Command Line Tools alone are insufficient. `spark package` prepares signing/notarization credentials on first use, then signs, notarizes, and creates the distribution archive. Follow the packaging guide for credentials, CI, and pending submissions. Windows uses `spark dev` and `spark build --dev`; do not promise Windows production output.
+Native macOS builds need full Xcode (license/first-launch setup and selected developer directory) and CocoaPods on PATH. Command Line Tools alone are insufficient. `spark package` prepares signing/notarization credentials on first use, then signs, notarizes, and creates the distribution archive. Follow the packaging guide for credentials, CI, and pending submissions. On Windows, `spark build` makes a standalone release and `spark package` an installer for the current user, both on the Windows PC itself. Installers are not signed; say so when you hand one over.
 
 ## Diagnose and upgrade
 

@@ -1,5 +1,4 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { readAppConfig } from "./project.ts";
 import { prepareUpdate } from "./updates.ts";
 import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, renameSync, openSync, closeSync, statSync, writeFileSync } from "node:fs";
@@ -9,7 +8,10 @@ import { credentials, notaryAuth, type Runner, type SigningCredentials } from ".
 import { run } from "./commands.ts";
 import { releaseAppExpectation, signApp, signingOrder, validateApp } from "./signing.ts";
 import { assertNoHomeFolder } from "./private-paths.ts";
-import { digest, readJson, stateFile, writeJson } from "./project.ts";
+import { digest, readAppConfig, readJson, stateFile, windowsIconFile, writeJson } from "./project.ts";
+import { architecture, projectPlatform } from "./platform.ts";
+import { installerFacts, installerScript, makeWindowsInstaller } from "./windows-installer.ts";
+import { windowsIcon } from "./windows-release.ts";
 
 function stageSourceMap(target: string, legacy: string, build: string, expectedHash: string, previousHash = expectedHash): string {
   for (const [source, hash] of [[target, previousHash], [legacy, previousHash], [build, expectedHash]] as const) {
@@ -32,10 +34,13 @@ function stageSourceMap(target: string, legacy: string, build: string, expectedH
 }
 
 type PackageState = { phase: "signed" | "submitting" | "submitted" | "accepted" | "complete"; stagedHash: string; archiveHash: string; mapHash?: string; submissionId?: string; output?: string; outputHash?: string };
-type Dependencies = { run: Runner; build: typeof build; credentials: (root: string) => Promise<SigningCredentials>; wait: (ms: number) => Promise<unknown>; prepareUpdate?: typeof prepareUpdate };
+type PackageResult = { pending: true; submissionId?: string } | { pending: false; output: string; update?: Awaited<ReturnType<typeof prepareUpdate>>; submissionId?: string };
+type Dependencies = { run: Runner; build: typeof build; credentials: (root: string) => Promise<SigningCredentials>; wait: (ms: number) => Promise<unknown>; makeInstaller?: typeof makeWindowsInstaller; prepareUpdate?: typeof prepareUpdate };
 const defaults: Dependencies = { run, build, credentials, wait: (ms) => sleep(ms) };
 
-export async function packageApp(root: string, options: { force?: boolean; submissionId?: string; waitMs?: number; runner?: boolean } = {}, dependencies: Dependencies = defaults) {
+export async function packageApp(root: string, options: { force?: boolean; submissionId?: string; waitMs?: number; runner?: boolean } = {}, dependencies: Dependencies = defaults): Promise<PackageResult> {
+  const windows = projectPlatform(root) === "windows";
+  if (windows && (options.submissionId || options.runner)) throw new Error("Windows installers aren't notarized: --submission-id and Runner packages are for macOS.");
   if (options.submissionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(options.submissionId)) throw new Error("Submission ID must be a UUID returned by Apple.");
   mkdirSync(stateFile(root, "packaging"), { recursive: true });
   const lock = stateFile(root, "package.lock");
@@ -57,11 +62,45 @@ export async function packageApp(root: string, options: { force?: boolean; submi
     }
     throw new Error(`Another packaging run owns this app (${lock}). Wait for it to finish; check the recorded PID before removing a stale lock.`);
   }
-  try { return await packageUnlocked(root, options, dependencies); }
+  try { return await (windows ? packageWindows : packageUnlocked)(root, options, dependencies); }
   finally { rmSync(lock, { force: true }); }
 }
 
-async function packageUnlocked(root: string, options: { force?: boolean; submissionId?: string; waitMs?: number; runner?: boolean }, deps: Dependencies) {
+/** One file that installs the release build for the user who runs it, without asking for an administrator. */
+async function packageWindows(root: string, options: { force?: boolean }, deps: Dependencies): Promise<PackageResult> {
+  const { expo } = readAppConfig(root), arch = architecture("windows");
+  // Before the build, which takes minutes.
+  const facts = installerFacts(expo, arch), file = windowsIconFile(root, expo);
+  const { app, releaseArtifacts } = await deps.build(root, "release", options.force);
+  if (!releaseArtifacts) throw new Error("The build has no verified JavaScript source map. Rebuild and retry packaging.");
+  const icon = file ? await windowsIcon(root, file) : undefined;
+  const script = installerScript(facts, { arch, icon: icon !== undefined });
+  const key = digest(JSON.stringify({ recipe: 1, app: releaseArtifacts.appHash, script, icon: icon && byteHash(icon) }));
+  const folder = stateFile(root, `packaging/${key}`), statePath = path.join(folder, "state.json"), stagedMap = path.join(folder, releaseMapName);
+  mkdirSync(folder, { recursive: true });
+  const safeName = `${expo.slug ?? expo.name}-${expo.version}-${arch}`.replace(/[^A-Za-z0-9._-]/g, "-");
+  const output = path.join(root, "dist", `${safeName}-setup.exe`);
+  const state: PackageState | undefined = existsSync(statePath) ? readJson(statePath) : undefined;
+  if (!options.force && state?.output === output && existsSync(output) && byteHash(readFileSync(output)) === state.outputHash) console.log("The installer is up to date.");
+  else {
+    if (!process.env.CI) assertNoHomeFolder(app);
+    const work = path.join(folder, "installer");
+    const installer = await (deps.makeInstaller ?? makeWindowsInstaller)(root, app, work, `${safeName}-setup`, { script, facts, icon });
+    if (artifactHash(app) !== releaseArtifacts.appHash) throw new Error("The release app changed while it was packed. Retry packaging after the other build finishes.");
+    if (!process.env.CI) assertNoHomeFolder(installer);
+    const buildMap = path.join(path.dirname(app), releaseMapName);
+    const mapHash = stageSourceMap(stagedMap, stagedMap, buildMap, releaseArtifacts.mapHash);
+    mkdirSync(path.dirname(output), { recursive: true });
+    renameSync(installer, output);
+    rmSync(work, { recursive: true, force: true });
+    writeJson(statePath, { phase: "complete", stagedHash: releaseArtifacts.appHash, archiveHash: byteHash(readFileSync(output)), mapHash, output, outputHash: byteHash(readFileSync(output)) } satisfies PackageState);
+  }
+  console.log(`Private source map: ${stagedMap}`);
+  console.log(`This installer is not signed: Windows warns people who download it that its publisher is unknown. Spark does not sign Windows apps yet.\n\nReady: ${output}`);
+  return { pending: false, output };
+}
+
+async function packageUnlocked(root: string, options: { force?: boolean; submissionId?: string; waitMs?: number; runner?: boolean }, deps: Dependencies): Promise<PackageResult> {
   const execute = deps.run;
   const identity = await deps.credentials(root);
   console.log(`Signing identity: ${identity.name}`);

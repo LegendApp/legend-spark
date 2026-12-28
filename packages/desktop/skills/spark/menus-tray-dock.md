@@ -81,4 +81,4 @@ await tray.remove();
 
 ## Platforms
 
-macOS: all surfaces. Windows (dev builds): app menu without icons/lifecycle/Help search, context menu, tray, Jump List. Check `getMenuAvailability(feature)` for macOS-only menu features. Mobile/web: none of these APIs.
+macOS: all surfaces. Windows (preview): app menu without icons/lifecycle/Help search, context menu, tray, Jump List. Check `getMenuAvailability(feature)` for macOS-only menu features. Mobile/web: none of these APIs.

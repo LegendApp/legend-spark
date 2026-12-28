@@ -40,8 +40,8 @@ Foundation DOM; actual WinRT delivery and activation remain unverified.
 2. Complete the manual OS checks below on x64 and ARM64, including Parallels,
    mixed-DPI displays, application reload, and another project using the prebuilt
    executable. Keep failed and unexecuted cases visible in exported reports.
-3. Standalone production builds, installation/signing, and updates are still
-   unimplemented. They were deferred from this internal development scope.
+3. Signing and updates are still unimplemented. Standalone builds and installers
+   exist; see [Windows installers](packaging.md#windows-installers).
 
 A source implementation is not a claim of complete behavioral parity. The
 platform differences and upstream limits below remain part of the API contract.

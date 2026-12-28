@@ -1,6 +1,8 @@
-# Packaging a macOS app
+# Packaging an app
 
-`spark package` builds a standalone release, signs it with your Developer ID Application identity, submits it to Apple for notarization, staples the ticket, and verifies the final ZIP. It writes the verified archive to `dist/`. It does not publish artifacts. Apps configured for updates also get a signed Sparkle feed; see [desktop updates](desktop-integrations.md#signed-application-updates).
+`spark package` makes the file you give to people: a signed and notarized ZIP on macOS, an [installer](#windows-installers) on Windows. The rest of this page is about macOS unless it says otherwise.
+
+On macOS it builds a standalone release, signs it with your Developer ID Application identity, submits it to Apple for notarization, staples the ticket, and verifies the final ZIP. It writes the verified archive to `dist/`. It does not publish artifacts. Apps configured for updates also get a signed Sparkle feed; see [desktop updates](desktop-integrations.md#signed-application-updates).
 
 In a newly created app:
 
@@ -125,3 +127,60 @@ The orchestration is covered by simulated signing/notarization tests for pending
 A real Developer ID-signed, notarized distribution has not yet been submitted or validated. That acceptance check requires an explicitly selected signing identity and notarization profile. Public prebuilt distribution, provisioning profiles, Sparkle update signing, and publishing remain separate work.
 
 See [Intel macOS targets](macos-intel.md) for architecture selection and dual-architecture Runner releases.
+
+## Windows installers
+
+Run the same command on Windows, on your own PC or in a virtual machine:
+
+```powershell
+npm run package
+```
+
+It makes a release build and one file that installs it, `dist/<slug>-<version>-<arch>-setup.exe`. The [native prerequisites](windows-slice.md#set-up-the-windows-machine) are those of development builds. `SPARK_WINDOWS_ARCH=x64` or `arm64` builds for the other processor; x64 apps also run on ARM64 PCs, more slowly.
+
+**Installers are not signed yet.** Windows warns people who download one that its publisher is unknown, and Smart App Control may block it. Spark says so after each package.
+
+### What the release build contains
+
+`npm run build` leaves the app in `.spark/products/windows-<arch>/release/<Name>/`, and `spark open` starts it. The folder runs on any Windows 10 (2004) or 11 PC with that processor, without Metro, Visual Studio or a separate runtime:
+
+- The program has the app's name, icon and version. The icon is `expo.icon`, or `windows.icon` (PNG or ICO) if Windows needs its own.
+- JavaScript is compiled to Hermes bytecode, and native modules the app never imports are left out, as on macOS.
+- Microsoft's C++ runtime is added where a file needs it. The build fails if a library is missing or for the wrong processor, because the app would still start on a PC with developer tools.
+- The project's ID, name, version and window settings are fixed. Environment variables and `--spark-context` can't change them.
+- The Windows App SDK's machine learning library is left out, with `onnxruntime.dll` and `DirectML.dll`, unless a native module links to it or names its classes.
+
+As on macOS, packaging stops if a file still contains your home folder's path, and the matching source map stays in `.spark/packaging/<key>/main.jsbundle.map`. Keep it private.
+
+Changing only JavaScript reuses the compiled native part. `--force` builds everything again.
+
+### What the installer does
+
+It installs for the current user in `%LOCALAPPDATA%\Programs\<Name>`, without asking for an administrator, and adds a Start menu entry and an optional desktop shortcut. All of it comes from `desktop.config.json`:
+
+```json
+{
+  "scheme": "my-notes",
+  "documentTypes": [
+    { "name": "Note", "contentTypes": ["com.example.note"], "extensions": ["mynote"] }
+  ],
+  "helpers": {
+    "notes": { "windows-x64": { "directory": "tools/x64", "executable": "notes.exe" } }
+  },
+  "windows": {
+    "publisher": "Example Company",
+    "installer": { "languages": ["en", "de", "pt-BR"], "commandLineTools": ["notes"] }
+  }
+}
+```
+
+- `documentTypes`: the app appears under "Open with" and in Settings > Default apps. It never makes itself the default. Windows knows files by `extensions`; Spark fills them in for common content types. A type with the content type `public.data` offers the app for every file.
+- `scheme`: links with these schemes open the app.
+- `windows.installer.languages`: Windows' own language selects one, and the first is the fallback. Available: `en`, `ar`, `bg`, `ca`, `cs`, `da`, `de`, `es`, `fi`, `fr`, `he`, `hu`, `is`, `it`, `ja`, `ko`, `lt`, `nb`, `nl`, `pl`, `pt`, `pt-BR`, `ru`, `sk`, `sl`, `sv`, `th`, `tr`, `uk`, `zh-Hans` and `zh-Hant`. The default is English.
+- `windows.installer.commandLineTools`: these `helpers` become commands in new terminals.
+
+A newer installer with the same `projectId` updates the app. It closes the running app first, which asks its quit guards, and swaps complete folders, so an update that fails leaves the old version working. `/VERYSILENT` installs without a window; if the app is open and won't quit, that ends with exit code 5 and changes nothing.
+
+Uninstalling removes all of the above. It then asks whether to delete the app's settings, credentials and other data in Spark's folders too; a silent uninstall keeps them. Folders the app chose itself stay.
+
+Spark makes the installer with [Inno Setup](https://jrsoftware.org/isinfo.php). It downloads one pinned version, checks its hash, and keeps it in `~/.spark/tools` without installing it. Inno Setup is free for commercial use too; its [license](https://jrsoftware.org/files/is/license.txt) asks for no notice in your app.

@@ -100,7 +100,7 @@ if (getDisplayAvailability().available) {
 
 ## Platforms
 
-macOS: shipped. Windows: development builds only; the same commands exist, `macos` groups reject and `windows` groups work. Mobile/web: not covered; do not call `/windows` from shared mobile code.
+macOS: shipped. Windows: preview; the same commands exist, `macos` groups reject and `windows` groups work. Mobile/web: not covered; do not call `/windows` from shared mobile code.
 
 Portable window chrome applies first; explicit `macos` fields then override the
 corresponding settings, including `macos.level` over `alwaysOnTop`. Contradictory

@@ -95,4 +95,4 @@ Await `waitForWatcher()` before edits and use `watch` to refresh visible results
 
 ## Platforms
 
-macOS: all. Windows (dev builds): files, dialogs and drag-drop have backends; `scanFiles` and dialog accessory controls are macOS-only; `/fff` has only `multiGrep`. iOS: `/files` and `/dialogs` work inside the app's container, except coordination, bookmarks, Quick Look, icons, the dialog checkbox and accessory controls; picked files are copied into Documents, and stored paths need `toSandboxPath` from `/ios`. Android/web: not covered; use Expo FileSystem / DocumentPicker there.
+macOS: all. Windows (preview): files, dialogs and drag-drop have backends; `scanFiles` and dialog accessory controls are macOS-only; `/fff` has only `multiGrep`. iOS: `/files` and `/dialogs` work inside the app's container, except coordination, bookmarks, Quick Look, icons, the dialog checkbox and accessory controls; picked files are copied into Documents, and stored paths need `toSandboxPath` from `/ios`. Android/web: not covered; use Expo FileSystem / DocumentPicker there.

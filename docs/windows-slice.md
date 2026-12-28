@@ -4,7 +4,7 @@ macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 
 Windows development is integrated into the spark CLI, starter, config plugin, host package, runtime registry, native compatibility checks, and Metro session. There is no separate client toolkit or source ZIP to install.
 
-The current scope is prebuilt and custom development builds on Windows x64 and ARM64 (including Windows on Apple Silicon Parallels). The Windows starter exercises the native host without installing the macOS SDK feature set. The existing `@legendapp/spark-native-greeting` fixture has a Windows implementation for testing the transition to a custom build. The SDK prebuilt profile includes desktop modules, Nitro, SQLite, WebView2, and secondary Hermes runtimes. Production builds and packaging remain outside this development scope. All Windows native implementations await compilation and acceptance.
+The current scope is prebuilt and custom development builds on Windows x64 and ARM64 (including Windows on Apple Silicon Parallels). The Windows starter exercises the native host without installing the macOS SDK feature set. The existing `@legendapp/spark-native-greeting` fixture has a Windows implementation for testing the transition to a custom build. The SDK prebuilt profile includes desktop modules, Nitro, SQLite, WebView2, and secondary Hermes runtimes. [Release builds and installers](packaging.md#windows-installers) use the same commands as macOS. All Windows native implementations await compilation and acceptance.
 
 **Validation:** typechecking, repository tests, packed Windows starter creation, repeated prebuild, development bundles, and native graph invalidation have passed on macOS. Windows native compilation, autolinking, launch, Hermes execution, and Fast Refresh still need a Windows run. A successful JavaScript bundle does not establish native support.
 
@@ -74,7 +74,7 @@ npx --no-install spark build --dev
 npm run dev
 ```
 
-Windows `spark build` without `--dev`, preview builds, and distribution packaging are intentionally unsupported. Native compilation must run on Windows. The selected target is stored in `desktop.config.json` as `"platforms": ["windows"]`; subsequent commands read that configuration. Universal projects preserve generated platform projects and configuration when switching targets.
+`spark build` without `--dev` makes a standalone release and `spark package` its [installer](packaging.md#windows-installers). Preview builds are intentionally unsupported. Native compilation must run on Windows. The selected target is stored in `desktop.config.json` as `"platforms": ["windows"]`; subsequent commands read that configuration. Universal projects preserve generated platform projects and configuration when switching targets.
 
 For a reusable generic SDK Spark Runner, run from the framework checkout:
 

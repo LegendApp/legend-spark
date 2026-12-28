@@ -53,4 +53,4 @@ If a global shortcut opens a window while another app is frontmost, show it with
 
 ## Platforms
 
-macOS: all. Windows (dev builds): all, with macOS key codes and modifier bits (bindings display `Ctrl`/`Win`). The command-only keys (`Home`, `End`, `PageUp`, `PageDown`, media keys, `Fn`/`CapsLock`) reject on other surfaces, and `Fn` never matches on Windows. Mobile/web: not covered.
+macOS: all. Windows (preview): all, with macOS key codes and modifier bits (bindings display `Ctrl`/`Win`). The command-only keys (`Home`, `End`, `PageUp`, `PageDown`, media keys, `Fn`/`CapsLock`) reject on other surfaces, and `Fn` never matches on Windows. Mobile/web: not covered.

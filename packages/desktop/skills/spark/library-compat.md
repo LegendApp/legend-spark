@@ -67,7 +67,7 @@ Synchronous subscriptions return `{ remove(): void }`; async registrations (`cre
 
 ## Platforms
 
-macOS: shipped. Windows: development builds; external library integrations are implemented in source but not yet verified on hardware. Mobile/web: Expo owns the runtime; Spark's desktop APIs don't apply there except the Expo-shaped adapters.
+macOS: shipped. Windows: preview; external library integrations are implemented in source but not yet verified on hardware. Mobile/web: Expo owns the runtime; Spark's desktop APIs don't apply there except the Expo-shaped adapters.
 
 Build metadata uses `nativeModules: true` as a marker, not a list of binding names;
 codegen owns those names. Remove unused `spark.pod`, `spark.platforms` and

@@ -30,6 +30,7 @@
 - windows: On Windows, every window that `openWindow` opens can draw a title bar, popovers and dialogs, also without a `WindowProvider` and when it shows the main window's component. A title with almost no room left goes away.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
+- cli: `spark build` makes standalone Windows releases for x64 and ARM64, and `spark package` an installer for them. Installers are not signed yet. See [Windows installers](docs/packaging.md#windows-installers).
 - windows: Windows apps keep drawing after the graphics driver restarts or the GPU is removed; before, their next text or picture ended them. The first window opens in the theme the app used last.
 - [Behavior change] webview: On Windows, web views keep their cookies and storage in the app's data folder instead of beside the program, where an update would delete them.
 - cli: Spark finds PowerShell from the Microsoft Store. Windows apps build again without `expo.windows` in their configuration and without Spark's file modules.
@@ -52,6 +53,7 @@ Everything here is for macOS unless it says otherwise.
 - Window options: `windows` with `WindowsWindowOptions` (Windows), also in `desktop.config.json`, for a title bar in WinUI's look with the app's menus, controls and a toolbar over Mica. `@legendapp/spark/windows/windows` has `addWindowsWindowListener`, `focusToolbarSearch` and `setToolbarItemText` for it. See [title bar on Windows](docs/api-window-contract.md#title-bar-on-windows).
 - `@legendapp/spark/ui/windows` (Windows): WinUI's colors, type and icons, and the pieces for controls and dialogs of your own, such as `useWindowsTheme`, `Press`, `Slider`, `Dialog` and `presentDialog`.
 - `@legendapp/spark/ios` (iOS): `getDocumentsDirectory`, `getTrashDirectory`, `toSandboxPath`, `fromSandboxPath` and `isImportedCopy` for the app's own folders, and `registerFileProvider` with `FileProvider` and `FileProviderEntry`, and `registerProcessProvider` with `ProcessProvider`, which bring files and programs from another computer.
+- `desktop.config.json` (Windows): `windows` with `icon`, `publisher`, `installer.languages` and `installer.commandLineTools`, typed as `WindowsConfiguration`; and `documentTypes[].extensions`.
 - `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
 
 ## 0.0.11
