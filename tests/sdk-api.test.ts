@@ -891,14 +891,18 @@ test("failed native menu updates do not commit proposed owner state", async () =
   await other.remove(); await menu.remove();
 });
 
-test("document requests decode paths once and reject malformed replay without leaking listeners", async () => {
+test("document requests decode paths once and skip malformed ones without losing the rest", async () => {
   handlers.set("NativeDesktopApp.pendingURLs", () => [{ type: "openFile", id: "f", url: "file:///tmp/a%2520%23.txt" }]);
   const events: unknown[] = [];
   const sub = await documents.subscribeToOpenRequests(event => events.push(event));
   expect(events).toEqual([{ type: "file", id: "f", path: "/tmp/a%20#.txt" }]);
   emit("NativeDesktopApp", "desktop", { type: "openFile", id: "bad", url: "file:///tmp/a?query=bad" }); expect(events).toHaveLength(1); sub.remove();
-  handlers.set("NativeDesktopApp.pendingURLs", () => [{ type: "openURL", id: "bad", url: 123 }]);
-  await expect(documents.subscribeToOpenRequests(() => {})).rejects.toMatchObject({ code: "E_INVALID_DATA" });
+  handlers.set("NativeDesktopApp.pendingURLs", () => [{ type: "openURL", id: "bad", url: 123 }, { type: "openURL", id: "good", url: "demo://good" }]);
+  const reported = vi.spyOn(console, "error").mockImplementation(() => {}), replayed: unknown[] = [];
+  const replay = await documents.subscribeToOpenRequests(event => replayed.push(event));
+  expect(replayed).toEqual([{ type: "url", id: "good", url: "demo://good" }]);
+  expect(reported).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
+  reported.mockRestore(); replay.remove();
   expect(subscriptions.get("NativeDesktopApp.desktop")?.size).toBe(0);
 });
 test("document request replay deduplicates even a busy live stream while the snapshot is pending", async () => {

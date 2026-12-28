@@ -26,3 +26,10 @@ test("local file URLs decode once and cannot hide foreign hosts or invalid paths
   expect(nativePath("file:///C:/space%20name/file", "windows")).toBe("C:\\space name\\file");
   for (const input of ["file://server/share", "file:///tmp/x?query", "file:///tmp/x#fragment", "file:///tmp/%00", "file:///tmp/%ZZ"]) expect(() => nativePath(input, "macos")).toThrow();
 });
+test("Windows file URLs with a host are network paths", () => {
+  expect(nativePath("file://server/share/a%20%C3%BC.txt", "windows")).toBe("\\\\server\\share\\a ü.txt");
+  expect(nativePath("file://localhost/C:/notes/a.txt", "windows")).toBe("C:\\notes\\a.txt");
+  expect(nativePath("file://localhost/c$/notes/a.txt", "windows")).toBe("\\\\localhost\\c$\\notes\\a.txt");
+  expect(nativePath("file://localhost/tmp/a.txt", "macos")).toBe("/tmp/a.txt");
+  for (const input of ["file://server", "file://user@server/share/a", "file://server:80/share/a"]) expect(() => nativePath(input, "windows")).toThrow();
+});

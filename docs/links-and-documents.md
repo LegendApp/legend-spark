@@ -19,7 +19,7 @@ subscription.remove();
 
 Each subscription installs its live listener before reading retained launch requests. IDs deduplicate the overlap, including events received while replay is pending. Native retains up to 100 requests; subscribers keep a bounded 200-ID deduplication window after initialization. A new subscription replays retained requests again: application-level exactly-once import decisions belong to the caller. The document controller helper tracks handled requests for its owned lifetime; its hook adapter uses fresh callbacks without resubscribing on controller state changes. Its file callback is named `onOpenDocument`.
 
-Malformed replay rejects registration and removes the listener. Malformed live messages are ignored. Removing the returned subscription is synchronous and stops delivery. The duplicate recent-document native event module and `/app/recent-documents` export are removed; the native document-controller startup plugin forwards through the same application event stream. Document history/request imports no longer eagerly initialize managed window support.
+A malformed retained request is reported with `console.error` and skipped, so the others still arrive. Malformed live messages are ignored. Removing the returned subscription is synchronous and stops delivery. The duplicate recent-document native event module and `/app/recent-documents` export are removed; the native document-controller startup plugin forwards through the same application event stream. Document history/request imports no longer eagerly initialize managed window support.
 
 ## Application-owned document coordination
 

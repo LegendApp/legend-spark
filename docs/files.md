@@ -2,7 +2,7 @@
 
 Import file operations and types from `@legendapp/spark/files`. This capability currently requires a macOS or Windows Spark host. `getFileSystemAvailability()` is safe to call when the native module is missing; operations reject with a `SparkError`. Native runtime changes require a rebuilt host.
 
-All IO is asynchronous. Paths are absolute native paths; local `file://` URLs are also accepted and decoded once. Nonlocal file URLs, queries and fragments reject. Permissions are errors, not missing-file results.
+All IO is asynchronous. Paths are absolute native paths; local `file://` URLs are also accepted and decoded once. On Windows a file URL with a host names a network path (`file://server/share/a.txt` is `\\server\share\a.txt`); elsewhere it rejects. Queries and fragments reject. Permissions are errors, not missing-file results.
 
 ```ts
 const entries = await list(await getDirectory("data"));

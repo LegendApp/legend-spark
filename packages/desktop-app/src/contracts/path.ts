@@ -16,9 +16,14 @@ export function nativePath(path: string, platform: string): string {
   if (!path.startsWith("file://")) return path;
   try {
     const url = new URL(path);
-    if ((url.hostname && url.hostname !== "localhost") || url.search || url.hash || url.username || url.password || url.port) throw new Error("Expected a local file URL without a query or fragment");
+    const host = url.hostname && url.hostname !== "localhost" ? url.hostname : "";
+    if ((host && platform !== "windows") || url.search || url.hash || url.username || url.password || url.port) throw new Error("Expected a local file URL without a query or fragment");
     let decoded = decodeURIComponent(url.pathname);
-    if (platform === "windows") decoded = decoded.replace(/^\/(?=[a-z]:)/i, "").replaceAll("/", "\\");
+    if (platform === "windows") {
+      // This computer's own shares, as in \\localhost\c$, are network paths too. Only a drive makes the name redundant.
+      const server = host || (/^file:\/\/localhost\/(?![a-z]:)/i.test(path) ? "localhost" : "");
+      decoded = (server ? `//${server}${decoded}` : decoded.replace(/^\/(?=[a-z]:)/i, "")).replaceAll("/", "\\");
+    }
     return absolutePath(decoded, platform);
   } catch (cause) { throw new SparkError("E_INVALID_ARGUMENT", "Expected a native absolute path or local file URL", { cause }); }
 }

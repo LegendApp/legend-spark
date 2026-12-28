@@ -35,8 +35,12 @@ export async function subscribeToOpenRequests(listener: (event: OpenRequest) => 
   }, { types: ["openURL", "openFile"] });
   try {
     const values = await callAppNative("pendingURLs", (value): value is unknown[] => Array.isArray(value));
-    const requests = values.map(request);
-    for (const event of requests) deliver(event);
+    // One bad request must not cost the others, nor the app its start.
+    for (const value of values) {
+      let event: OpenRequest;
+      try { event = request(value); } catch (cause) { console.error(cause); continue; }
+      deliver(event);
+    }
     replaying = false; prune();
   } catch (error) { removed = true; subscription.remove(); throw error; }
   return { remove() { if (!removed) { removed = true; subscription.remove(); } } };
