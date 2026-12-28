@@ -254,11 +254,11 @@ static double Dimension(Json::JsonObject const &args, wchar_t const *key, double
   if (!std::isfinite(value) || value < 100 || value > 20000) throw winrt::hresult_invalid_argument(L"Invalid window dimension");
   return value;
 }
-static bool IsDark(Window const &window) {
-  if (window.theme >= 0) return window.theme == 1;
+static bool WindowsIsDark() {
   auto foreground = winrt::Windows::UI::ViewManagement::UISettings().GetColorValue(winrt::Windows::UI::ViewManagement::UIColorType::Foreground);
   return (5 * foreground.G + 2 * foreground.R + foreground.B) > 8 * 128;
 }
+static bool IsDark(Window const &window) { return window.theme < 0 ? WindowsIsDark() : window.theme == 1; }
 // Until React draws, and in the new area of a growing window, Windows shows this. Its own choice is white, a flash in a dark window.
 static void Erase(Window const &window, HDC context) {
   RECT client{}; GetClientRect(Hwnd(window), &client);
@@ -277,6 +277,17 @@ static void ApplyAppearance(Window &window) {
   // For what JavaScript draws, before the new theme reaches it.
   SetPropW(Hwnd(window), L"Spark.WindowTheme", reinterpret_cast<HANDLE>(static_cast<INT_PTR>(window.theme + 1)));
   window.resources->SetTheme(window.theme);
+}
+// The first window is on screen before JavaScript runs, which alone knows the theme that the user chose in the app. One that differs
+// from Windows is kept for the next start. Any other start follows Windows, which may have changed by then.
+static void RememberTheme(int theme) {
+  const auto file = dataDirectory / L"theme"; std::error_code ignored;
+  if (theme < 0 || (theme == 1) == WindowsIsDark()) std::filesystem::remove(file, ignored);
+  else std::ofstream(file, std::ios::trunc) << (theme == 1 ? "dark" : "light");
+}
+static winrt::hstring RememberedTheme() {
+  std::string theme; std::ifstream(dataDirectory / L"theme") >> theme;
+  return theme == "dark" || theme == "light" ? to_hstring(theme) : winrt::hstring(L"system");
 }
 static std::filesystem::path SparkFile(std::string const &id) {
   return dataDirectory / (id == "main" ? L"window.json" : L"window-" + std::wstring(to_hstring(id)) + L".json");
@@ -340,6 +351,7 @@ static void ApplyOptions(Window &window, Json::JsonObject const &options) {
   if (options.HasKey(L"appearance")) {
     auto theme = options.GetNamedString(L"appearance");
     window.theme = theme == L"dark" ? 1 : theme == L"light" ? 0 : -1; ApplyAppearance(window);
+    if (auto main = windows.find("main"); main != windows.end() && &main->second == &window) RememberTheme(window.theme);
   }
   if (options.HasKey(L"backgroundColor") || options.HasKey(L"transparent")) {
     auto color = to_string(options.GetNamedString(L"backgroundColor", window.transparent ? L"#00000000" : L"#FFFFFFFF"));
@@ -731,6 +743,8 @@ static void Initialize(RNW::ReactNativeWin32App const &app) {
   auto bytes = winrt::Windows::Security::Cryptography::CryptographicBuffer::ConvertStringToBinary(identity, winrt::Windows::Security::Cryptography::BinaryStringEncoding::Utf8);
   auto safe = winrt::Windows::Security::Cryptography::CryptographicBuffer::EncodeToHexString(algorithm.HashData(bytes));
   directory /= L"Spark"; directory /= std::wstring(safe); std::filesystem::create_directories(directory); dataDirectory = directory;
+  // WebView2 would keep cookies and storage beside the program, which every update replaces.
+  if (SparkWindowsEnv(L"WEBVIEW2_USER_DATA_FOLDER").empty()) SetEnvironmentVariableW(L"WEBVIEW2_USER_DATA_FOLDER", (directory / L"WebView2").c_str());
   SetPropW(Hwnd(windows.at("main")), (L"Spark.Project." + ProjectKey()).c_str(), reinterpret_cast<HANDLE>(1));
   winrt::check_hresult(SetCurrentProcessExplicitAppUserModelID((L"Spark." + ProjectKey()).c_str()));
   QueueLaunch(GetCommandLineW(), true);
@@ -748,6 +762,7 @@ static void Initialize(RNW::ReactNativeWin32App const &app) {
     // The color would be painted over Mica.
     if (config.GetNamedObject(L"windows").GetNamedString(L"backdrop", L"none") == L"mica" && style.HasKey(L"backgroundColor")) style.Remove(L"backgroundColor");
   }
+  if (!style.HasKey(L"appearance")) style.SetNamedValue(L"appearance", Json::JsonValue::CreateStringValue(RememberedTheme()));
   ApplyOptions(windows.at("main"), style);
   RestoreFrame("main");
 

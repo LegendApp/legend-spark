@@ -20,7 +20,10 @@ static std::wstring SparkWindowsEnv(const wchar_t *name) {
 }
 static void SparkInitializeEnvironment() {
   const auto defaults = winrt::Windows::Data::Json::JsonObject::Parse(LR"spark(__SPARK_PROJECT_CONFIG__)spark");
-  for (auto const &item : defaults) if (SparkWindowsEnv(item.Key().c_str()).empty()) SetEnvironmentVariableW(item.Key().c_str(), item.Value().GetString().c_str());
+  // A release is one app, whatever starts it.
+  const bool release = defaults.GetNamedString(L"SPARK_RUNTIME_MODE", L"") == L"release";
+  for (auto const &item : defaults) if (release || SparkWindowsEnv(item.Key().c_str()).empty()) SetEnvironmentVariableW(item.Key().c_str(), item.Value().GetString().c_str());
+  if (release) return;
   // Shell task activations carry their project context even in the shared prebuilt executable.
   int count = 0; auto argv = CommandLineToArgvW(GetCommandLineW(), &count);
   if (argv) {
