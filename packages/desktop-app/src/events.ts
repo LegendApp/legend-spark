@@ -1,6 +1,7 @@
-import { NativeEventEmitter, TurboModuleRegistry } from "react-native";
+import { NativeEventEmitter } from "react-native";
 import type { Spec } from "./NativeDesktopApp";
 import { SparkError, type Subscription } from "./contracts";
+import { getNativeApp } from "./native-app";
 /** Internal bridge transport. Feature modules validate their own event payloads. */
 export type DesktopEvent = { type: string; id?: string; url?: string; windowId?: string; bytes?: ArrayBuffer; [key: string]: unknown };
 export interface DesktopEventFilter { types: readonly string[]; target?: { field: string; value: string } }
@@ -32,7 +33,7 @@ function dispatch(hub: Hub, event: DesktopEvent) {
 }
 /** Route once by native event type/resource instead of waking every feature listener. */
 export function onDesktopEvent(listener: (event: DesktopEvent) => void, filter?: DesktopEventFilter): Subscription {
-  const native = TurboModuleRegistry.get<Spec>("NativeDesktopApp");
+  const native = getNativeApp();
   if (!native) throw new SparkError("E_MODULE_UNAVAILABLE", "Desktop event module is unavailable");
   let hub = hubs.get(native);
   if (!hub) {

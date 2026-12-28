@@ -3,6 +3,7 @@ const mocks = vi.hoisted(() => ({
   watch: vi.fn(), requests: vi.fn(), createMenu: vi.fn(),
   app: new Map<string, Set<(event: any) => void>>(),
 }));
+vi.mock("react-native", () => ({ Platform: { OS: "macos" } }));
 vi.mock("@legendapp/spark-file-system", () => ({ watch: mocks.watch }));
 vi.mock("../packages/documents/src/requests", () => ({ subscribeToOpenRequests: mocks.requests }));
 vi.mock("@legendapp/spark-native-menu", () => ({ createMenu: mocks.createMenu }));
