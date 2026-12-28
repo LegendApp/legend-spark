@@ -79,7 +79,12 @@ test("availability is reported per feature and unsupported Windows features reje
   await expect(messages.showAboutPanel()).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   expect(calls).toHaveLength(0);
   platform.OS = "ios";
-  expect(files.getFileDialogAvailability("accessory")).toEqual({ available: false, reason: "unsupported-platform" });
+  for (const feature of ["checkbox", "aboutPanel"] as const) expect(messages.getMessageDialogAvailability(feature)).toEqual({ available: false, reason: "unsupported-platform" });
+  expect(messages.getMessageDialogAvailability("prompt")).toEqual({ available: true });
+  for (const os of ["ios", "web"]) {
+    platform.OS = os;
+    expect(files.getFileDialogAvailability("accessory")).toEqual({ available: false, reason: "unsupported-platform" });
+  }
   expect(messages.getMessageDialogAvailability("prompt")).toEqual({ available: false, reason: "unsupported-platform" });
 });
 

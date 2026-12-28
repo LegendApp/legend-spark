@@ -19,7 +19,9 @@
   },
   "peerDependencies": {
     "react": "^19.2.0",
-    "react-native": "0.83.10"
+    "react-native": "0.83.10",
+    "expo-document-picker": "~55.0.17",
+    "expo-file-system": "~55.0.26"
   },
   "license": "MIT",
   "files": [
@@ -39,5 +41,13 @@
   "private": true,
   "dependencies": {
     "@legendapp/spark-desktop-app": "0.0.11"
+  },
+  "peerDependenciesMeta": {
+    "expo-document-picker": {
+      "optional": true
+    },
+    "expo-file-system": {
+      "optional": true
+    }
   }
 }
