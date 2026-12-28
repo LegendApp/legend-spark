@@ -66,6 +66,21 @@ int main() { @autoreleasepool {
   Check(!Publish(module, @[base]), @"Overlay removal failed");
   tools = Find(main, @{ @"id": @"tools" }, NO);
   Check([tools.submenu.itemArray.firstObject.title isEqual:@"Run"], @"Overlay removal did not restore base");
+  // Changing only a menu's items keeps the menu itself, because AppKit closes and redraws a menu that is replaced.
+  NSDictionary *other = @{ @"id": @"other", @"title": @"Other", @"items": @[], @"_sparkOwner": @"base" };
+  NSMutableDictionary *grown = [base mutableCopy];
+  grown[@"items"] = @[base[@"items"][0], @{ @"id": @"stop", @"title": @"Stop", @"enabled": @YES, @"_sparkOwner": @"base" }];
+  Check(!Publish(module, @[base, other]) && !Publish(module, @[grown, other]), @"Changed items failed to publish");
+  NSMenuItem *kept = Find(main, @{ @"id": @"tools" }, NO);
+  Check(!Publish(module, @[base, other]) && Find(main, @{ @"id": @"tools" }, NO) == kept && kept.submenu.numberOfItems == 1, @"Changed items replaced their menu");
+  Check(!Publish(module, @[grown, other]) && Find(main, @{ @"id": @"tools" }, NO) == kept && kept.submenu.numberOfItems == 2, @"Kept menu lost its new items");
+  Check([[main.itemArray.lastObject identifier] isEqual:@"other"] && main.numberOfItems == 4, @"Kept menus moved");
+  NSMutableDictionary *broken = [base mutableCopy];
+  broken[@"items"] = @[@{ @"id": @"absent", @"title": @"Absent", @"enabled": @YES, @"target": @{ @"role": @"paste" }, @"_sparkOwner": @"base" }];
+  Check([Publish(module, @[broken, other]) isEqual:@"E_NOT_FOUND"], @"Missing item target did not reject");
+  Check(main.numberOfItems == 4 && Find(main, @{ @"id": @"tools" }, NO).submenu.numberOfItems == 2, @"Failed publication lost the previous menu");
+  NSMutableDictionary *renamed = [grown mutableCopy]; renamed[@"title"] = @"Renamed";
+  Check(!Publish(module, @[renamed, other]) && [Find(main, @{ @"id": @"tools" }, NO).title isEqual:@"Renamed"], @"Renamed menu kept its old title");
   Check(!Publish(module, @[]), @"Base removal failed"); Check(main.numberOfItems == 2, @"Created root leaked");
   NSDictionary *primaryCommand = @{ @"id": @"primary-command", @"title": @"Primary command", @"shortcut": @{ @"key": @"p", @"modifiers": @(NSEventModifierFlagCommand) }, @"_sparkOwner": @"pair-owner" };
   NSDictionary *alternateCommand = @{ @"id": @"alternate-command", @"title": @"Alternate command", @"alternate": @YES, @"shortcut": @{ @"key": @"p", @"modifiers": @(NSEventModifierFlagCommand | NSEventModifierFlagOption) }, @"_sparkOwner": @"pair-owner" };

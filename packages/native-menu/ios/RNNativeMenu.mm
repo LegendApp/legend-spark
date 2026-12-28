@@ -71,6 +71,7 @@ static NSMenuItem *KeyHolder(NSMenu *menu, NSString *identity, NSMenuItem *excep
 @property BOOL observing;
 @property NSHashTable<NSMenuItem *> *configured;
 @property NSHashTable<NSMenuItem *> *created;
+@property NSSet<NSMenuItem *> *retainedRoots;
 - (void)restore;
 @end
 @implementation RNNativeMenu
@@ -82,6 +83,26 @@ RCT_EXPORT_MODULE(NativeMenu)
 - (void)stopObserving { self.observing = NO; }
 - (std::shared_ptr<facebook::react::TurboModule>)getTurboModule:(const facebook::react::ObjCTurboModule::InitParams &)params { return std::make_shared<facebook::react::NativeMenuSpecJSI>(params); }
 - (void)restore { for (void (^undo)(void) in self.undo.reverseObjectEnumerator) undo(); [self.undo removeAllObjects]; [self.configured removeAllObjects]; [self.created removeAllObjects]; }
+- (NSSet<NSMenuItem *> *)retainableRoots:(NSArray *)configs {
+  if (configs.count != self.published.count) return nil;
+  NSArray *keys = @[@"id", @"target", @"placement"];
+  NSMutableSet *roots = [NSMutableSet new];
+  for (NSUInteger i = 0; i < configs.count; i++) {
+    NSDictionary *previous = self.published[i], *next = configs[i];
+    if (![next isKindOfClass:NSDictionary.class]) return nil;
+    if (![[previous dictionaryWithValuesForKeys:keys] isEqual:[next dictionaryWithValuesForKeys:keys]]) return nil;
+    if (!next[@"id"]) continue;
+    NSMenuItem *item = Find(NSApp.mainMenu, @{ @"id": next[@"id"] }, NO);
+    if (!item || ![self.created containsObject:item]) continue;
+    if (!previous[@"items"] || !next[@"items"]) return nil;
+    NSMutableDictionary *before = previous.mutableCopy, *after = next.mutableCopy;
+    [before removeObjectForKey:@"items"]; [after removeObjectForKey:@"items"];
+    // Reinstall all custom roots if one needs replacement so placement runs in order.
+    if (![before isEqual:after]) return nil;
+    [roots addObject:item];
+  }
+  return roots;
+}
 - (void)identifyNativeMenus {
   NSMenu *main = NSApp.mainMenu;
   for (NSMenuItem *item in main.itemArray) {
@@ -190,16 +211,20 @@ RCT_EXPORT_MODULE(NativeMenu)
     }
     NSDictionary *target = config[@"target"];
     NSMenuItem *item = Find(menu, target ?: @{ @"id": config[@"id"] }, target && !root);
-    BOOL existing = item != nil;
+    BOOL retained = root && item && [self.retainedRoots containsObject:item];
+    BOOL existing = item && !retained;
     if (target && !existing && !(root && target[@"menu"])) Fail(@"E_NOT_FOUND", @"Menu target was not found");
     if (existing) [self save:item];
     else {
-      NSString *label = config[@"title"] ?: config[@"role"];
-      item = [[NSMenuItem alloc] initWithTitle:label action:nil keyEquivalent:@""];
-      item.identifier = config[@"id"];
-      if (root && target[@"menu"]) objc_setAssociatedObject(item, &LocationKey, target[@"menu"], OBJC_ASSOCIATION_COPY_NONATOMIC);
-      [menu insertItem:item atIndex:[self index:config[@"placement"] inMenu:menu]];
-      [self.undo addObject:^{ if (item.menu) [item.menu removeItem:item]; }];
+      if (!retained) {
+        NSString *label = config[@"title"] ?: config[@"role"];
+        item = [[NSMenuItem alloc] initWithTitle:label action:nil keyEquivalent:@""];
+        item.identifier = config[@"id"];
+        if (root && target[@"menu"]) objc_setAssociatedObject(item, &LocationKey, target[@"menu"], OBJC_ASSOCIATION_COPY_NONATOMIC);
+        [menu insertItem:item atIndex:[self index:config[@"placement"] inMenu:menu]];
+      }
+      __weak RNNativeMenu *weakSelf = self;
+      [self.undo addObject:^{ if (item.menu && ![weakSelf.retainedRoots containsObject:item]) [item.menu removeItem:item]; }];
       [self.created addObject:item];
     }
     [self.configured addObject:item];
@@ -266,11 +291,24 @@ RCT_EXPORT_MODULE(NativeMenu)
     if (!NSApp.mainMenu) { reject(@"E_UNAVAILABLE", @"Native application menu is unavailable", nil); return; }
     if ([value isEqual:self.published]) { resolve(nil); return; }
     [self identifyNativeMenus];
-    NSArray *previous = self.published;
+    NSArray *previous = self.published, *order = NSApp.mainMenu.itemArray;
+    NSSet<NSMenuItem *> *roots = [self retainableRoots:value];
+    self.retainedRoots = roots;
     [self restore];
-    @try { [self install:value into:NSApp.mainMenu root:YES]; [self validateAlternates:NSApp.mainMenu]; self.published = value; resolve(nil); }
+    @try {
+      [self install:value into:NSApp.mainMenu root:YES];
+      // Kept roots can disturb replayed native placements. The placements are unchanged, so rebuild if the order moved.
+      if (roots.count && ![NSApp.mainMenu.itemArray isEqual:order]) {
+        self.retainedRoots = nil;
+        [self restore];
+        [self install:value into:NSApp.mainMenu root:YES];
+      }
+      [self validateAlternates:NSApp.mainMenu]; self.published = value; self.retainedRoots = nil; resolve(nil);
+    }
     @catch (NSException *failure) {
+      self.retainedRoots = nil;
       [self restore];
+      for (NSMenuItem *root in roots) if (root.menu) [root.menu removeItem:root];
       @try { [self install:previous into:NSApp.mainMenu root:YES]; }
       @catch (NSException *rollback) { [self restore]; self.published = @[]; reject(@"E_NATIVE", [NSString stringWithFormat:@"Menu publication failed (%@); restoring previous menus also failed (%@)", failure.reason, rollback.reason], nil); return; }
       reject([failure.name hasPrefix:@"E_"] ? failure.name : @"E_NATIVE", failure.reason, nil);
