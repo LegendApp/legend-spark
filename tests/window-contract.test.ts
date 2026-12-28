@@ -88,3 +88,14 @@ test("window tabbing options validate before native effects", () => {
   expect(() => validateOptions({ macos: { tabbing: { group: "x" } } } as never, "macos", false)).toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_OPTION" }));
   expect(() => validateOptions({ macos: { tabbing: { mode: "preferred" } } }, "windows", false)).toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_OPTION" }));
 });
+test("a window opened behind another needs a window ID and macOS", () => {
+  for (const showBehind of ["main", "notes"]) expect(() => validateOptions({ ...base, showBehind }, "macos", true)).not.toThrow();
+  for (const showBehind of ["", "../notes", null, 1]) expect(() => validateOptions({ ...base, showBehind } as never, "macos", true)).toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
+  expect(() => validateOptions({ ...base, showBehind: "main" }, "windows", true)).toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_OPTION" }));
+  expect(() => validateOptions({ showBehind: "main" } as never, "macos", false)).toThrow(expect.objectContaining({ code: "E_UNSUPPORTED_OPTION" }));
+});
+test("a startup split view can wait until its content is ready", () => {
+  const startupSplitView = { sidebarWidth: 240, sidebarMinWidth: 180, contentMinWidth: 400, sidebarCollapsed: false, appearance: "dark", backgroundColor: "#111111", sidebarBackgroundColor: "#222222" };
+  for (const waitsForReady of [true, false, undefined]) expect(() => validateOptions({ macos: { startupSplitView: { ...startupSplitView, waitsForReady } } } as never, "macos", false)).not.toThrow();
+  expect(() => validateOptions({ macos: { startupSplitView: { ...startupSplitView, waitsForReady: "yes" } } } as never, "macos", false)).toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
+});

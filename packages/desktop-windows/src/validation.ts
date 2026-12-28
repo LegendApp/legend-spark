@@ -57,7 +57,7 @@ export function jsonSnapshot(value: unknown, active = new Set<object>()): unknow
 }
 const common = ["title", "appearance", "titleBarStyle", "backgroundColor", "transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "minSize", "maxSize", "macos"];
 export function validateOptions(options: WindowOpenOptions | WindowUpdateOptions, platform: string, opening: boolean): void {
-  object(options, "window options"); keys(options, [...common, ...(opening ? ["id", "component", "props", "size", "position", "show", "restoreBounds", "kind", "parentId", "modal"] : [])]);
+  object(options, "window options"); keys(options, [...common, ...(opening ? ["id", "component", "props", "size", "position", "show", "showBehind", "restoreBounds", "kind", "parentId", "modal"] : [])]);
   flags(options, ["transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "show", "restoreBounds", "modal"]);
   if (options.title !== undefined) text(options.title, "title");
   enumValue(options.appearance, ["system", "light", "dark"], "appearance");
@@ -84,6 +84,10 @@ export function validateOptions(options: WindowOpenOptions | WindowUpdateOptions
       if (value.size.width < min.width || value.size.height < min.height || value.size.width > max.width || value.size.height > max.height) throw new SparkError("E_INVALID_ARGUMENT", "Window size is outside its constraints");
     }
     if (value.position !== undefined) position(value.position);
+    if (value.showBehind !== undefined) {
+      windowId(value.showBehind);
+      if (platform !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "showBehind requires macOS");
+    }
     if (value.props !== undefined) { object(value.props, "props"); jsonSnapshot(value.props); }
   }
 }
@@ -168,11 +172,11 @@ export function validateMacOS(value: MacOSWindowOptions) {
   }
   if (value.startupSplitView !== undefined && value.startupSplitView !== null) {
     const split = value.startupSplitView; object(split, "startupSplitView");
-    keys(split, ["sidebarWidth", "sidebarMinWidth", "contentMinWidth", "sidebarCollapsed", "appearance", "backgroundColor", "sidebarBackgroundColor", "contentTitlebarHeight"]);
+    keys(split, ["sidebarWidth", "sidebarMinWidth", "contentMinWidth", "sidebarCollapsed", "appearance", "backgroundColor", "sidebarBackgroundColor", "contentTitlebarHeight", "waitsForReady"]);
     for (const field of ["sidebarWidth", "sidebarMinWidth", "contentMinWidth"] as const) number(split[field], field, 0, 20000);
     if (split.sidebarWidth < split.sidebarMinWidth && !split.sidebarCollapsed) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar width is below its minimum");
     if (split.contentTitlebarHeight !== undefined) number(split.contentTitlebarHeight, "contentTitlebarHeight", 0, 20000);
-    flags(split, ["sidebarCollapsed"]);
+    flags(split, ["sidebarCollapsed", "waitsForReady"]);
     if (!["light", "dark"].includes(split.appearance)) throw new SparkError("E_INVALID_ARGUMENT", "Startup split view requires light or dark appearance");
     color(split.backgroundColor); color(split.sidebarBackgroundColor);
   }

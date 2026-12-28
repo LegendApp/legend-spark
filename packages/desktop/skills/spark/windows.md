@@ -8,6 +8,7 @@ Exports: `@legendapp/spark/windows`, `/windows/macos`, `/diagnostics`, `/display
 - On macOS, launch forwarding is scoped to the bundle ID. A re-signed clone with a changed `CFBundleIdentifier` opens its own instance and uses separate Spark file storage; keep the generated default-bundle metadata for safe legacy migration.
 - Named windows are singletons. `openWindow` on a live ID rejects `E_ALREADY_EXISTS`; call `showWindow(id)` for an existing window. IDs can be reused after close.
 - `openWindow` resolves when the native window and root exist, not when your data has loaded. Use `show: false` to mount content first, then `showWindow`.
+- macOS: `showBehind: id` shows the new window directly behind another one without focusing it, for example when restoring several windows. It opens in front, still without focus, while that window is hidden.
 - Props passed at open are JSON-serializable and immutable. Put changing data in app state, not in window props.
 - Each window is a separate React root. It does not inherit React providers from another window: wrap each registered component with the providers it needs.
 - `useWindowId()` throws outside a Spark window root.
@@ -71,7 +72,7 @@ AppKit features live in typed `macos` groups (`macos.titleBar`, `macos.toolbar`,
 
 Plain toolbar buttons do not support `width` or `monospacedDigits`; these keys reject `E_UNSUPPORTED_OPTION`. Width is available on menu, popup, label, search and progress items. A `popup` toolbar item is an NSPopUpButton showing the current `value` from `options` (`{ value, label, symbol? }`, like segments); choosing one emits `toolbarSelectionChanged`, and its optional `items` (actions and separators) follow a separator and emit `toolbarMenuAction` while the popup keeps its value. Use it for pickers such as a branch picker. A `progress` toolbar item takes `value` (0 to 1; omit or `null` for indeterminate) and `variant: 'bar' | 'spinner'`; send new values in ordinary toolbar updates, which change the indicator in place. `macos.subtitle` sets the line under the title (`''` removes it). `macos.tabbing: { mode: 'preferred', identifier: 'review' }` opens windows with that identifier as native tabs of one window (`automatic` follows the user's setting, `disallowed` never tabs); each tab is a separate window id with its own props, so open one window per document. `toolbar.items` creates a toolbar, so combining it with `visible: false` rejects; hide the toolbar in a separate update without `items`. `macos.restoreOnLaunch` applies only to secondary windows and rejects for `main`, which the host creates. Lifecycle and focus hooks reject unknown option keys before subscribing.
 
-`macos.startupSplitView` is an optional pre-React placeholder. When the native split-view backend is pruned, the window uses ordinary content until React mounts.
+`macos.startupSplitView` is an optional pre-React placeholder. When the native split-view backend is pruned, the window uses ordinary content until React mounts. With `waitsForReady: true` the placeholder stays until the window's `SidebarSplitView` clears `startupPending` (see [ui.md](ui.md)).
 
 Per-window appearance is a window option (`appearance: 'system' | 'light' | 'dark'`). Content that should show a native material through needs a transparent React background.
 

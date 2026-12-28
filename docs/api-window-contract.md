@@ -59,6 +59,7 @@ type WindowOpenOptions = WindowKind & WindowAppearanceOptions & {
   size?: Size;
   position?: { displayId: DisplayId; x: number; y: number };
   show?: boolean; // Defaults to true.
+  showBehind?: WindowId; // macOS: show directly behind this window, unfocused.
   restoreBounds?: boolean; // Defaults to false.
   macos?: MacOSWindowOptions;
 };
@@ -172,7 +173,7 @@ Use `macos` option groups, with named public types, for features that are genuin
 | Window level | `macos.level`; reject conflicting `alwaysOnTop` requests. |
 | Content layout guide, title visibility, material/blending/state/tint, traffic lights | `macos.titleBar` group. |
 | Toolbar style, items, titlebar controls | Typed `macos.toolbar` and `macos.titleBar.controls`. |
-| Startup split-view shell | `macos.startupSplitView`, nullable for clearing; preserve pre-React rendering. |
+| Startup split-view shell | `macos.startupSplitView`, nullable for clearing; preserve pre-React rendering. `waitsForReady` keeps the shell until `SidebarSplitView` clears `startupPending`. |
 | Shell restoration across launches | `macos.restoreOnLaunch`, separate from common saved bounds restoration. |
 | Frame animation | `macos.durationMs` group on the single `setWindowBounds` operation, with explicit duration units; the group rejects `E_UNSUPPORTED_OPTION` on Windows rather than being silently ignored. There is no second macOS bounds export. |
 | Blur and toolbar focus/text commands | Explicit targeted macOS operations under `/windows/macos`. |

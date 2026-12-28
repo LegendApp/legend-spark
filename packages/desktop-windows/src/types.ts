@@ -42,6 +42,8 @@ export type WindowOpenOptions = WindowKind & WindowAppearanceOptions & {
   size?: Size;
   position?: { displayId: DisplayId; x: number; y: number };
   show?: boolean;
+  /** macOS: show the window directly behind this window without focusing it, or in front without focusing it while that window is not visible. */
+  showBehind?: WindowId;
   restoreBounds?: boolean;
   macos?: MacOSWindowOptions;
 };
@@ -134,6 +136,8 @@ export interface MacOSStartupSplitViewOptions {
   backgroundColor: string;
   sidebarBackgroundColor: string;
   contentTitlebarHeight?: number;
+  /** Keeps the startup shell until the window's `SidebarSplitView` clears `startupPending`, instead of until React first mounts. */
+  waitsForReady?: boolean;
 }
 export interface MacOSWindowTabbingOptions {
   /** `automatic` (default) follows the user's "Prefer tabs" setting; `preferred` always tabs; `disallowed` never does. */

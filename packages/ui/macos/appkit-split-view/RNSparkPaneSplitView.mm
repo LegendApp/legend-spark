@@ -96,6 +96,12 @@ std::vector<CGFloat> fitSizes(const std::vector<CGFloat> &preferences, const std
 
 - (BOOL)isFlipped { return YES; }
 
+// AppKit answers this action by asking the delegate the same question, and this view is its own delegate.
+- (BOOL)respondsToSelector:(SEL)selector
+{
+  return selector != @selector(toggleSidebar:) && [super respondsToSelector:selector];
+}
+
 - (CGFloat)dividerThickness
 {
   size_t count = self.arrangedSubviews.count;

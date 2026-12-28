@@ -105,6 +105,10 @@ int main()
     near(NSWidth(nested.frame), 550, "orientation change switches cross axis");
     near(NSMaxY(first.frame), 420, "vertical split fills available height");
 
+    // Opening a menu asks this of every view that holds the keyboard; NSSplitView's own answer recursed forever.
+    expect(![split respondsToSelector:@selector(toggleSidebar:)], "no sidebar to toggle");
+    expect([split respondsToSelector:@selector(adjustSubviews)], "other selectors still answer");
+
     std::cout << "Native pane split view passed" << std::endl;
   }
 }

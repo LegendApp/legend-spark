@@ -10,6 +10,8 @@
 #import "RNSparkSplitViewUpdates.h"
 #import <CoreImage/CoreImage.h>
 #import <QuartzCore/QuartzCore.h>
+#import <React/RCTConstants.h>
+#import <React/RCTRootView.h>
 #import <objc/runtime.h>
 #endif
 
@@ -125,7 +127,9 @@ static NSView *RNSidebarSplitViewCreateMaterialContainer(NSRect frame, NSView *m
   containerView.layer.backgroundColor = NSColor.clearColor.CGColor;
   containerView.layer.masksToBounds = YES;
 
-  [containerView addSubview:materialView];
+  if (materialView) {
+    [containerView addSubview:materialView];
+  }
   if (overlayColor && overlayOpacity > 0) {
     [containerView addSubview:RNSidebarSplitViewCreateColorOverlay(containerView.bounds, overlayColor, overlayOpacity)];
   }
@@ -134,10 +138,11 @@ static NSView *RNSidebarSplitViewCreateMaterialContainer(NSRect frame, NSView *m
 }
 
 API_AVAILABLE(macos(26.0))
-static NSView *RNSidebarSplitViewCreateGlassMaterialView(NSRect frame, NSColor *overlayColor, CGFloat overlayOpacity)
+static NSView *RNSidebarSplitViewCreateGlassMaterialView(NSRect frame, NSColor *overlayColor, CGFloat overlayOpacity, BOOL overscanBottom = NO)
 {
   CGFloat overscan = 48;
-  NSRect glassFrame = NSMakeRect(-overscan, 0, NSWidth(frame) + (overscan * 2), NSHeight(frame) + overscan);
+  CGFloat bottom = overscanBottom ? overscan : 0;
+  NSRect glassFrame = NSMakeRect(-overscan, -bottom, NSWidth(frame) + (overscan * 2), NSHeight(frame) + overscan + bottom);
   NSGlassEffectView *glassView = [[NSGlassEffectView alloc] initWithFrame:glassFrame];
   glassView.cornerRadius = 0;
   glassView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
@@ -216,6 +221,8 @@ static void RNSidebarSplitViewApplyColorOverlay(NSView *view, NSColor *color, CG
 @interface RNSidebarSplitViewNativeSplitView : NSSplitView
 /// YES while the user drags a divider.
 @property (nonatomic, readonly) BOOL trackingDivider;
+/// Replaces the window-color gap and its hairline when set. Clear draws nothing.
+@property (nonatomic, strong) NSColor *customDividerColor;
 @end
 
 @implementation RNSidebarSplitViewNativeSplitView
@@ -254,6 +261,11 @@ static void RNSidebarSplitViewApplyColorOverlay(NSView *view, NSColor *color, CG
     gap.size.width = MAX(rect.size.width, self.dividerThickness);
   } else {
     gap.size.height = MAX(rect.size.height, self.dividerThickness);
+  }
+  if (_customDividerColor) {
+    [_customDividerColor setFill];
+    NSRectFillUsingOperation(gap, NSCompositingOperationSourceOver);
+    return;
   }
   [NSColor.windowBackgroundColor setFill];
   NSRectFill(gap);
@@ -299,7 +311,9 @@ static void RNSidebarSplitViewApplyColorOverlay(NSView *view, NSColor *color, CG
 // List and content panes are opaque in the window background color, as AppKit panes are. React content
 // follows a native resize one commit later; until then the newly exposed strip matches the window instead
 // of showing a white stripe. The sidebar container stays clear so its native material shows.
+// A custom divider color replaces that fill, so a clear divider leaves the panes clear too.
 @interface RNSidebarSplitViewPaneView : NSView
+@property (nonatomic, strong) NSColor *fillColor;
 @end
 
 @implementation RNSidebarSplitViewPaneView
@@ -310,7 +324,7 @@ static void RNSidebarSplitViewApplyColorOverlay(NSView *view, NSColor *color, CG
 
 - (void)updateLayer
 {
-  self.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
+  self.layer.backgroundColor = (_fillColor ?: NSColor.windowBackgroundColor).CGColor;
 }
 
 - (void)viewDidChangeEffectiveAppearance
@@ -327,19 +341,115 @@ static char RNSidebarSplitViewStartupKey;
 // layout flow React panes follow, and a sidebar here collapses only through the explicit toggle, so swallow it.
 // Dragging a divider is unaffected.
 @interface RNSidebarSplitViewController : NSSplitViewController
+- (void)setSharedGlassWindow:(NSWindow *)window;
 @end
 
-@implementation RNSidebarSplitViewController
+// Use the existing View command while the shared-glass split is in the key window.
+static NSMenuItem *RNSidebarSplitViewFindSidebarCommand(NSMenu *menu)
+{
+  for (NSMenuItem *item in menu.itemArray) {
+    if (item.action == @selector(toggleSidebar:) && item.target == nil) {
+      return item;
+    }
+    NSMenuItem *child = RNSidebarSplitViewFindSidebarCommand(item.submenu);
+    if (child) {
+      return child;
+    }
+  }
+  return nil;
+}
+
+@implementation RNSidebarSplitViewController {
+  __weak NSWindow *_sharedGlassWindow;
+  __weak NSMenuItem *_sidebarCommand;
+  NSString *_sidebarCommandTitle;
+}
+
 - (void)splitView:(NSSplitView *)splitView doubleClickedOnDividerAtIndex:(NSInteger)dividerIndex
 {
 }
+
+- (void)restoreSidebarCommand:(NSNotification *)notification
+{
+  NSMenuItem *item = _sidebarCommand;
+  if (item.target == self) {
+    item.action = @selector(toggleSidebar:);
+    item.target = nil;
+    item.title = _sidebarCommandTitle;
+    [item.menu update];
+  }
+  _sidebarCommand = nil;
+  _sidebarCommandTitle = nil;
+}
+
+- (void)bindSidebarCommand:(NSNotification *)notification
+{
+  if (!_sharedGlassWindow.isKeyWindow || _sidebarCommand) {
+    return;
+  }
+  NSMenuItem *item = RNSidebarSplitViewFindSidebarCommand(NSApp.mainMenu);
+  _sidebarCommand = item;
+  _sidebarCommandTitle = item.title;
+  item.target = self;
+  item.action = @selector(toggleSharedGlassSidebar:);
+  [item.menu update];
+}
+
+- (void)setSharedGlassWindow:(NSWindow *)window
+{
+  NSWindow *previous = _sharedGlassWindow;
+  if (previous == window) {
+    return;
+  }
+  NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+  if (previous) {
+    [center removeObserver:self name:NSWindowDidBecomeKeyNotification object:previous];
+    [center removeObserver:self name:NSWindowDidResignKeyNotification object:previous];
+  }
+  [self restoreSidebarCommand:nil];
+  _sharedGlassWindow = window;
+  if (window) {
+    [center addObserver:self selector:@selector(bindSidebarCommand:) name:NSWindowDidBecomeKeyNotification object:window];
+    [center addObserver:self selector:@selector(restoreSidebarCommand:) name:NSWindowDidResignKeyNotification object:window];
+    [self bindSidebarCommand:nil];
+  }
+}
+
+- (void)toggleSharedGlassSidebar:(id)sender
+{
+  if (_sharedGlassWindow.isKeyWindow) {
+    NSSplitViewItem *sidebar = self.splitViewItems.firstObject;
+    sidebar.animator.collapsed = !sidebar.collapsed;
+  }
+}
+
+- (BOOL)validateUserInterfaceItem:(id<NSValidatedUserInterfaceItem>)item
+{
+  if (item == _sidebarCommand && _sharedGlassWindow.isKeyWindow) {
+    _sidebarCommand.title = self.splitViewItems.firstObject.collapsed ? @"Show Sidebar" : @"Hide Sidebar";
+    return YES;
+  }
+  return [super validateUserInterfaceItem:item];
+}
 @end
+
+// A waiting startup shell still finishes for a fallback screen, which has no split view.
+static BOOL RNSidebarSplitViewContainsSplitView(NSView *view)
+{
+  if ([view isKindOfClass:RNSidebarSplitViewComponent.class]) return YES;
+  for (NSView *subview in view.subviews) {
+    if (RNSidebarSplitViewContainsSplitView(subview)) return YES;
+  }
+  return NO;
+}
 
 // Startup must stay entirely in AppKit: constructing a Fabric view here would
 // read React feature flags before RCTReactNativeFactory configures them.
 @interface RNSidebarSplitViewStartupView : NSView
 - (instancetype)initWithFrame:(NSRect)frame configuration:(NSDictionary *)configuration;
+@property (nonatomic, weak) NSView *reactRoot;
 @property (nonatomic, copy) void (^installReactRoot)(void);
+@property (nonatomic, readonly) BOOL waitsForReady;
 - (void)finish;
 @end
 
@@ -361,61 +471,90 @@ static char RNSidebarSplitViewStartupKey;
     self.appearance = RNSidebarSplitViewAppearanceForName(configuration[@"appearance"]);
     _sidebarWidth = [configuration[@"sidebarWidth"] doubleValue];
     _contentMinWidth = [configuration[@"contentMinWidth"] doubleValue];
+    _waitsForReady = [configuration[@"waitsForReady"] boolValue];
     NSColor *background = RNSidebarSplitViewColorFromHexString(configuration[@"backgroundColor"]);
     self.wantsLayer = YES;
     self.layer.backgroundColor = background.CGColor;
 
-    _sidebar = [NSView new];
-    _content = [NSView new];
-    _sidebar.wantsLayer = YES;
-    _content.wantsLayer = YES;
-    // AppKit supplies the sidebar material; an opaque fill hides its backdrop.
-    _sidebar.layer.backgroundColor = NSColor.clearColor.CGColor;
-    _content.layer.backgroundColor = background.CGColor;
-    _sidebar.layer.zPosition = 10;
-    NSViewController *sidebarController = [NSViewController new];
-    NSViewController *contentController = [NSViewController new];
-    sidebarController.view = _sidebar;
-    contentController.view = _content;
-    NSSplitViewItem *sidebarItem = [NSSplitViewItem sidebarWithViewController:sidebarController];
-    NSSplitViewItem *contentItem = [NSSplitViewItem splitViewItemWithViewController:contentController];
-    sidebarItem.minimumThickness = [configuration[@"sidebarMinWidth"] doubleValue];
-    sidebarItem.preferredThicknessFraction = 0.26;
-    sidebarItem.canCollapse = YES;
-    sidebarItem.collapsed = [configuration[@"sidebarCollapsed"] boolValue];
-    contentItem.minimumThickness = _contentMinWidth;
-    contentItem.canCollapse = NO;
-    sidebarItem.allowsFullHeightLayout = YES;
-    contentItem.allowsFullHeightLayout = YES;
-
-    _controller = [RNSidebarSplitViewController new];
-    _controller.minimumThicknessForInlineSidebars = 0;
-    _controller.splitView.vertical = YES;
-    _controller.splitView.dividerStyle = NSSplitViewDividerStyleThin;
-    [_controller addSplitViewItem:sidebarItem];
-    [_controller addSplitViewItem:contentItem];
-    _controller.view.frame = self.bounds;
-    _controller.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [self addSubview:_controller.view];
-
     _titlebarHeight = [configuration[@"contentTitlebarHeight"] doubleValue];
-    if (_titlebarHeight > 0) {
-      _titlebarMaterial = RNSidebarSplitViewCreateTitlebarMaterialView(
-        @"glass", NSMakeRect(0, 0, NSWidth(frame), _titlebarHeight), background,
-        [configuration[@"appearance"] isEqualToString:@"dark"] ? 0 : 0.1);
-      [_content addSubview:_titlebarMaterial];
+    if (_waitsForReady && _titlebarHeight <= 0) {
+      // The cover cannot receive divider interactions. Only the live split needs a controller.
+      if (![configuration[@"sidebarCollapsed"] boolValue]) {
+        _sidebarWidth = MAX(_sidebarWidth, [configuration[@"sidebarMinWidth"] doubleValue]);
+        NSVisualEffectView *material = [NSVisualEffectView new];
+        material.material = NSVisualEffectMaterialSidebar;
+        material.blendingMode = NSVisualEffectBlendingModeBehindWindow;
+        _sidebar = material;
+        [self addSubview:_sidebar];
+      }
+    } else {
+      [self installStartupSplit:configuration background:background];
     }
     [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(splitViewDidMount:)
       name:@"LegendSidebarSplitViewDidMount" object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reactContentDidAppear:)
+      name:RCTContentDidAppearNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(reactJavaScriptDidFailToLoad:)
+      name:RCTJavaScriptDidFailToLoadNotification object:nil];
     [self layout];
   }
   return self;
 }
 
+- (void)installStartupSplit:(NSDictionary *)configuration background:(NSColor *)background
+{
+  NSRect frame = self.bounds;
+  _sidebar = [NSView new];
+  _content = [NSView new];
+  _sidebar.wantsLayer = YES;
+  _content.wantsLayer = YES;
+  // AppKit supplies the sidebar material; an opaque fill hides its backdrop.
+  _sidebar.layer.backgroundColor = NSColor.clearColor.CGColor;
+  _content.layer.backgroundColor = background.CGColor;
+  _sidebar.layer.zPosition = 10;
+  NSViewController *sidebarController = [NSViewController new];
+  NSViewController *contentController = [NSViewController new];
+  sidebarController.view = _sidebar;
+  contentController.view = _content;
+  NSSplitViewItem *sidebarItem = [NSSplitViewItem sidebarWithViewController:sidebarController];
+  NSSplitViewItem *contentItem = [NSSplitViewItem splitViewItemWithViewController:contentController];
+  sidebarItem.minimumThickness = [configuration[@"sidebarMinWidth"] doubleValue];
+  sidebarItem.preferredThicknessFraction = 0.26;
+  sidebarItem.canCollapse = YES;
+  sidebarItem.collapsed = [configuration[@"sidebarCollapsed"] boolValue];
+  contentItem.minimumThickness = _contentMinWidth;
+  contentItem.canCollapse = NO;
+  sidebarItem.allowsFullHeightLayout = YES;
+  contentItem.allowsFullHeightLayout = YES;
+
+  _controller = [RNSidebarSplitViewController new];
+  _controller.minimumThicknessForInlineSidebars = 0;
+  _controller.splitView.vertical = YES;
+  _controller.splitView.dividerStyle = NSSplitViewDividerStyleThin;
+  [_controller addSplitViewItem:sidebarItem];
+  [_controller addSplitViewItem:contentItem];
+  _controller.view.frame = self.bounds;
+  _controller.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+  [self addSubview:_controller.view];
+
+  if (_titlebarHeight > 0) {
+    _titlebarMaterial = RNSidebarSplitViewCreateTitlebarMaterialView(
+      @"glass", NSMakeRect(0, 0, NSWidth(frame), _titlebarHeight), background,
+      [configuration[@"appearance"] isEqualToString:@"dark"] ? 0 : 0.1);
+    [_content addSubview:_titlebarMaterial];
+  }
+}
+
 - (void)layout
 {
   [super layout];
-  if (!_controller || _layingOut) {
+  if (!_controller) {
+    CGFloat width = MIN(_sidebarWidth, MAX(0, NSWidth(self.bounds) - _contentMinWidth - 1));
+    BOOL rtl = self.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft;
+    _sidebar.frame = NSMakeRect(rtl ? NSWidth(self.bounds) - width : 0, 0, width, NSHeight(self.bounds));
+    return;
+  }
+  if (_layingOut) {
     return;
   }
   _layingOut = YES;
@@ -439,15 +578,31 @@ static char RNSidebarSplitViewStartupKey;
 - (void)splitViewDidMount:(NSNotification *)notification
 {
   NSView *mountedView = notification.object;
-  if (self.window && mountedView.window == self.window) {
+  if (self.window && [mountedView isDescendantOf:self.reactRoot]) {
     // Leave the Fabric/AppKit layout transaction before reparenting its root.
     dispatch_async(dispatch_get_main_queue(), ^{ [self finish]; });
   }
 }
 
+- (void)reactContentDidAppear:(NSNotification *)notification
+{
+  NSView *root = self.reactRoot;
+  id content = notification.object;
+  // Fabric also posts this for a fallback screen that has no split view.
+  if (root && [content isKindOfClass:NSView.class] && [content isDescendantOf:root] &&
+      !(_waitsForReady && RNSidebarSplitViewContainsSplitView(root))) {
+    [self finish];
+  }
+}
+
+- (void)reactJavaScriptDidFailToLoad:(NSNotification *)notification
+{
+  dispatch_async(dispatch_get_main_queue(), ^{ [self finish]; });
+}
+
 - (void)finish
 {
-  if (!self.installReactRoot) {
+  if (!self.window || !self.installReactRoot) {
     return;
   }
   NSWindow *window = self.window;
@@ -486,7 +641,7 @@ static char RNSidebarSplitViewStartupKey;
 
 @implementation RNSidebarSplitViewComponent {
 #if TARGET_OS_OSX
-  NSSplitViewController *_splitViewController;
+  RNSidebarSplitViewController *_splitViewController;
   NSViewController *_sidebarViewController;
   NSViewController *_contentViewController;
   NSViewController *_listViewController;
@@ -547,6 +702,7 @@ static char RNSidebarSplitViewStartupKey;
   CGPoint _lastInspectorOrigin;
   BOOL _lastLayoutReady;
   BOOL _didPublishMount;
+  BOOL _startupPending;
   NSString *_appearanceName;
   CGFloat _contentTitlebarHeight;
   NSString *_contentTitlebarMaterialName;
@@ -556,6 +712,13 @@ static char RNSidebarSplitViewStartupKey;
   NSString *_sidebarTitlebarOverlayColorValue;
   CGFloat _sidebarTitlebarOverlayOpacity;
   NSView *_sidebarTitlebarMaterialView;
+  NSString *_dividerColorValue;
+  NSColor *_contentGlassTint;
+  NSView *_contentGlassView;
+  NSHashTable<NSView *> *_contentGlassUnclippedViews;
+  BOOL _contentGlassUnderSidebar;
+  NSColor *_sharedGlassTint;
+  NSView *_sharedGlassView;
   NSSplitViewItemAccessoryViewController *_sidebarScrollEdgeAccessory API_AVAILABLE(macos(26.0));
   NSLayoutConstraint *_sidebarScrollEdgeHeight;
 #else
@@ -935,6 +1098,105 @@ static char RNSidebarSplitViewStartupKey;
                      relativeTo:_sidebarHost];
 }
 
+- (void)layoutContentGlass
+{
+  if (!_contentGlassView) {
+    return;
+  }
+  NSSplitView *split = _splitViewController.splitView;
+  // AppKit clips at both the pane and its item wrapper, before the divider.
+  for (NSView *view = _contentContainer; view && view != split; view = view.superview) {
+    if (view.clipsToBounds) {
+      [_contentGlassUnclippedViews addObject:view];
+      view.clipsToBounds = NO;
+    }
+  }
+  NSRect frame = _contentContainer.bounds;
+  NSRect splitBounds = [_contentContainer convertRect:split.bounds fromView:split];
+  // The divider is outside the pane. Extend to its leading edge, capped by the split's bounds when collapsed.
+  if (split.userInterfaceLayoutDirection == NSUserInterfaceLayoutDirectionRightToLeft) {
+    frame.size.width += MIN(split.dividerThickness, MAX(0, NSMaxX(splitBounds) - NSMaxX(frame)));
+  } else {
+    CGFloat overlap = MIN(split.dividerThickness, MAX(0, NSMinX(frame) - NSMinX(splitBounds)));
+    frame.origin.x -= overlap;
+    frame.size.width += overlap;
+  }
+  if (_contentGlassUnderSidebar) {
+    frame.origin.x = NSMinX(splitBounds);
+    frame.size.width = NSWidth(splitBounds);
+  }
+  _contentGlassView.frame = frame;
+}
+
+// AppKit wraps a sidebar-behavior item in its own glass, which brightens toward the divider.
+- (void)replaceSidebarItemWithPlain:(BOOL)plain allowsWindowCollapse:(BOOL)allowsWindowCollapse
+{
+  NSSplitViewItem *item = plain
+    ? [NSSplitViewItem splitViewItemWithViewController:_sidebarViewController]
+    : [NSSplitViewItem sidebarWithViewController:_sidebarViewController];
+  item.canCollapse = YES;
+  if (allowsWindowCollapse) {
+    [self removeSidebarTitlebarMaterial];
+    item.canCollapseFromWindowResize = YES;
+    _needsPreferredDividerPositions = YES;
+  }
+  item.collapsed = _sidebarItem.collapsed;
+  if (@available(macOS 11.0, *)) {
+    item.allowsFullHeightLayout = YES;
+  }
+  [_splitViewController removeSplitViewItem:_sidebarItem];
+  [_splitViewController insertSplitViewItem:item atIndex:0];
+  _sidebarItem = item;
+  [self updateSplitItemSizing];
+}
+
+- (void)setContentGlassTint:(NSColor *)tint
+{
+  if (_contentGlassTint == tint || [_contentGlassTint isEqual:tint]) {
+    return;
+  }
+  _contentGlassTint = tint;
+  [_contentGlassView removeFromSuperview];
+  _contentGlassView = nil;
+  if (tint) {
+    if (!_contentGlassUnclippedViews) {
+      _contentGlassUnclippedViews = [NSHashTable weakObjectsHashTable];
+    }
+    NSRect frame = _contentContainer.bounds;
+    if (@available(macOS 26.0, *)) {
+      _contentGlassView = RNSidebarSplitViewCreateGlassMaterialView(frame, tint, tint.alphaComponent, YES);
+    } else {
+      _contentGlassView = RNSidebarSplitViewCreateMaterialContainer(frame, nil, tint, tint.alphaComponent);
+    }
+    [_contentContainer addSubview:_contentGlassView positioned:NSWindowBelow relativeTo:_contentHost];
+    [self layoutContentGlass];
+  } else {
+    for (NSView *view in _contentGlassUnclippedViews) {
+      view.clipsToBounds = YES;
+    }
+    _contentGlassUnclippedViews = nil;
+  }
+}
+
+- (void)setSharedGlassTint:(NSColor *)tint
+{
+  if (_sharedGlassTint == tint || [_sharedGlassTint isEqual:tint]) {
+    return;
+  }
+  _sharedGlassTint = tint;
+  [_sharedGlassView removeFromSuperview];
+  _sharedGlassView = nil;
+  if (tint) {
+    NSRect frame = _splitViewController.view.frame;
+    if (@available(macOS 26.0, *)) {
+      _sharedGlassView = RNSidebarSplitViewCreateGlassMaterialView(frame, tint, tint.alphaComponent, YES);
+    } else {
+      _sharedGlassView = RNSidebarSplitViewCreateMaterialContainer(frame, nil, tint, tint.alphaComponent);
+    }
+    [self addSubview:_sharedGlassView positioned:NSWindowBelow relativeTo:_splitViewController.view];
+  }
+}
+
 - (void)layoutContentTitlebarMaterial
 {
   if (_contentTitlebarHeight <= 0 ||
@@ -1018,10 +1280,8 @@ static char RNSidebarSplitViewStartupKey;
 
   NSView *host = subview.superview;
   CGPoint origin = [self splitViewOriginOfPane:host.superview];
-  host.frame = host.superview.bounds;
-  subview.hidden = nativeBounds.size.width <= 0 || nativeBounds.size.height <= 0;
-  subview.translatesAutoresizingMaskIntoConstraints = YES;
-  subview.frame = CGRectMake(origin.x, origin.y, nativeBounds.size.width, nativeBounds.size.height);
+  BOOL hidden = nativeBounds.size.width <= 0 || nativeBounds.size.height <= 0;
+  CGRect frame = CGRectMake(origin.x, origin.y, nativeBounds.size.width, nativeBounds.size.height);
   LayoutMetrics nextLayoutMetrics = _currentLayoutMetrics;
   if (nextLayoutMetrics == EmptyLayoutMetrics) {
     nextLayoutMetrics = LayoutMetrics{};
@@ -1034,6 +1294,19 @@ static char RNSidebarSplitViewStartupKey;
   nextLayoutMetrics.borderWidth = {};
   nextLayoutMetrics.overflowInset = {};
 
+  // Fabric and AppKit both publish initial sizes. Avoid forcing the same layout
+  // on a detached tree, but always synchronize again when it joins the window.
+  if (!self.window && nextLayoutMetrics == *previousLayoutMetrics &&
+      CGRectEqualToRect(host.frame, host.superview.bounds) && CGRectEqualToRect(subview.frame, frame) &&
+      subview.hidden == hidden && subview.translatesAutoresizingMaskIntoConstraints &&
+      subview.autoresizingMask == (NSViewWidthSizable | NSViewHeightSizable)) {
+    [subview layoutSubtreeIfNeeded];
+    return;
+  }
+  host.frame = host.superview.bounds;
+  subview.hidden = hidden;
+  subview.translatesAutoresizingMaskIntoConstraints = YES;
+  subview.frame = frame;
   [subview updateLayoutMetrics:nextLayoutMetrics oldLayoutMetrics:*previousLayoutMetrics];
   [subview finalizeUpdates:RNComponentViewUpdateMaskLayoutMetrics];
   *previousLayoutMetrics = nextLayoutMetrics;
@@ -1059,14 +1332,10 @@ static char RNSidebarSplitViewStartupKey;
     return;
   }
 
-  BOOL panesReady = layoutReady && _sidebarReactView && _contentReactView && (!_hasList || _listReactView) && (!_hasInspector || _inspectorReactView);
-  if (panesReady && self.window && !_didPublishMount) {
-    // This also runs when an already-laid-out Fabric tree joins its window.
-    // Keep it before metrics deduplication so the startup cover cannot linger.
-    _didPublishMount = YES;
-    [[NSNotificationCenter defaultCenter] postNotificationName:@"LegendSidebarSplitViewDidMount"
-                                                        object:self];
-  }
+  BOOL panesReady = layoutReady && [self hasPanes];
+  // This also runs when an already-laid-out Fabric tree joins its window.
+  // Keep it before metrics deduplication so the startup cover cannot linger.
+  if (panesReady && self.window) [self publishMountIfReady];
   CGPoint sidebarOrigin = [self splitViewOriginOfPane:_sidebarContainer];
   CGPoint contentOrigin = [self splitViewOriginOfPane:_contentContainer];
   CGPoint listOrigin = _hasList ? [self splitViewOriginOfPane:_listContainer] : CGPointZero;
@@ -1159,6 +1428,7 @@ static char RNSidebarSplitViewStartupKey;
     inspectorX = 0;
   }
   _splitViewController.view.frame = bounds;
+  _sharedGlassView.frame = bounds;
   _splitViewController.splitView.frame = bounds;
   [self setPane:_sidebarContainer splitViewFrame:CGRectMake(sidebarX, 0, sidebarWidth, bounds.size.height)];
   [self setPane:_listContainer splitViewFrame:CGRectMake(listX, 0, listWidth, bounds.size.height)];
@@ -1293,6 +1563,7 @@ static char RNSidebarSplitViewStartupKey;
 
 - (void)splitViewDidResize
 {
+  [self layoutContentGlass];
   if (_layingOutSplitView) {
     return;
   }
@@ -1330,6 +1601,7 @@ static char RNSidebarSplitViewStartupKey;
   _layingOutSplitView = YES;
   CGRect bounds = [self currentLayoutBounds];
   _splitViewController.view.frame = bounds;
+  _sharedGlassView.frame = bounds;
   _splitViewController.splitView.frame = bounds;
   [self updateSplitItemSizing];
   [self updateListItem];
@@ -1344,6 +1616,7 @@ static char RNSidebarSplitViewStartupKey;
   }
   [self applyDividerPositionForBounds:bounds];
   [_splitViewController.view layoutSubtreeIfNeeded];
+  [self layoutContentGlass];
   [self layoutContentTitlebarMaterial];
   _layingOutSplitView = NO;
   [self publishSplitViewLayoutAllowEstimatedReady:YES];
@@ -1508,13 +1781,34 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
   [super unmountChildComponentView:childComponentView index:index];
 }
 
+- (BOOL)hasPanes
+{
+  return _sidebarReactView && _contentReactView && (!_hasList || _listReactView) && (!_hasInspector || _inspectorReactView);
+}
+
+- (void)publishMountIfReady
+{
+  if (_startupPending || _didPublishMount) return;
+  _didPublishMount = YES;
+  [[NSNotificationCenter defaultCenter] postNotificationName:@"LegendSidebarSplitViewDidMount" object:self];
+}
+
 - (void)updateProps:(Props::Shared const &)props oldProps:(Props::Shared const &)oldProps
 {
   [super updateProps:props oldProps:oldProps];
 
 #if TARGET_OS_OSX
-  if (_splitViewPropsScheduled) return;
   const auto &next = *std::static_pointer_cast<const SidebarSplitViewProps>(props);
+  if (_startupPending != next.startupPending || !oldProps) {
+    _startupPending = next.startupPending;
+    // A waiting startup shell holds the tree outside its window until this posts. AppKit lays out
+    // the panes only in a window, so there the estimated layout the panes mounted with is enough.
+    if (!_startupPending && !self.window && [self hasPanes]) {
+      // Content ready at the first mount: the shell finds this view under its root only after this transaction.
+      if (oldProps) [self publishMountIfReady]; else dispatch_async(dispatch_get_main_queue(), ^{ [self publishMountIfReady]; });
+    }
+  }
+  if (_splitViewPropsScheduled) return;
   BOOL widthChanged = oldProps && self.window && (fabs(_sidebarWidth - next.sidebarWidth) >= 0.5
     || fabs(_listWidth - next.listWidth) >= 0.5 || fabs(_inspectorWidth - next.inspectorWidth) >= 0.5);
   RNSidebarSplitViewNativeSplitView *split = (RNSidebarSplitViewNativeSplitView *)_splitViewController.splitView;
@@ -1530,6 +1824,20 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
 }
 
 #if TARGET_OS_OSX
+- (void)applyDividerColor:(NSColor *)light dark:(NSColor *)dark
+{
+  NSColor *color = light && dark ? [NSColor colorWithName:nil dynamicProvider:^NSColor *(NSAppearance *appearance) {
+    return [appearance bestMatchFromAppearancesWithNames:@[ NSAppearanceNameAqua, NSAppearanceNameDarkAqua ]] == NSAppearanceNameDarkAqua ? dark : light;
+  }] : light;
+  RNSidebarSplitViewNativeSplitView *split = (RNSidebarSplitViewNativeSplitView *)_splitViewController.splitView;
+  split.customDividerColor = color;
+  split.needsDisplay = YES;
+  for (RNSidebarSplitViewPaneView *pane in @[ _contentContainer, _listContainer, _inspectorContainer ]) {
+    pane.fillColor = color;
+    pane.needsDisplay = YES;
+  }
+}
+
 - (void)flushSplitViewProps
 {
   if (_splitViewPropsScheduled) [self applySplitViewProps];
@@ -1628,6 +1936,17 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
   if (collapsedPropChanged) {
     _sidebarCollapsed = newProps.sidebarCollapsed;
   }
+  NSColor *sharedGlassColor = RNSidebarSplitViewColorFromHexString([NSString stringWithUTF8String:newProps.sharedGlassTintColor.c_str()]);
+  BOOL wasPlainSidebar = _contentGlassUnderSidebar || _sharedGlassTint != nil;
+  BOOL plainSidebar = newProps.contentGlassUnderSidebar || sharedGlassColor != nil;
+  if (wasPlainSidebar != plainSidebar) {
+    [self replaceSidebarItemWithPlain:plainSidebar allowsWindowCollapse:sharedGlassColor != nil || _sharedGlassTint != nil];
+    shouldRelayout = YES;
+  }
+  if (_contentGlassUnderSidebar != newProps.contentGlassUnderSidebar) {
+    _contentGlassUnderSidebar = newProps.contentGlassUnderSidebar;
+    [_splitViewController setSharedGlassWindow:_contentGlassUnderSidebar ? self.window : nil];
+  }
   // Apply the winning prop before accessory/list mutations can trigger resize observers. A prop can match the
   // adopted effective state while overriding a newer, unobserved native toggle; that still needs final metrics.
   shouldRelayout = shouldRelayout || _sidebarItem.collapsed != _sidebarCollapsed || _inspectorItem.collapsed != _inspectorCollapsed;
@@ -1642,6 +1961,12 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
   _contentTitlebarOverlayOpacity = nextContentTitlebarOverlayOpacity;
   _sidebarTitlebarOverlayColorValue = nextSidebarTitlebarOverlayColorValue;
   _sidebarTitlebarOverlayOpacity = nextSidebarTitlebarOverlayOpacity;
+  NSString *nextDividerColorValue = [NSString stringWithFormat:@"%s %s", newProps.dividerColor.c_str(), newProps.dividerColorDark.c_str()];
+  if (![_dividerColorValue isEqualToString:nextDividerColorValue]) {
+    _dividerColorValue = nextDividerColorValue;
+    [self applyDividerColor:RNSidebarSplitViewColorFromHexString([NSString stringWithUTF8String:newProps.dividerColor.c_str()])
+                       dark:RNSidebarSplitViewColorFromHexString([NSString stringWithUTF8String:newProps.dividerColorDark.c_str()])];
+  }
   if (shouldRecreateContentTitlebarMaterial) {
     [self removeContentTitlebarMaterial];
   }
@@ -1652,6 +1977,11 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
     _appearanceName = nextAppearanceName;
     [self applyAppearance];
   }
+  NSColor *contentGlassColor = RNSidebarSplitViewColorFromHexString([NSString stringWithUTF8String:newProps.contentGlassTintColor.c_str()]);
+  CGFloat contentGlassOpacity = contentGlassColor.alphaComponent * RNSidebarSplitViewClampedUnitValue(newProps.contentGlassTintOpacity);
+  [self setContentGlassTint:[contentGlassColor colorWithAlphaComponent:contentGlassOpacity]];
+  CGFloat sharedGlassOpacity = sharedGlassColor.alphaComponent * RNSidebarSplitViewClampedUnitValue(newProps.sharedGlassTintOpacity);
+  [self setSharedGlassTint:[sharedGlassColor colorWithAlphaComponent:sharedGlassOpacity]];
   _layingOutSplitView = wasLayingOutSplitView;
   if (shouldRelayout || shouldRecreateContentTitlebarMaterial || shouldRecreateSidebarTitlebarMaterial) {
     [self invalidatePublishedLayout];
@@ -1700,6 +2030,9 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
 {
   [super viewDidMoveToWindow];
 
+  if (_contentGlassUnderSidebar) {
+    [_splitViewController setSharedGlassWindow:self.window];
+  }
   if (self.window) {
     dispatch_async(dispatch_get_main_queue(), ^{
       if (self.window) {
@@ -1765,12 +2098,24 @@ static void detachReactSubview(RCTUIView<RCTComponentViewProtocol> *_Nullable su
   _lastLayoutReady = NO;
   _appearanceName = @"system";
   _didPublishMount = NO;
+  _startupPending = NO;
   _contentTitlebarHeight = 0;
   _contentTitlebarMaterialName = @"none";
   _contentTitlebarOverlayColorValue = nil;
   _contentTitlebarOverlayOpacity = 0;
   _sidebarTitlebarOverlayColorValue = nil;
   _sidebarTitlebarOverlayOpacity = 0;
+  _dividerColorValue = nil;
+  [self applyDividerColor:nil dark:nil];
+  if (_contentGlassUnderSidebar || _sharedGlassTint) {
+    [_splitViewController setSharedGlassWindow:nil];
+    _contentGlassUnderSidebar = NO;
+    _layingOutSplitView = _sharedGlassTint != nil;
+    [self replaceSidebarItemWithPlain:NO allowsWindowCollapse:_layingOutSplitView];
+    [self setSharedGlassTint:nil];
+    _layingOutSplitView = NO;
+  }
+  [self setContentGlassTint:nil];
   [self removeContentTitlebarMaterial];
   [self removeSidebarTitlebarMaterial];
   [self applyAppearance];
@@ -1829,7 +2174,11 @@ extern "C" BOOL LegendAttachSidebarSplitViewStartupRoot(NSWindow *window, NSView
   if (!view) {
     return NO;
   }
+  view.reactRoot = rootView;
   view.installReactRoot = installRoot;
+  // A JavaScript error before the first mount posts no notification, so never keep this view indefinitely.
+  __weak RNSidebarSplitViewStartupView *weakView = view;
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [weakView finish]; });
   // The split panes own their backgrounds. Do not carry the host's temporary
   // solid startup fill underneath AppKit's floating sidebar after the swap.
   if ([rootView respondsToSelector:@selector(setBackgroundColor:)]) {
@@ -1837,7 +2186,13 @@ extern "C" BOOL LegendAttachSidebarSplitViewStartupRoot(NSWindow *window, NSView
   }
   rootView.layer.backgroundColor = NSColor.clearColor.CGColor;
   rootView.frame = window.contentView.bounds;
-  [window.contentView addSubview:rootView positioned:NSWindowBelow relativeTo:view];
+  if (view.waitsForReady) {
+    // Mount React outside the window, so its views join it once, when finish installs the root.
+    // Laying out here gives the surface its size before the first render.
+    [rootView layoutSubtreeIfNeeded];
+  } else {
+    [window.contentView addSubview:rootView positioned:NSWindowBelow relativeTo:view];
+  }
   return YES;
 }
 

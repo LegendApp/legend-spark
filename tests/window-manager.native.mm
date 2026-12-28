@@ -96,7 +96,8 @@ static TestDefaults *testDefaults;
 @end
 @implementation MainWindowOwner @end
 // ACTUAL_IMPLEMENTATION
-extern "C" void LegendPrepareSidebarSplitViewStartup(NSWindow *, NSDictionary *) {}
+static NSMutableArray<NSDictionary *> *startupShells;
+extern "C" void LegendPrepareSidebarSplitViewStartup(NSWindow *, NSDictionary *configuration) { if (configuration) [startupShells addObject:configuration]; }
 extern "C" BOOL LegendAttachSidebarSplitViewStartupRoot(NSWindow *, NSView *, void (^)(void)) { return NO; }
 extern "C" void LegendFinishSidebarSplitViewStartup(NSWindow *) {}
 // A collapsed search item takes focus once NSToolbar has laid out its expanded field.
@@ -290,7 +291,40 @@ int main() { @autoreleasepool {
   open[@"position"] = @{ @"displayId": SparkScreenId(SparkPrimaryScreen()), @"x": @60, @"y": @80 };
   CallWindow(module, @"completeOpen", open);
   assert(NSEqualSizes(editor.frame.size, NSMakeSize(600, 400)));
-  [editor close];
+  // A window can open right behind another one, and never takes the focus then.
+  NSWindow *front = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 200) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+  front.releasedWhenClosed = NO;
+  LegendWindowRegistry.sharedRegistry.windows[@"front"] = front;
+  [front orderFront:nil];
+  open[@"show"] = @YES; open[@"showBehind"] = @"front";
+  CallWindow(module, @"completeOpen", open);
+  NSArray<NSNumber *> *numbers = [NSWindow windowNumbersWithOptions:0];
+  assert(editor.visible && [numbers indexOfObject:@(front.windowNumber)] < [numbers indexOfObject:@(editor.windowNumber)]);
+  [editor orderOut:nil]; [front orderOut:nil];
+  CallWindow(module, @"completeOpen", open);
+  assert(editor.visible && !editor.keyWindow);
+  [front close]; [editor close];
+
+  // A saved window waits, hidden and with its split view, until the app says which one is in front.
+  startupShells = [NSMutableArray new];
+  NSDictionary *shell = @{ @"sidebarWidth": @240, @"sidebarCollapsed": @NO, @"waitsForReady": @YES };
+  NSMutableDictionary *waiting = [@{ @"identifier": @"waiting", @"restoreOnLaunch": @YES, @"windowStyle": @{ @"startupSplitView": shell } } mutableCopy];
+  testDefaults.values[LegendRestorableWindowOptionsDefaultsKey] = @[SparkJSON(waiting)];
+  NSWindow *saved = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 200, 200) styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+  saved.releasedWhenClosed = NO;
+  LegendPrecreatedWindows = LegendPrecreatedWindows ?: [NSMutableDictionary new];
+  assert(!LegendPreparePrecreatedSplitWindow(@"waiting", YES));
+  LegendPrecreatedWindows[@"waiting"] = saved;
+  dispatch_block_t show = LegendPreparePrecreatedSplitWindow(@"waiting", YES);
+  assert(show && !saved.visible && [startupShells.lastObject[@"sidebarCollapsed"] isEqual:@YES]);
+  show();
+  assert(saved.visible && !LegendPreparePrecreatedSplitWindow(@"waiting", YES));
+  [saved orderOut:nil];
+  LegendPrecreatedWindows[@"waiting"] = nil;
+  show();
+  assert(!saved.visible);
+  [saved close];
+  [testDefaults.values removeObjectForKey:LegendRestorableWindowOptionsDefaultsKey];
   RCTUIView *rootView = [[RCTUIView alloc] initWithFrame:window.contentView.bounds];
   window.contentView = rootView;
   LegendApplyWindowOptions(window, @{ @"windowStyle": @{ @"contentLayoutMode": @"fullSize" } });

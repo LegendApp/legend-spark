@@ -204,7 +204,7 @@ test("acquiring a guard vetoes an automatic close decision already queued withou
 test("macOS precreates hidden registered roots and closes a failed opening", async () => {
   platform.OS = "macos";
   await windows.openWindow({ id: "editor", component: "Editor", props: { id: "note" } });
-  expect(JSON.parse(managed.openWindow.mock.calls[0][0])).toMatchObject({ identifier: "editor", moduleName: "Editor", initialProperties: { id: "note" }, deferOrderFront: true });
+  expect(JSON.parse(managed.openWindow.mock.calls[0][0])).toMatchObject({ identifier: "editor", moduleName: "Editor", initialProperties: { id: "note" }, width: 640, height: 480, deferOrderFront: true });
   call.mockRejectedValueOnce(Object.assign(new Error("display removed"), { code: "E_NOT_FOUND" }));
   await expect(windows.openWindow({ id: "editor", component: "Editor" })).rejects.toMatchObject({ code: "E_NOT_FOUND" });
   expect(call.mock.calls.at(-1)?.[0]).toBe("discard");

@@ -308,7 +308,13 @@ RCT_EXPORT_MODULE(NativeDesktopWindowManager)
       if (parent && ![args[@"modal"] boolValue]) [parent addChildWindow:window ordered:NSWindowAbove];
       objc_setAssociatedObject(window, @selector(call:args:resolve:reject:), [args copy], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
       if (![args[@"show"] isEqual:@NO]) {
-        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil]; else Show(window);
+        if ([args[@"modal"] boolValue]) [parent beginSheet:window completionHandler:nil];
+        else if (args[@"showBehind"]) {
+          // Without a visible window to go behind, order front but leave the key window as it is.
+          NSWindow *front = Window(args[@"showBehind"]);
+          if (front.visible) [window orderWindow:NSWindowBelow relativeTo:front.windowNumber]; else [window orderFront:nil];
+        }
+        else Show(window);
       } else [window orderOut:nil];
       Event(@"opened", key); Event(@"visibilityChanged", key); resolve(SparkJSON(Info(key, window))); return;
     }

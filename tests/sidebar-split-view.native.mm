@@ -7,15 +7,17 @@
 #import <TargetConditionals.h>
 #import "RNSparkSplitViewUpdates.h"
 #include <cassert>
+static NSString *const RCTContentDidAppearNotification=@"RCTContentDidAppearNotification";
+static NSString *const RCTJavaScriptDidFailToLoadNotification=@"RCTJavaScriptDidFailToLoadNotification";
 #include <memory>
 #include <string>
 #include <vector>
 namespace facebook::react {
 struct Props {using Shared=std::shared_ptr<const Props>;virtual ~Props()=default;};
 struct SidebarSplitViewProps:Props {
- std::string appearance="system",contentTitlebarMaterial="none",contentTitlebarOverlayColor,sidebarTitlebarOverlayColor;
- double sidebarWidth=180,sidebarMinWidth=180,contentMinWidth=320,listWidth=240,listMinWidth=240,inspectorWidth=0,inspectorMinWidth=220,contentTitlebarHeight=0,contentTitlebarOverlayOpacity=0,sidebarTitlebarOverlayOpacity=0;
- bool hasList=false,sidebarCollapsed=false,hasInspector=false,inspectorCollapsed=false;
+ std::string appearance="system",contentTitlebarMaterial="none",contentTitlebarOverlayColor,sidebarTitlebarOverlayColor,contentGlassTintColor,sharedGlassTintColor,dividerColor,dividerColorDark;
+ double sidebarWidth=180,sidebarMinWidth=180,contentMinWidth=320,listWidth=240,listMinWidth=240,inspectorWidth=0,inspectorMinWidth=220,contentTitlebarHeight=0,contentTitlebarOverlayOpacity=0,sidebarTitlebarOverlayOpacity=0,contentGlassTintOpacity=0,sharedGlassTintOpacity=0;
+ bool hasList=false,sidebarCollapsed=false,hasInspector=false,inspectorCollapsed=false,contentGlassUnderSidebar=false,startupPending=false;
 };
 struct EventEmitter {using Shared=std::shared_ptr<const EventEmitter>;virtual ~EventEmitter()=default;};
 struct ViewEventEmitter:EventEmitter {};
@@ -355,6 +357,45 @@ int main(){@autoreleasepool{
    spin();
    assert(innerController.splitViewItems.count == 2 && "recycling must discard pending native pane props");
    puts("PASS nested split resize echo and deferred width update");
+ }
+ {
+   // One tinted glass behind the split replaces AppKit's sidebar item, keeps its collapse state, and recycling restores it.
+   RNSidebarSplitViewComponent *gv=[[RNSidebarSplitViewComponent alloc]initWithFrame:NSMakeRect(0,0,1000,600)];
+   NSWindow *gw=[[NSWindow alloc]initWithContentRect:NSMakeRect(0,0,1000,600) styleMask:NSWindowStyleMaskTitled|NSWindowStyleMaskResizable backing:NSBackingStoreBuffered defer:NO];gw.contentView=gv;
+   [gv updateEventEmitter:std::make_shared<SidebarSplitViewEventEmitter>()];
+   auto base=std::make_shared<SidebarSplitViewProps>();[gv updateProps:base oldProps:gv->_props];
+   RCTViewComponentView *gSidebar=[RCTViewComponentView new],*gContent=[RCTViewComponentView new];
+   [gv mountChildComponentView:gSidebar index:0];[gv mountChildComponentView:gContent index:1];[gv layout];spin();
+   NSSplitViewController *gc=[gv valueForKey:@"splitViewController"];
+   assert(gc.splitViewItems[0].behavior==NSSplitViewItemBehaviorSidebar && ![gv valueForKey:@"sharedGlassView"]);
+   auto shared=std::make_shared<SidebarSplitViewProps>(*base);shared->sharedGlassTintColor="#ffffff";shared->sharedGlassTintOpacity=0.4;shared->dividerColor="#ff0000";shared->dividerColorDark="#00ff00";
+   [gv updateProps:shared oldProps:base];[gv layout];spin();
+   assert(gc.splitViewItems.count==2 && gc.splitViewItems[0].behavior==NSSplitViewItemBehaviorDefault && gc.splitViewItems[0].canCollapse);
+   assert([gv valueForKey:@"sharedGlassView"] && NSEqualRects([[gv valueForKey:@"sharedGlassView"] frame],gv.bounds));
+   NSView *split=gc.splitView;NSColor *divider=[split valueForKey:@"customDividerColor"];
+   __block NSColor *light,*dark;
+   [[NSAppearance appearanceNamed:NSAppearanceNameAqua] performAsCurrentDrawingAppearance:^{light=[divider colorUsingColorSpace:NSColorSpace.sRGBColorSpace];}];
+   [[NSAppearance appearanceNamed:NSAppearanceNameDarkAqua] performAsCurrentDrawingAppearance:^{dark=[divider colorUsingColorSpace:NSColorSpace.sRGBColorSpace];}];
+   assert(light.redComponent>0.9 && dark.greenComponent>0.9 && dark.redComponent<0.1);
+   [gv prepareForRecycle];spin();
+   assert(gc.splitViewItems[0].behavior==NSSplitViewItemBehaviorSidebar && ![gv valueForKey:@"sharedGlassView"] && ![split valueForKey:@"customDividerColor"]);
+   puts("PASS shared glass and divider colors apply per appearance and recycle away");
+ }
+ {
+   // With startupPending, the startup shell is told about the mount only once the app is ready.
+   __block int mounts=0;
+   id token=[NSNotificationCenter.defaultCenter addObserverForName:@"LegendSidebarSplitViewDidMount" object:nil queue:nil usingBlock:^(NSNotification *note){mounts++;}];
+   RNSidebarSplitViewComponent *pv=[[RNSidebarSplitViewComponent alloc]initWithFrame:NSMakeRect(0,0,1000,600)];
+   [pv updateEventEmitter:std::make_shared<SidebarSplitViewEventEmitter>()];
+   auto pending=std::make_shared<SidebarSplitViewProps>();pending->startupPending=true;[pv updateProps:pending oldProps:pv->_props];
+   RCTViewComponentView *pSidebar=[RCTViewComponentView new],*pContent=[RCTViewComponentView new];
+   [pv mountChildComponentView:pSidebar index:0];[pv mountChildComponentView:pContent index:1];[pv layout];spin();
+   assert(mounts==0);
+   auto ready=std::make_shared<SidebarSplitViewProps>(*pending);ready->startupPending=false;
+   [pv updateProps:ready oldProps:pending];spin();
+   assert(mounts==1);
+   [NSNotificationCenter.defaultCenter removeObserver:token];
+   puts("PASS a pending split view keeps its startup shell until the app is ready");
  }
  puts("Full source AppKit component probe passed (generated event declarations; Fabric superclass shim)");
 }}

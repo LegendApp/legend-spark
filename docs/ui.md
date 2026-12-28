@@ -144,6 +144,10 @@ Split views can nest in each other and within `SidebarSplitView`'s `content`. On
 />
 ```
 
+`contentGlassTint={{ color, opacity }}` puts tinted glass behind the content pane, and `contentGlassUnderSidebar` extends it under the sidebar in place of AppKit's own sidebar glass. `sharedGlassTint` instead draws one glass background behind the whole split. Before macOS 26 these are plain tints. `dividerColor` (`#RRGGBB`, `#RRGGBBAA` or `{ light, dark }`) fills the dividers and the panes' native backing; `#00000000` leaves both clear.
+
+A window whose `macos.startupSplitView` sets `waitsForReady` keeps its startup shell while `startupPending` is true, so a restored window appears once, with its content. The shell also ends when a screen without a split view appears, when JavaScript fails to load, and after five seconds.
+
 An optional `list` pane adds AppKit's content-list column between sidebar and content (the Mail layout: mailboxes | messages | message) inside the same native split view, with `listWidth` and `listMinWidth`. Prefer it over nesting a second `SidebarSplitView` in `content`: a nested split only learns its frame after the outer split's metrics round-trip through React, so every outer divider drag resizes it a commit late and its panes tear. Sidebar and list hold their widths when the window resizes; the content column absorbs the change. `onResize` adds `listWidth`, `listHeight`, `listX` and `listY` (zero without a list).
 
 An optional `inspector` pane adds AppKit's inspector split item after the content (the Xcode or Keynote layout), with `inspectorWidth` (default `inspectorMinWidth`) and `inspectorMinWidth` (default 220). Like the sidebar, the user and `toggleInspector:` (a menu item or toolbar button) can collapse it: `inspectorCollapsed` is applied only when its value changes, and `onInspectorCollapsedChange(collapsed)` reports only the collapses AppKit makes itself. The inspector holds its width when the window resizes. `onResize` adds `inspectorWidth`, `inspectorHeight`, `inspectorX` and `inspectorY` (zero while absent or collapsed). Off macOS the inspector renders after the content unless collapsed.

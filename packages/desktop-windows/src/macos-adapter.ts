@@ -55,7 +55,7 @@ export function macosOptions({ macos: options, appearance, backgroundColor }: Pi
   return result;
 }
 export async function createMacOSWindow(options: WindowOpenOptions): Promise<void> {
-  await macosCommand(() => macosNative().openWindow(JSON.stringify({ ...macosOptions(options), identifier: options.id, moduleName: options.component, initialProperties: options.props ?? {}, title: options.title, deferOrderFront: true, sparkOverlay: options.kind === "overlay" })));
+  await macosCommand(() => macosNative().openWindow(JSON.stringify({ ...macosOptions(options), identifier: options.id, moduleName: options.component, initialProperties: options.props ?? {}, title: options.title, width: options.size?.width ?? 640, height: options.size?.height ?? 480, deferOrderFront: true, sparkOverlay: options.kind === "overlay" })));
 }
 export async function updateMacOSWindow(id: string, options: WindowUpdateOptions): Promise<void> {
   const native = macosNative(), json = JSON.stringify(macosOptions(options));

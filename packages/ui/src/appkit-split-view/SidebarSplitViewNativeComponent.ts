@@ -34,7 +34,14 @@ export interface NativeProps extends ViewProps {
   contentTitlebarMaterial?: string;
   contentTitlebarOverlayColor?: string;
   contentTitlebarOverlayOpacity?: Double;
+  contentGlassTintColor?: string;
+  contentGlassTintOpacity?: Double;
+  contentGlassUnderSidebar?: boolean;
+  sharedGlassTintColor?: string;
+  sharedGlassTintOpacity?: Double;
   contentMinWidth?: Double;
+  dividerColor?: string;
+  dividerColorDark?: string;
   hasInspector?: boolean;
   hasList?: boolean;
   inspectorCollapsed?: boolean;
@@ -50,6 +57,7 @@ export interface NativeProps extends ViewProps {
   sidebarTitlebarOverlayColor?: string;
   sidebarTitlebarOverlayOpacity?: Double;
   sidebarWidth?: Double;
+  startupPending?: boolean;
 }
 
 export default codegenNativeComponent<NativeProps>("SidebarSplitView") as HostComponent<NativeProps>;
