@@ -3,8 +3,8 @@
   "version": "0.0.11",
   "description": "In-process fff search for React Native macOS",
   "license": "MIT",
-  "main": "src/index.ts",
-  "react-native": "src/index.ts",
+  "main": "src/index",
+  "react-native": "src/index",
   "types": "src/index.ts",
   "files": [
     "FFF-LICENSE",
@@ -29,6 +29,8 @@
   },
   "private": true,
   "dependencies": {
+    "@legendapp/spark-desktop-app": "0.0.11",
+    "@legendapp/spark-file-system": "0.0.11",
     "react-native-nitro-modules": "0.37.0"
   },
   "spark": {

@@ -18,7 +18,9 @@
     "react-native": "0.83.10",
     "@expo/ui": "55.0.17",
     "uniwind": "^1.6.3",
-    "react-native-windows": "0.83.2"
+    "react-native-windows": "0.83.2",
+    "expo-symbols": "~55.0.9",
+    "expo-glass-effect": "~55.0.11"
   },
   "peerDependenciesMeta": {
     "@expo/ui": {
@@ -28,6 +30,12 @@
       "optional": true
     },
     "react-native-windows": {
+      "optional": true
+    },
+    "expo-symbols": {
+      "optional": true
+    },
+    "expo-glass-effect": {
       "optional": true
     }
   },
