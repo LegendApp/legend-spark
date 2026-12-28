@@ -9,7 +9,7 @@ vi.mock("@legendapp/spark/react-native-windows/Libraries/Utilities/SceneTracker"
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Core/RawEventEmitter", () => ({ default: { addListener: () => ({ remove() {} }) } }));
 vi.mock("../packages/desktop-windows/src/window-frame", () => import("../packages/desktop-windows/src/window-frame.windows"));
 
-import { DeviceEventEmitter, nativeModules, shell } from "./fixtures/react-native-windows";
+import { AppRegistry, DeviceEventEmitter, nativeModules, shell } from "./fixtures/react-native-windows";
 const native = vi.fn(), bar = vi.fn(), menu = vi.fn();
 let opened = 0;
 const info = (id: string) => ({ id, instanceId: `instance-${opened}`, kind: "window", title: "Native title", parentId: null, modal: false, visible: true, focused: true, minimized: false, maximized: false, fullscreen: false, bounds: { displayId: "display", x: 0, y: 0, width: 900, height: 600 } });
@@ -52,14 +52,23 @@ afterEach(async () => {
 test("a window gets its title bar before it shows, and one that opens without it is as before", async () => {
   await open();
   expect(calls()).toEqual(["open", "show", "info"]);
-  expect(native.mock.calls[0][1]).toEqual({ id: "doc", component: "Doc", show: false, title: "Notes" });
+  expect(native.mock.calls[0][1]).toEqual({ id: "doc", component: "Doc", props: { sparkWindowId: "doc" }, show: false, title: "Notes" });
   expect(bar.mock.calls[0]).toMatchObject(["doc", { backdrop: "mica", height: 48, passthrough: [] }]);
   expect(bar.mock.invocationCallOrder[0]).toBeLessThan(native.mock.invocationCallOrder[1]);
 
   native.mockClear(); await open({ show: false }); expect(calls()).toEqual(["open", "info"]);
   native.mockClear(); await open({ windows: undefined });
-  expect(native.mock.calls).toEqual([["open", { id: "doc", component: "Doc", show: true, title: "Notes" }]]);
+  expect(native.mock.calls).toEqual([["open", { id: "doc", component: "Doc", props: { sparkWindowId: "doc" }, show: true, title: "Notes" }]]);
   await mount(); expect(texts()).toEqual([]);
+});
+
+test("a window without a provider has its own title bar, also when it shows the main window's component", async () => {
+  await open({ component: "main", props: { file: "a" } });
+  const { props: initialProps } = native.mock.calls[0][1];
+  expect(initialProps).toEqual({ file: "a", sparkWindowId: "doc" });
+  const Root = AppRegistry.rootWrapper!({ initialProps });
+  await act(async () => { rendered = create(h(Root, { initialProps }, h("Content" as any)), { createNodeMock: () => node }); });
+  expect(texts()).toContain("Notes");
 });
 
 test("a background color replaces Mica unless the app asks for both", async () => {
@@ -168,6 +177,9 @@ test("the title bar has the app's menus, and a narrow or plain one does not spel
   await act(async () => { DeviceEventEmitter.emit("sparkWindowsMenuKey", { letter: "f", windowId: "doc" }); await new Promise(resolve => setTimeout(resolve, 20)); });
   expect(menu.mock.calls.map(([request]) => [request.menuBar, request.keyboard])).toEqual([[true, true], [true, true]]); expect(choose).toHaveBeenCalledWith("item:2", "doc");
   await resize(300); expect(texts()).not.toContain("File"); expect(find("Menu")).toBeDefined();
+  // A title that has almost no room left goes away.
+  await act(async () => { rendered.root.findAll((node: any) => node.type === "View" && node.props.pointerEvents === "none" && node.props.onLayout)[0].props.onLayout({ nativeEvent: { layout: { width: 40 } } }); });
+  expect(texts()).not.toContain("Notes");
   await act(async () => { await windows.setWindowOptions("doc", { windows: { menuBar: false } }); });
   expect(find("Menu")).toBeUndefined(); expect(bar.mock.calls.at(-1)![1].height).toBe(32);
 });

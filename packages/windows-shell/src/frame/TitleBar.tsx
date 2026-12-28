@@ -13,6 +13,8 @@ import { known, ToolbarControl } from "./Toolbar";
 const iconSize = 16;
 // Below this the menus share one button. A toolbar needs their room sooner.
 const menuBarMinWidth = { plain: 500, withToolbar: 960 };
+// Below these widths only a letter or two of a text would be left.
+const titleMinWidth = 60, subtitleMinWidth = 140;
 const defaultCaption: WindowState = { active: true, fullscreen: false, height: 48, left: 0, maximized: false, right: 138, scale: 1, title: "" };
 const report = (error: unknown) => { console.error(error); };
 
@@ -30,6 +32,7 @@ export function TitleBar({ chrome, windowId }: { chrome: WindowChrome; windowId:
   const menus = useAppMenus();
   const [state, setState] = useState(defaultCaption);
   const [width, setWidth] = useState(0);
+  const [titleWidth, setTitleWidth] = useState(Infinity);
   const [areas, setAreas] = useState<Readonly<Record<string, LayoutRectangle>>>({});
   const { controls = [], subtitle, titleVisibility } = chrome.titleBar ?? {};
   const toolbar = toolbarItems(chrome), plain = isPlain(chrome);
@@ -64,9 +67,9 @@ export function TitleBar({ chrome, windowId }: { chrome: WindowChrome; windowId:
       <View onLayout={({ nativeEvent }) => setWidth(nativeEvent.layout.width)} style={[styles.bar, { paddingLeft: state.left + 12 }]}>
         <View pointerEvents="none"><AppIcon scale={state.scale} /></View>
         {interactive("start", <>{chrome.menuBar === false ? null : <MenuBar collapsed={width < (toolbar.length ? menuBarMinWidth.withToolbar : menuBarMinWidth.plain)} menus={menus} windowId={windowId} />}{buttons("left")}{tools("leading")}</>)}
-        <View pointerEvents="none" style={[styles.title, plain && styles.leadingTitle]}>
-          {titleVisible ? <Text numberOfLines={1} selectable={false} style={[windowsType.caption, styles.shrink, { color: state.active ? colors.text : colors.textDisabled }]}>{chrome.title || state.title}</Text> : null}
-          {subtitle ? <Text numberOfLines={1} selectable={false} style={[windowsType.caption, styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
+        <View onLayout={({ nativeEvent }) => setTitleWidth(nativeEvent.layout.width)} pointerEvents="none" style={[styles.title, plain && styles.leadingTitle]}>
+          {titleVisible && titleWidth >= titleMinWidth ? <Text numberOfLines={1} selectable={false} style={[windowsType.caption, styles.shrink, { color: state.active ? colors.text : colors.textDisabled }]}>{chrome.title || state.title}</Text> : null}
+          {subtitle && titleWidth >= subtitleMinWidth ? <Text numberOfLines={1} selectable={false} style={[windowsType.caption, styles.subtitle, { color: colors.textSecondary }]}>{subtitle}</Text> : null}
         </View>
         {interactive("end", <>{tools("trailing")}{buttons("right")}</>, true)}
       </View>

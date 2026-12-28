@@ -40,7 +40,7 @@ export const Pressable = (props: any) => createElement("Pressable", { ...props, 
 export const Image = Object.assign(() => null, { getSize: async (_uri: string): Promise<{ height: number; width: number }> => ({ height: 1, width: 1 }) });
 export const Animated = { View: "View", Value, loop: () => animation, timing: () => animation };
 export const Appearance = { addChangeListener: () => ({ remove() {} }), getColorScheme: () => "light" };
-export const AppRegistry = { setWrapperComponentProvider() {} };
+export const AppRegistry = { rootWrapper: undefined as Function | undefined, setWrapperComponentProvider(provider: Function) { AppRegistry.rootWrapper = provider; } };
 export const Easing = {};
 export const PanResponder = { create: () => ({ panHandlers: {} }) };
 export const Platform = { OS: "windows" };

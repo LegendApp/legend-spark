@@ -222,6 +222,7 @@ await listener.remove();
 - In a narrow window the menus share one button, and what doesn't fit is cut off before the caption buttons.
 - The options reject `E_UNSUPPORTED_OPTION` on other platforms, for overlays, and with a `titleBarStyle` other than `default`.
 - A window keeps its Spark title bar until it closes, also after a JavaScript reload.
+- On Windows the component of a window that `openWindow` opened also gets a `sparkWindowId` prop, by which Spark finds the window's title bar and colors.
 
 ### React registration and navigation
 

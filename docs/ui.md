@@ -277,7 +277,7 @@ export const windows = createWindowsNavigator({
 
 ## On Windows
 
-Spark draws the controls and views with React Native views, in the colors, sizes and fonts of WinUI. Buttons, lists and dialogs work with the keyboard and Narrator, and follow light, dark and contrast themes, the accent color, transparency and the text size of Windows. Overlays (popovers, sheets and dialogs) need a surface around the window's content: the main window has one, and other windows get it from their `WindowProvider`, which fills its root.
+Spark draws the controls and views with React Native views, in the colors, sizes and fonts of WinUI. Buttons, lists and dialogs work with the keyboard and Narrator, and follow light, dark and contrast themes, the accent color, transparency and the text size of Windows. Popovers, sheets and dialogs are drawn over the content of the window that they belong to.
 
 | View | What differs |
 | --- | --- |
@@ -293,7 +293,7 @@ Spark draws the controls and views with React Native views, in the colors, sizes
 | `ProgressIndicator` | A bar has one height. |
 | `SettingsWindow` | Shows one page at a time, as Windows Settings does. Its options give it a title bar with only the title, over Mica, and the window keeps that title on every page. Each row is a card of its own, and a switch says On or Off beside it. |
 
-The window draws the content of a `Popover` or `Sheet`, so that content only sees the React contexts outside the nearest `WindowProvider`. Put your own providers around the `WindowProvider`, or inside `content`.
+The window draws the content of a `Popover` or `Sheet`, not the component that shows it. So that content only sees the React contexts outside the nearest `WindowProvider`, and without one none of the app's. Put your own providers around a `WindowProvider`, or inside `content`. On Windows a `WindowProvider` fills its parent, so put it around everything the window shows, not around a part.
 
 `@legendapp/spark/ui/windows` has the pieces for controls of your own: `useWindowsTheme` and `useWindowsColors` for WinUI's colors, `windowsType` and `windowsRadius`, `Icon`, `Press` (hover, tooltip and right-click), `Slider`, `Spinner`, `Dialog`, `TabScope` (Tab goes around inside it), `handlesKeys`, `holdKeys` and `getPressedModifiers`. `presentDialog` opens a dialog from code:
 

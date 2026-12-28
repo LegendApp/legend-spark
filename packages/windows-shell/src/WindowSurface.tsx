@@ -55,8 +55,11 @@ function Surface({ children, themed, windowId }: { children: ReactNode; themed: 
 
 describeTouches();
 nameKeys();
-const MainSurface = ({ children }: { children?: ReactNode }) => <WindowSurface windowId="main">{children}</WindowSurface>;
-// The host makes the main window itself, so nothing else would put a surface around its content. Other windows have a `WindowProvider`.
-AppRegistry.setWrapperComponentProvider((() => (SceneTracker.getActiveScene().name === "main" ? MainSurface : undefined)) as WrapperComponentProvider);
+/** The prop that tells a root which window it fills. `openWindow` adds it to the app's own. */
+export const windowIdProp = "sparkWindowId";
+interface RootProps { [windowIdProp]?: string }
+const RootSurface = ({ children, initialProps }: { children?: ReactNode; initialProps?: RootProps }) => <WindowSurface windowId={initialProps?.[windowIdProp] ?? "main"}>{children}</WindowSurface>;
+// Every window gets a surface, also without a `WindowProvider`. The host makes the main window itself, under this name.
+AppRegistry.setWrapperComponentProvider(((root: { initialProps?: RootProps }) => (root.initialProps?.[windowIdProp] || SceneTracker.getActiveScene().name === "main" ? RootSurface : undefined)) as WrapperComponentProvider);
 
 const styles = StyleSheet.create({ content: { flex: 1, overflow: "hidden" }, fill: { flex: 1 } });

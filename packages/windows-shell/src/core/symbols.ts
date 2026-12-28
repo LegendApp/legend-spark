@@ -13,6 +13,7 @@ const graph = "M4 6v4M5.6 4.6l4.8 2.6M5.6 11.4l4.8-2.6M4 6a2 2 0 1 0 0-4 2 2 0 0
 const pane = "M3.5 2.5h9a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2";
 
 export const symbols = {
+  accessibility: 0xe776,
   "antenna.radiowaves.left.and.right": 0xec05,
   archivebox: 0xe7b8,
   "arrow.backward.to.line": 0xe892,
@@ -53,6 +54,7 @@ export const symbols = {
   "arrow.uturn.forward": 0xe7a6,
   "backward.end.fill": 0xe892,
   "backward.fill": 0xeb9e,
+  bell: 0xea8f,
   bold: 0xe8dd,
   "bubble.left.and.text.bubble.right": 0xe8f2,
   "bubble.left.fill": 0xe8bd,
@@ -88,6 +90,7 @@ export const symbols = {
   "cylinder.split.1x2": 0xeda2,
   "decrease.indent": { path: "M1.5 3h13M8 6.5h6.5M8 9.5h6.5M1.5 13h13M4.5 5.8 2.2 8l2.3 2.2" },
   display: 0xe7f4,
+  doc: 0xe8a5,
   "doc.badge.gearshape": 0xe713,
   "doc.badge.plus": 0xe7c3,
   "doc.on.clipboard": 0xe77f,
@@ -139,6 +142,7 @@ export const symbols = {
   "list.bullet": 0xe8fd,
   "list.bullet.indent": 0xe8fd,
   "list.number": { path: "M6.5 3.5h8M6.5 8h8M6.5 12.5h8M2 2.2l1.2-.7v3.6M1.8 7.1c.3-.8 2.2-.8 2.2.3 0 .8-2.2 1.3-2.2 2.2H4M1.8 11.4H4l-1.2 1.3c1.7 0 1.7 2-1 1.7" },
+  lock: 0xe72e,
   "macbook.and.iphone": 0xe8cc,
   "macwindow.badge.plus": { path: `${pane}M8 5.2v5.6M5.2 8h5.6` },
   magnifyingglass: 0xe721,
@@ -253,6 +257,7 @@ export const symbols = {
   "text.magnifyingglass": 0xe721,
   "text.quote": 0xe9b2,
   "text.word.spacing": 0xe8e9,
+  textformat: 0xe8d2,
   "textformat.size": 0xe8e9,
   "textformat.size.larger": 0xe8e8,
   "textformat.size.smaller": 0xe8e7,

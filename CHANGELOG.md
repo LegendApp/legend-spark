@@ -27,6 +27,7 @@
 - shortcuts: `/shortcuts/keyboard` and `/shortcuts/commands` work on Windows, with the shortcut settings in WinUI's look. See [commands on Windows](docs/commands.md#on-windows).
 - ui: `/ui/settings` works on Windows, where a settings window shows one page at a time. `createSettingsWindowOptions` takes a `macos` and a `windows` group and uses the platform's own.
 - windows: On Windows, changing a window's `appearance` more than once redraws its contents each time, also in an app with its own color scheme.
+- windows: On Windows, every window that `openWindow` opens can draw a title bar, popovers and dialogs, also without a `WindowProvider` and when it shows the main window's component. A title with almost no room left goes away.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
 - windows: New Windows windows are drawn in their own background color and carry the app's icon.
 - ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).

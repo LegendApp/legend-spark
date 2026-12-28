@@ -1,4 +1,4 @@
-import { chromeOf, getShellAvailability, hasMica, prepareTitleBar } from "@legendapp/spark-windows-shell";
+import { chromeOf, getShellAvailability, hasMica, prepareTitleBar, windowIdProp } from "@legendapp/spark-windows-shell";
 import { isInfo, windowCall, windowCommand } from "./transport";
 import type { WindowUpdateOptions } from "./types";
 import type { WindowFrame } from "./window-frame";
@@ -13,8 +13,8 @@ function update(id: string, { windows, ...options }: WindowUpdateOptions): Windo
   return chrome.backgroundColor === undefined ? options : { ...options, backgroundColor: hasMica(chrome) ? "#00000000" : chrome.backgroundColor };
 }
 export const windowFrame: WindowFrame | undefined = getShellAvailability().available ? {
-  async open({ windows, show = true, ...options }, open) {
-    const { id, title, backgroundColor } = options;
+  async open({ windows, show = true, props, ...rest }, open) {
+    const { id, title, backgroundColor } = rest, options = { ...rest, props: { ...props, [windowIdProp]: id } };
     if (!windows) {
       const info = await open({ show, ...options });
       chromeOf(id).reset();
@@ -23,8 +23,8 @@ export const windowFrame: WindowFrame | undefined = getShellAvailability().avail
     await open({ show: false, ...options });
     try {
       chromeOf(id).reset();
-      const rest = update(id, { windows, title, backgroundColor });
-      if (rest.backgroundColor !== backgroundColor) await windowCommand("options", { id, options: { backgroundColor: rest.backgroundColor } });
+      const { backgroundColor: painted } = update(id, { windows, title, backgroundColor });
+      if (painted !== backgroundColor) await windowCommand("options", { id, options: { backgroundColor: painted } });
       await prepareTitleBar(id);
       if (show) await windowCommand("show", { id, focus: true });
       return await windowCall("info", { id }, isInfo);
