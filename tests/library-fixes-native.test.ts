@@ -45,7 +45,8 @@ mac("a macOS view with a shadow and hidden overflow mounts its children in order
 
 mac("layout events survive commits that another thread overtakes", async () => {
   const source = readFileSync(fixed("react-native-macos", "0.83.2", "ReactCommon/react/renderer/mounting/ShadowTree.cpp"), "utf8");
-  writeFileSync(path.join(directory, "Commit.inc"), functions(source, "static void collectLaidOutNodes(", "CommitStatus ShadowTree::commit("));
+  writeFileSync(path.join(directory, "Commit.inc"), functions(source,
+    "static void rememberLayoutListeners(", "static void restoreLayoutListeners(", "CommitStatus ShadowTree::commit("));
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
 

@@ -3,9 +3,9 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <unordered_set>
 #include <utility>
 #include <vector>
-
 #define react_native_assert assert
 
 enum class DisplayType { None, Flex };
@@ -15,114 +15,106 @@ struct LayoutMetrics {
   bool operator==(const LayoutMetrics&) const = default;
 };
 static const LayoutMetrics EmptyLayoutMetrics{-1};
-
-struct ShadowNode {
-  virtual ~ShadowNode() = default;
-  const std::vector<std::shared_ptr<const ShadowNode>>& getChildren() const { return children; }
-  std::vector<std::shared_ptr<const ShadowNode>> children;
-};
-struct LayoutableShadowNode : ShadowNode {
-  LayoutMetrics getLayoutMetrics() const { return metrics; }
+struct ViewProps { bool onLayout = true; };
+struct ShadowNodeFamily;
+struct LayoutableShadowNode {
+  virtual ~LayoutableShadowNode() = default;
   LayoutMetrics metrics = EmptyLayoutMetrics;
-  // What JavaScript was told last. An emitter skips a frame that it has already sent.
-  mutable int reported = -1;
-  mutable int events = 0;
+  std::shared_ptr<ViewProps> props = std::make_shared<ViewProps>();
+  std::shared_ptr<ShadowNodeFamily> family = std::make_shared<ShadowNodeFamily>();
+  std::vector<std::shared_ptr<LayoutableShadowNode>> children;
+  const auto& getChildren() const { return children; }
+  auto getLayoutMetrics() const { return metrics; }
+  auto getProps() const { return props; }
+  auto getFamilyShared() const { return family; }
+};
+using RootShadowNode = LayoutableShadowNode;
+struct ShadowNodeFamily {
+  using Shared = std::shared_ptr<const ShadowNodeFamily>;
+  using Path = std::vector<std::pair<std::reference_wrapper<const LayoutableShadowNode>, size_t>>;
+  Path getAncestors(const LayoutableShadowNode& root) const {
+    for (size_t i = 0; i < root.children.size(); ++i) {
+      const auto& child = *root.children[i];
+      auto path = getAncestors(child);
+      if (child.family.get() == this || !path.empty()) {
+        path.insert(path.begin(), {std::cref(root), i});
+        return path;
+      }
+    }
+    return {};
+  }
 };
 
 enum class CommitStatus { Succeeded, Failed, Cancelled };
 struct CommitOptions {};
-struct ShadowTreeRevision {
-  std::shared_ptr<const ShadowNode> rootShadowNode;
-  int number;
-};
 using ShadowTreeCommitTransaction = std::function<void()>;
 static constexpr int MAX_COMMIT_ATTEMPTS_BEFORE_LOCKING = 3;
 struct ReactNativeFeatureFlags {
   static inline bool exhaustion = false;
   static bool preventShadowTreeCommitExhaustion() { return exhaustion; }
 };
-
+using Nodes = std::vector<const LayoutableShadowNode*>;
+using Pending = std::unordered_set<ShadowNodeFamily::Shared>;
+static void rememberLayoutListeners(const Nodes&, Pending&);
+static void restoreLayoutListeners(const RootShadowNode&, Nodes&, Pending&);
 struct ShadowTree {
+  mutable std::recursive_mutex commitMutexRecursive_;
+  mutable int failures = 0;
+  RootShadowNode root;
+  mutable Nodes events;
+  bool cancelled = false;
   CommitStatus commit(const ShadowTreeCommitTransaction&, const CommitOptions&) const;
-  // Lays out the nodes, and then fails while another thread was faster. Only changed nodes are affected, as in Yoga.
-  CommitStatus tryCommit(const ShadowTreeCommitTransaction& transaction, const CommitOptions&) const {
-    std::vector<const LayoutableShadowNode*> affected;
-    for (auto* node : {list.get(), hidden.get()}) {
-      if (node->metrics.height != height) { node->metrics.height = height; affected.push_back(node); }
+  CommitStatus tryCommitWithLayout(const ShadowTreeCommitTransaction& transaction, const CommitOptions&, Pending& pending) const {
+    if (failures-- > 0) {
+      rememberLayoutListeners({root.children.at(0).get()}, pending);
+      return CommitStatus::Failed;
     }
-    transaction();
-    if (failures-- > 0) return CommitStatus::Failed;
     if (cancelled) return CommitStatus::Cancelled;
-    number++;
-    emitLayoutEvents(affected);
+    transaction();
+    restoreLayoutListeners(root, events, pending);
     return CommitStatus::Succeeded;
   }
-  ShadowTreeRevision getCurrentRevision() const { return {root, number}; }
-  void emitLayoutEvents(std::vector<const LayoutableShadowNode*>& nodes) const {
-    for (const auto* node : nodes) {
-      if (node->reported != node->metrics.height) { node->reported = node->metrics.height; node->events++; }
-    }
-    if (afterEmit) std::exchange(afterEmit, nullptr)();
-  }
-
-  std::shared_ptr<LayoutableShadowNode> list = std::make_shared<LayoutableShadowNode>(), hidden = std::make_shared<LayoutableShadowNode>(),
-    insideHidden = std::make_shared<LayoutableShadowNode>(), unlaid = std::make_shared<LayoutableShadowNode>();
-  std::shared_ptr<ShadowNode> root = std::make_shared<ShadowNode>();
-  mutable std::recursive_mutex commitMutexRecursive_;
-  mutable std::function<void()> afterEmit;
-  mutable int failures = 0, number = 0;
-  int height = 0;
-  bool cancelled = false;
-
-  ShadowTree() {
-    hidden->metrics.displayType = DisplayType::None;
-    insideHidden->metrics.height = 5;
-    hidden->children = {insideHidden};
-    // A piece of text has no frame of its own.
-    root->children = {std::make_shared<ShadowNode>(), list, hidden, unlaid};
-    commit([] {}, {});
-  }
 };
-
 #include "Commit.inc"
-
-static int failed = 0;
-static void expect(bool passed, const char* what) {
-  if (!passed) { printf("FAIL %s\n", what); failed = 1; }
-}
 
 int main() {
   for (bool exhaustion : {false, true}) {
     ReactNativeFeatureFlags::exhaustion = exhaustion;
-    for (int failures : {0, 1, 3}) {
-      ShadowTree tree;
-      expect(tree.list->reported == 0, "the first frame is reported");
-      tree.height = 720;
-      tree.failures = failures;
-      expect(tree.commit([] {}, {}) == CommitStatus::Succeeded, "the commit succeeds");
-      expect(tree.list->reported == 720, "a list learns its new height after the commit was tried again");
-      expect(tree.list->events == 2, "the new height is reported once");
-      expect(tree.insideHidden->events == 0, "nothing inside a hidden view is reported");
-      expect(tree.unlaid->events == 0, "a view without a frame is not reported");
-    }
-
-    // Another thread commits a newer height while the events of a second attempt go out.
+    auto row = std::make_shared<LayoutableShadowNode>();
+    row->metrics.height = 668;
     ShadowTree tree;
-    tree.height = 668;
+    tree.root.metrics.height = 800;
+    tree.root.children = {row};
+    tree.failures = 3;
+    auto latest = std::make_shared<LayoutableShadowNode>(*row);
+    latest->metrics.height = 720;
+    tree.commit([&] { tree.root.children = {latest}; }, {});
+    assert(tree.events == Nodes{latest.get()});
+    tree.events.clear();
     tree.failures = 1;
-    tree.afterEmit = [&] {
-      tree.afterEmit = [&] { tree.list->metrics.height = 720; tree.number++; };
-    };
-    tree.commit([] {}, {});
-    expect(tree.list->reported == 720, "the newest height is reported last");
+    tree.commit([&] { tree.root.children.clear(); }, {});
+    assert(tree.events.empty());
+    tree.root.children = {row};
+    tree.failures = 1;
+    tree.cancelled = true;
+    assert(tree.commit([] {}, {}) == CommitStatus::Cancelled);
+    assert(tree.events.empty());
 
-    ShadowTree stopped;
-    stopped.height = 720;
-    stopped.failures = 1;
-    stopped.cancelled = true;
-    expect(stopped.commit([] {}, {}) == CommitStatus::Cancelled, "a commit can be cancelled");
-    expect(stopped.list->reported == 0, "a cancelled commit reports nothing");
+    Pending pending;
+    auto unrelated = std::make_shared<LayoutableShadowNode>();
+    unrelated->props->onLayout = false;
+    rememberLayoutListeners({row.get(), unrelated.get()}, pending);
+    assert(pending.size() == 1);
+    auto hidden = std::make_shared<LayoutableShadowNode>();
+    hidden->metrics = {0, DisplayType::None};
+    hidden->children = {row};
+    tree.root.children = {hidden, unrelated};
+    restoreLayoutListeners(tree.root, tree.events, pending);
+    assert(tree.events.empty());
+    hidden->metrics = {800};
+    tree.events = {row.get()};
+    restoreLayoutListeners(tree.root, tree.events, pending);
+    assert(tree.events.size() == 1);
   }
-  if (!failed) puts("Layout events passed");
-  return failed;
+  puts("Layout events passed");
 }

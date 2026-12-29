@@ -690,88 +690,141 @@ index 8a93312..c79da1f 100644
  @synthesize backgroundColor = _backgroundColor;
  
  - (void)setBackgroundColor:(NSColor *)backgroundColor
+diff --git a/ReactCommon/react/renderer/mounting/ShadowTree.h b/ReactCommon/react/renderer/mounting/ShadowTree.h
+--- a/ReactCommon/react/renderer/mounting/ShadowTree.h
++++ b/ReactCommon/react/renderer/mounting/ShadowTree.h
+@@ -10,6 +10,7 @@
+ #include <memory>
+ #include <mutex>
+ #include <shared_mutex>
++#include <unordered_set>
+
+ #include <react/renderer/components/root/RootShadowNode.h>
+ #include <react/renderer/core/LayoutConstraints.h>
+@@ -141,6 +142,11 @@
+
+   void mount(ShadowTreeRevision revision, bool mountSynchronously) const;
+
++  CommitStatus tryCommitWithLayout(
++      const ShadowTreeCommitTransaction &transaction,
++      const CommitOptions &commitOptions,
++      std::unordered_set<ShadowNodeFamily::Shared> &pendingLayout) const;
++
+   void emitLayoutEvents(std::vector<const LayoutableShadowNode *> &affectedLayoutableNodes) const;
+
+   const SurfaceId surfaceId_;
 diff --git a/ReactCommon/react/renderer/mounting/ShadowTree.cpp b/ReactCommon/react/renderer/mounting/ShadowTree.cpp
-index 58c5bba..610e202 100644
 --- a/ReactCommon/react/renderer/mounting/ShadowTree.cpp
 +++ b/ReactCommon/react/renderer/mounting/ShadowTree.cpp
-@@ -247,32 +247,71 @@ std::shared_ptr<const MountingCoordinator> ShadowTree::getMountingCoordinator()
-   return mountingCoordinator_;
- }
- 
-+/*
-+ * The nodes that layout gives a frame: it stops at a hidden node.
-+ */
-+static void collectLaidOutNodes(
-+    const ShadowNode& parent,
-+    std::vector<const LayoutableShadowNode*>& nodes) {
-+  for (const auto& child : parent.getChildren()) {
-+    const auto* node = dynamic_cast<const LayoutableShadowNode*>(child.get());
-+    if (node == nullptr || node->getLayoutMetrics() == EmptyLayoutMetrics) {
-+      continue;
-+    }
-+    nodes.push_back(node);
-+    if (node->getLayoutMetrics().displayType != DisplayType::None) {
-+      collectLaidOutNodes(*child, nodes);
+@@ -250,11 +250,12 @@
+ CommitStatus ShadowTree::commit(
+     const ShadowTreeCommitTransaction& transaction,
+     const CommitOptions& commitOptions) const {
++  std::unordered_set<ShadowNodeFamily::Shared> pendingLayout;
+   [[maybe_unused]] int attempts = 0;
+
+   if (ReactNativeFeatureFlags::preventShadowTreeCommitExhaustion()) {
+     while (attempts < MAX_COMMIT_ATTEMPTS_BEFORE_LOCKING) {
+-      auto status = tryCommit(transaction, commitOptions);
++      auto status = tryCommitWithLayout(transaction, commitOptions, pendingLayout);
+       if (status != CommitStatus::Failed) {
+         return status;
+       }
+@@ -263,13 +264,13 @@
+
+     {
+       std::unique_lock lock(commitMutexRecursive_);
+-      return tryCommit(transaction, commitOptions);
++      return tryCommitWithLayout(transaction, commitOptions, pendingLayout);
+     }
+   } else {
+     while (true) {
+       attempts++;
+
+-      auto status = tryCommit(transaction, commitOptions);
++      auto status = tryCommitWithLayout(transaction, commitOptions, pendingLayout);
+       if (status != CommitStatus::Failed) {
+         return status;
+       }
+@@ -284,6 +285,59 @@
+ CommitStatus ShadowTree::tryCommit(
+     const ShadowTreeCommitTransaction& transaction,
+     const CommitOptions& commitOptions) const {
++  std::unordered_set<ShadowNodeFamily::Shared> pendingLayout;
++  return tryCommitWithLayout(transaction, commitOptions, pendingLayout);
++}
++
++// Yoga clears the new-layout flag even when a competing commit wins. A
++// subsequent attempt may reuse those descendants without laying them out.
++static void rememberLayoutListeners(
++    const std::vector<const LayoutableShadowNode*>& affected,
++    std::unordered_set<ShadowNodeFamily::Shared>& pending) {
++  for (const auto* node : affected) {
++    auto* props = dynamic_cast<const ViewProps*>(node->getProps().get());
++    if (props && props->onLayout) {
++      pending.insert(node->getFamilyShared());
 +    }
 +  }
 +}
 +
- CommitStatus ShadowTree::commit(
-     const ShadowTreeCommitTransaction& transaction,
-     const CommitOptions& commitOptions) const {
--  [[maybe_unused]] int attempts = 0;
-+  int attempts = 0;
-+
-+  // A failed attempt has laid out nodes that the next one reuses, and that one
-+  // no longer finds them changed. Send their layout events here. Emitters skip
-+  // a frame they have already sent.
-+  auto finish = [&](CommitStatus status) {
-+    if (status == CommitStatus::Succeeded && attempts > 0) {
-+      auto revision = getCurrentRevision();
-+      while (true) {
-+        std::vector<const LayoutableShadowNode*> nodes{};
-+        collectLaidOutNodes(*revision.rootShadowNode, nodes);
-+        emitLayoutEvents(nodes);
-+
-+        // Another thread can have committed newer frames in the meantime.
-+        auto latest = getCurrentRevision();
-+        if (latest.number == revision.number) {
-+          break;
-+        }
-+        revision = std::move(latest);
++static void restoreLayoutListeners(
++    const RootShadowNode& root,
++    std::vector<const LayoutableShadowNode*>& affected,
++    std::unordered_set<ShadowNodeFamily::Shared>& pending) {
++  for (const auto* node : affected) {
++    pending.erase(node->getFamilyShared());
++  }
++  for (const auto& family : pending) {
++    // Resolve against the winning revision. Never send a discarded frame.
++    auto path = family->getAncestors(root);
++    if (path.empty()) {
++      continue;
++    }
++    bool hidden = false;
++    for (const auto& [parent, index] : path) {
++      auto* view = dynamic_cast<const LayoutableShadowNode*>(&parent.get());
++      if (view && view->getLayoutMetrics().displayType == DisplayType::None) {
++        hidden = true;
++        break;
 +      }
 +    }
-+    return status;
-+  };
- 
-   if (ReactNativeFeatureFlags::preventShadowTreeCommitExhaustion()) {
-     while (attempts < MAX_COMMIT_ATTEMPTS_BEFORE_LOCKING) {
-       auto status = tryCommit(transaction, commitOptions);
-       if (status != CommitStatus::Failed) {
--        return status;
-+        return finish(status);
-       }
-       attempts++;
++    if (!hidden) {
++      const auto& [parent, index] = path.back();
++      auto* node = dynamic_cast<const LayoutableShadowNode*>(
++          parent.get().getChildren().at(index).get());
++      if (node && node->getLayoutMetrics() != EmptyLayoutMetrics) {
++        affected.push_back(node);
++      }
++    }
++  }
++}
++
++CommitStatus ShadowTree::tryCommitWithLayout(
++    const ShadowTreeCommitTransaction& transaction,
++    const CommitOptions& commitOptions,
++    std::unordered_set<ShadowNodeFamily::Shared>& pendingLayout) const {
+   TraceSection s("ShadowTree::commit");
+
+   auto telemetry = TransactionTelemetry{};
+@@ -339,6 +393,8 @@
+     UniqueLock lock = uniqueCommitLock();
+
+     if (currentRevision_.number != oldRevision.number) {
++      std::visit([](auto& held) { held.unlock(); }, lock);
++      rememberLayoutListeners(affectedLayoutableNodes, pendingLayout);
+       return CommitStatus::Failed;
      }
+
+@@ -367,6 +423,9 @@
+     currentRevision_ = newRevision;
+   }
+
++  if (!pendingLayout.empty()) {
++    restoreLayoutListeners(*newRevision.rootShadowNode, affectedLayoutableNodes, pendingLayout);
++  }
+   emitLayoutEvents(affectedLayoutableNodes);
  
-     {
-       std::unique_lock lock(commitMutexRecursive_);
--      return tryCommit(transaction, commitOptions);
-+      return finish(tryCommit(transaction, commitOptions));
-     }
-   } else {
-     while (true) {
--      attempts++;
--
-       auto status = tryCommit(transaction, commitOptions);
-       if (status != CommitStatus::Failed) {
--        return status;
-+        return finish(status);
-       }
-+      attempts++;
- 
-       // After multiple attempts, we failed to commit the transaction.
-       // Something internally went terribly wrong.
+   if (commitMode == CommitMode::Normal) {
 diff --git a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
 index 8c98d08..b339ae7 100644
 --- a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm

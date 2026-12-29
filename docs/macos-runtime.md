@@ -32,6 +32,25 @@ Spark keeps its separate VoiceOver press and tab handling. [#3242](https://githu
 adds indicator methods on the legacy scroll view. Fabric still copies content insets
 into indicator insets, so its separate correction remains.
 
+## Layout events after a commit retry
+
+A native test using the React Native macOS 0.83.2 Release libraries mounted
+five nested views with `onLayout`. A competing empty commit advanced the
+revision during the first transaction. Both attempts used the same children.
+Without contention all five views reached the event emitter. On retry, Yoga
+had already cleared the new-layout flags of the four descendants, so only
+the outer view reached the emitter. A single direct child did not reproduce it.
+
+Spark retains the families of subscribed views laid out by failed attempts.
+Before dispatch it resolves missing listeners in the winning tree, skipping
+removed views and descendants of hidden views. The same native test delivered
+all five candidates with this change. The test counted candidates at dispatch,
+not JavaScript callback timing. It did not measure how often retries occur.
+
+A synchronous measurement on mount can cover the initial viewport. Later
+resizes and changes in child content still need event delivery. Verify this
+case when updating the renderer before removing the fix.
+
 ## Opt-in comparisons
 
 Pass arguments directly to a rebuilt standalone macOS executable. Omit all
