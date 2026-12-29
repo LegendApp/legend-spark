@@ -23,7 +23,7 @@ A merged PR alone does not establish availability on a stable branch.
 | Scroll preparation | Consider a separate RN macOS PR after varying speed, viewport, refresh rate, nesting and trackpad momentum. | Verify prepared bounds, CPU, memory, blanks and intervals over 25 ms. Avoid universal thresholds based on one chat. |
 | Early attachment | Discuss a host-controlled preparation API with RN macOS if additional apps benefit. Keep module selection and window policy in Spark. | Verify single attachment, cancelled starts, close before bundle load, reload, failed bundles, restored windows and multiple roots. Measure first window and first content separately on warm and fresh launches. |
 | Paragraph cache | Recheck after [RN core #59155](https://github.com/react/react-native/pull/59155) and [#60891](https://github.com/react/react-native/pull/60891). Propose only with incremental savings. | Exercise font, scale, content, appearance and size changes, recycling and long transcripts. Compare retained memory. |
-| Responsive scrolling | Discuss per-view control with RN macOS. Keep wheel sequencing and release refill with Legend List. | Test 60 and 120 Hz, interrupted gestures, cancellation, momentum, reversals, nested lists, lost focus and restoration of process-wide mouse coalescing. |
+| Responsive scrolling | Discuss per-view control with RN macOS. Evaluate wheel sequencing separately from Legend List’s release refill. | Test 60 and 120 Hz, interrupted gestures, cancellation, momentum, reversals, nested lists, lost focus and restoration of process-wide mouse coalescing. |
 | Fabric commits | Reproduce lost layout events after a commit retry in RN core. Evaluate deferred setNativeProps mounting separately. | Run the competing commit test, check duplicate events and verify layout effects before presentation. |
 
 The 0.83.2 package includes native-props locking from [#3178](https://github.com/microsoft/react-native-macos/pull/3178)
@@ -46,7 +46,11 @@ display, data and launch path. These are internal experiments, not supported API
 - `-SparkCacheParagraphs 1` retains the drawing graph of each nonselectable,
   unlimited-line paragraph until a props, state, layout or recycling update.
 - `-SparkMainThreadScroll 1` disables responsive scrolling across Fabric scroll
-  views. Test this separately from pacing. For the paired experiment, copy both
+  views. This is the control for both pacing experiments.
+- `-SparkPaceScrollViews 1` includes main-thread scrolling and paces precise
+  vertical gestures in ordinary Fabric ScrollViews. It requires no list package.
+  Add `-SparkKeepCoalescing 1` to isolate the queue. See [results](#ordinary-scrollviews).
+- For the Legend List experiment use `-SparkMainThreadScroll 1` and copy both
   [adapter and list patches](experiments/pacing/) into an isolated app's patches
   directory with the exact versions in their names, use synchronous scrolling,
   rebuild and add `-SparkPacedScroll 1`. Keep custom patches for these dependencies
@@ -67,3 +71,57 @@ restoration off, the control and the four runtime switches together reported
 interval and animation callbacks and scrolled to 1400 points. This exercises
 programmatic scrolling. Physical wheel pacing, multiwindow restoration and
 cross-display performance still need dedicated runs before enabling defaults.
+
+
+## Ordinary ScrollViews
+
+In a rebuilt app, pass `-SparkPaceScrollViews 1` to the executable. Omit it
+to restore AppKit behavior. The separate Legend List switch takes precedence.
+The first event follows the usual responder chain. If a second delta arrives
+before AppKit proposes a clip position, Spark queues it until the proposal
+or a one-refresh timeout. A local monitor avoids overriding `scrollWheel:`,
+which can change AppKit delivery even when it only forwards the event.
+
+This experiment temporarily disables **process-wide** mouse coalescing.
+It restores the previous policy on gesture end, cancellation, momentum,
+window resignation, detachment or 125 ms of inactivity. Main-thread delivery
+applies across Fabric scroll views, even when the queue does not engage.
+
+### Release measurements
+
+The arm64 Kitchen Sink probe on an M4 used a plain React Native ScrollView with 620
+53-point rows, two Text labels per row and an onScroll handler. A 60 Hz
+display capture counted changes in the scrolling region during input. Each
+mode ran eight 1.5-second gestures in two passes with reversed order, alternating
+7,200 points/s down and 6,000 up. A regular timer targeted 1 and 8.33 ms
+before refresh, a stricter timer 0.4 and 8.33 ms. Gaps count consecutive
+changed frames within a gesture. They exclude onset and the momentum tail.
+
+| Mode | Moving FPS | Gaps over 25 ms | CPU (one core) |
+| --- | ---: | ---: | ---: |
+| AppKit default | 48.33 | 106 | 38.43% |
+| Main thread | 49.33 | 105 | 38.12% |
+| Main thread and queue, normal coalescing | 51.17 | 85 | 37.95% |
+| Full pacing | 58.08 | 2 | 39.96% |
+
+All 106 default gaps came from the two timings closest to refresh. At the
+8.33 ms timings AppKit already avoided long gaps. Total absolute onScroll
+travel including momentum averaged 47,330 points stock and 47,630 paced.
+Full pacing executed about 25% more instructions during input. These tests
+use synthetic events and measure visible motion, not physical input latency.
+
+For the nested check, post through the system event stream. Prime the inner
+view, wait 950 ms, send a 120 Hz gesture with momentum and a cancelled
+reversal, then scroll the outer view. In two opposite orders the inner view
+ended at 911 and 908 points stock, 907.5 and 904 on the main thread, and
+893 and 933 paced. Both views moved in every run. Posting the 120 Hz
+sequence directly to the process instead left **all three** near 235 points
+after settling. Mixing those input paths with a shorter pause gave inconsistent
+results. These endpoints cannot establish exact delta preservation.
+
+Keep pacing opt-in. Before proposing a general RN macOS change, test physical
+trackpad momentum, interrupted gestures, nested edge handoff, custom wheel
+responders, simultaneous windows and variable refresh. Recheck the cost at
+ordinary speeds and isolate whether disabling coalescing alone suffices.
+Retire the patch when stock scrolling matches the difficult timings without
+a process-wide policy change.

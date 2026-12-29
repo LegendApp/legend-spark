@@ -1,0 +1,93 @@
+#import <AppKit/AppKit.h>
+#include <cassert>
+// Isolate AppKit's process-wide coalescing setting and record every forwarded wheel.
+@interface Input : NSObject
+@property NSEventPhase phase, momentumPhase;
+@property CGFloat scrollingDeltaX, scrollingDeltaY;
+@property BOOL hasPreciseScrollingDeltas;
+@property NSTimeInterval timestamp;
+@property NSWindow *window;
++ (BOOL)mouseCoalescingEnabled;
++ (void)setMouseCoalescingEnabled:(BOOL)value;
+@end
+static BOOL enabled = YES;
+@implementation Input
++ (BOOL)mouseCoalescingEnabled { return enabled; }
++ (void)setMouseCoalescingEnabled:(BOOL)value { enabled = value; }
+@end
+@interface FakeWindow : NSObject
+@end
+@implementation FakeWindow
+- (BOOL)isKeyWindow { return YES; }
+- (NSScreen *)screen { return nil; }
+@end
+@interface Base : NSObject
+@property NSWindow *window;
+@property NSView *documentView;
+@property NSClipView *contentView;
+@property NSMutableArray *seen;
+@end
+@implementation Base
++ (BOOL)isCompatibleWithResponsiveScrolling { return YES; }
+- (void)scrollWheel:(Input *)event { [_seen addObject:event]; }
+- (void)scrollClipView:(NSClipView *)clip toPoint:(NSPoint)point {}
+- (void)viewWillMoveToWindow:(NSWindow *)window {}
+@end
+@interface RCTEnhancedScrollView : Base
+@end
+@protocol RCTUIScrollViewDelegate
+@end
+#define NSEvent Input
+#include "Wheel.inc"
+@end
+#undef NSEvent
+int main() {
+ @autoreleasepool {
+  RCTEnhancedScrollView *view = [RCTEnhancedScrollView new];
+  view.window = (id)[FakeWindow new];
+  view.documentView = [[NSView alloc] initWithFrame:NSMakeRect(0,0,100,800)];
+  view.contentView = (id)[[NSView alloc] initWithFrame:NSMakeRect(0,0,100,100)];
+  view.seen = [NSMutableArray array];
+  auto send = [&](NSEventPhase phase, CGFloat x = 0) {
+    Input *event = [Input new];
+    event.window = view.window;
+    event.phase = phase;
+    event.hasPreciseScrollingDeltas = YES;
+    event.scrollingDeltaY = 5;
+    event.scrollingDeltaX = x;
+    if ([view sparkPaceWheel:event]) [view scrollWheel:event];
+    return event;
+  };
+  auto wait = [](double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; };
+  // Horizontal gestures pass through.
+  send(NSEventPhaseBegan, 12);
+  assert(enabled && !sparkWheelOwner);
+  [view.seen removeAllObjects];
+  // Hold the second movement and end until the clip responds or times out.
+  Input *a = send(NSEventPhaseBegan), *b = send(NSEventPhaseChanged), *c = send(NSEventPhaseEnded);
+  assert(!enabled && view.seen.count == 1);
+  [view scrollClipView:view.contentView toPoint:NSZeroPoint];
+  wait(.06);
+  assert((enabled && [view.seen isEqual:@[a,b,c]]));
+  send(NSEventPhaseBegan);
+  send(NSEventPhaseChanged);
+  send(NSEventPhaseCancelled);
+  wait(.08);
+  assert(enabled && view.seen.count == 6);
+  send(NSEventPhaseBegan);
+  wait(.18);
+  assert(enabled && !sparkWheelOwner);
+  send(NSEventPhaseBegan);
+  send(NSEventPhaseChanged);
+  [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:view.window];
+  assert(enabled && view.seen.count == 9);
+  // Detaching must preserve an existing process policy.
+  enabled = NO;
+  send(NSEventPhaseBegan);
+  send(NSEventPhaseChanged);
+  [view viewWillMoveToWindow:nil];
+  wait(.06);
+  assert(!enabled && !sparkWheelOwner && view.seen.count == 11);
+  puts("Wheel pacing passed");
+ }
+}

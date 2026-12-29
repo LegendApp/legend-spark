@@ -49,6 +49,14 @@ mac("layout events survive commits that another thread overtakes", async () => {
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
 
+mac("paced ScrollViews flush pending input in order and restore mouse coalescing", async () => {
+  const file = "React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm";
+  const source = readFileSync(fixed("react-native-macos", "0.83.2", file), "utf8");
+  const methods = source.slice(source.indexOf("@implementation RCTEnhancedScrollView"), source.indexOf("static void SparkInstallWheelMonitor"));
+  writeFileSync(path.join(directory, "Wheel.inc"), methods + "#endif\n");
+  expect(await run("scroll-pacing.native.mm", ["-fobjc-arc", "-framework", "AppKit"])).toContain("Wheel pacing passed");
+}, 60000);
+
 mac("the Worklets frame link drops frames the main thread missed and never outlives its queue", async () => {
   // The whole class is new in the fix.
   const added = fixes["react-native-worklets"]!["0.12.2"]!.split("\n").filter(line => line.startsWith("+")).map(line => line.slice(1)).join("\n");
