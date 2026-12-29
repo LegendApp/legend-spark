@@ -1,12 +1,10 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
+import { Children, Fragment, createContext, isValidElement, useContext, useMemo, useState, type ReactElement, type ReactNode } from "react";
 import { Text, View, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
-import type { DragPayload } from "@legendapp/spark-drag-drop";
 import { useControl } from "../control";
-import { finite, identifier, macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { callback, finite, identifier, macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativeSidebar from "./SidebarNativeComponent";
 import NativeSidebarItem from "./SidebarItemNativeComponent";
-import { childRows, flattenItems, selectedRows, stringList, validateItem, validateRows, validateSidebar } from "./validation";
 export interface SidebarItemData {
   id: string;
   label: string;
@@ -69,18 +67,7 @@ export interface SidebarBaseProps extends Omit<SpecializedViewProps, "children">
   onContextMenu?: (event: SidebarContextMenuEvent) => void;
   /** Outlines this row while the app shows a menu for it, such as one it opens after a right-click. */
   contextMenuTargetId?: string | null;
-  /** What Windows adds, for trees of files. Other platforms reject this option. */
-  windows?: SidebarWindowsOptions;
 }
-export interface SidebarWindowsOptions {
-  /** What a row carries when it is dragged. Rows with an `onFileDrop` take its files as a move, and other apps as they like. */
-  dragSource?: (id: string) => DragPayload | undefined;
-  /** F2 or Delete was pressed on the row that has the focus. */
-  onRowKeyDown?: (event: SidebarRowKeyEvent) => void;
-  /** False when the arrow keys only move the focus, and Enter chooses the row. Defaults to true. */
-  selectionFollowsFocus?: boolean;
-}
-export interface SidebarRowKeyEvent { id: string; key: "F2" | "Delete" }
 /** `selectedId` selects one row; `selectedIds` enables multiple selection (⌘/⇧-click). */
 export type SidebarSelectionProps = { selectedId: string | null; selectedIds?: never } | { selectedIds: readonly string[]; selectedId?: never };
 /** With `items`, the native list draws every row and recycles its cells, so long lists cost no React rows. SidebarItem
@@ -98,6 +85,32 @@ export interface SidebarItemProps extends SpecializedViewProps {
   selectable?: boolean;
   onContextMenu?: (event: SidebarContextMenuEvent) => void;
 }
+type SidebarEntry = Omit<SidebarItemData, "children" | "label"> & { label?: string; parentId?: string };
+function count(value: unknown) {
+  if (value !== undefined && (typeof value !== "number" || !Number.isInteger(value) || value < 0)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar count must be a non-negative integer");
+}
+function flag(value: unknown, name: string) {
+  if (value !== undefined && typeof value !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", `Expected ${name} boolean`);
+}
+function flattenItems(items: readonly SidebarItemData[], parentId: string | undefined, entries: SidebarEntry[]) {
+  if (!Array.isArray(items)) throw new SparkError("E_INVALID_ARGUMENT", "Expected sidebar items array");
+  for (const item of items) {
+    if (!item || typeof item !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar item");
+    const { children, ...entry } = item;
+    entries.push({ ...entry, parentId });
+    if (item.children !== undefined) flattenItems(item.children, item.id, entries);
+  }
+  return entries;
+}
+const disclosures = ["expanded", "collapsed", "none"];
+function color(value: unknown, name: string) {
+  if (value !== undefined && (typeof value !== "string" || !/^#(?:[\da-f]{6}|[\da-f]{8})$/i.test(value))) throw new SparkError("E_INVALID_ARGUMENT", `Expected #RRGGBB or #RRGGBBAA ${name}`);
+}
+function stringList(value: unknown, name: string): readonly string[] {
+  if (!Array.isArray(value)) throw new SparkError("E_INVALID_ARGUMENT", `Expected ${name} array`);
+  for (const id of value) identifier(id, name);
+  return value;
+}
 // Inside a Sidebar: the row width the native list reports, which React rows take, since it excludes
 // the source-list insets and a scroller. Undefined until the first native layout.
 const SidebarContext = createContext<{ rowWidth: number | undefined } | null>(null);
@@ -105,9 +118,45 @@ export function getSidebarAvailability() {
   const availability = macosViewAvailability("Sidebar");
   return availability.available ? macosViewAvailability("SidebarItem") : availability;
 }
-export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, contextMenuTargetId, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onContextMenu, onDoubleClick, onFileDrop, onExpandedChange, onPressStart, onSelectionChange, ref, onError, windows, ...props }: SidebarProps) {
-  if (windows !== undefined) throw new SparkError("E_UNSUPPORTED_OPTION", "Sidebar windows options require Windows");
-  const multiple = validateSidebar({ contextHighlightEnabled, contentInsetTop, contextMenuTargetId, defaultRowHeight, items, listStyle, onContentLayout, onContextMenu, onDoubleClick, onExpandedChange, onFileDrop, onPressStart, onSelectionChange, selectedId, selectedIds });
+function validateRows(entries: readonly SidebarEntry[], labeled: boolean) {
+  const ids = new Set<string>(), selectableIds = new Set<string>();
+  for (const item of entries) {
+    identifier(item.id, "sidebar ID");
+    if (ids.has(item.id)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar IDs must be unique");
+    if (item.parentId !== undefined && !ids.has(item.parentId)) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar parentId must identify an earlier row");
+    ids.add(item.id);
+    flag(item.selectable, "selectable"); flag(item.group, "group"); count(item.count);
+    if (item.group && item.selectable) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar group rows are not selectable");
+    if (labeled) identifier(item.label, "sidebar label");
+    if (item.symbol !== undefined) identifier(item.symbol, "sidebar symbol");
+    if (item.symbolSize !== undefined) finite(item.symbolSize, "sidebar symbol size", 1);
+    if (item.indent !== undefined) finite(item.indent, "sidebar indent", -Infinity);
+    if (item.disclosure !== undefined && !disclosures.includes(item.disclosure)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar disclosure");
+    color(item.symbolColor, "symbol color"); color(item.color, "label color"); color(item.disclosureColor, "disclosure color");
+    if (item.selectable !== false && !item.group) selectableIds.add(item.id);
+  }
+  return { ids, selectableIds };
+}
+function childRows(children: ReactNode): ReactElement<SidebarItemProps>[] {
+  const rows: ReactElement<SidebarItemProps>[] = [];
+  Children.forEach(children, child => {
+    if (child === null) return;
+    if (isValidElement<{ children?: ReactNode }>(child) && child.type === Fragment) { rows.push(...childRows(child.props.children)); return; }
+    if (!isValidElement<SidebarItemProps>(child) || child.type !== SidebarItem) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar children must be SidebarItem elements or fragments");
+    rows.push(child);
+  });
+  return rows;
+}
+export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds, contentInsetTop = 0, contextHighlightEnabled = true, contextMenuTargetId, defaultRowHeight = 28, listStyle = "sidebar", onContentLayout, onContextMenu, onDoubleClick, onFileDrop, onExpandedChange, onPressStart, onSelectionChange, ref, onError, ...props }: SidebarProps) {
+  flag(contextHighlightEnabled, "contextHighlightEnabled");
+  finite(contentInsetTop, "content inset"); finite(defaultRowHeight, "row height", 1);
+  callback(onContentLayout, "content layout"); callback(onContextMenu, "context menu"); callback(onDoubleClick, "double click"); callback(onExpandedChange, "expanded change"); callback(onFileDrop, "file drop"); callback(onPressStart, "press start");
+  if (contextMenuTargetId !== undefined && contextMenuTargetId !== null) identifier(contextMenuTargetId, "context menu target ID");
+  if (listStyle !== "sidebar" && listStyle !== "plain" && listStyle !== "inset") throw new SparkError("E_INVALID_ARGUMENT", "Invalid sidebar list style");
+  if (typeof onSelectionChange !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Sidebar selection is controlled and requires onSelectionChange");
+  if (items !== undefined && !Array.isArray(items)) throw new SparkError("E_INVALID_ARGUMENT", "Expected sidebar items array");
+  const multiple = selectedIds !== undefined;
+  if (multiple === (selectedId !== undefined)) throw new SparkError("E_INVALID_ARGUMENT", "Use either selectedId or selectedIds");
   // Item rows change only with `items`, so the rows of a long list are not validated and serialized again on each render.
   const { ids, selectableIds, itemsJson } = useMemo(() => {
     const entries = items === undefined ? undefined : flattenItems(items, undefined, []);
@@ -115,12 +164,14 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
       ({ id, title: label, selectable, group, count, parentId, symbol, symbolColor, symbolSize, color, indent, disclosure, disclosureColor }))) };
   }, [items]);
   const childSelectableIds = useMemo(() => {
-    const rows = childRows(children, SidebarItem).map(row => row.props);
+    const rows = childRows(children).map(row => row.props);
     if (items === undefined) return validateRows(rows, false).selectableIds;
     for (const row of rows) if (!ids.has(row.id)) throw new SparkError("E_INVALID_ARGUMENT", "A SidebarItem beside items must draw an item row");
   }, [children, ids, items]);
   const selectable = childSelectableIds ?? selectableIds;
-  const selected = selectedRows(selectable, selectedId, selectedIds);
+  const selected = multiple ? stringList(selectedIds, "selected sidebar ID") : selectedId === null ? [] : [selectedId];
+  for (const id of selected) if (!selectable.has(id)) throw new SparkError("E_INVALID_ARGUMENT", "Selected sidebar ID must identify a selectable row");
+  if (new Set(selected).size !== selected.length) throw new SparkError("E_INVALID_ARGUMENT", "Selected sidebar IDs must be unique");
   const selectedKey = selected.join("\n");
   const selectedIdsJson = useMemo(() => JSON.stringify(selected), [selectedKey]);
   const collapsedIdsJson = useMemo(() => collapsedIds === undefined ? "" : JSON.stringify(stringList(collapsedIds, "collapsed sidebar ID")), [collapsedIds]);
@@ -196,8 +247,13 @@ export function Sidebar({ items, children, selectedId, selectedIds, collapsedIds
 export function SidebarItem({ id, children, parentId, group = false, count: rowCount, rowHeight, selectable = !group, onContextMenu, ref, onError, style, ...props }: SidebarItemProps) {
   const sidebar = useContext(SidebarContext);
   if (!sidebar) throw new SparkError("E_INVALID_ARGUMENT", "SidebarItem requires a Sidebar parent");
-  validateItem({ id, parentId, group, count: rowCount, rowHeight, selectable, onContextMenu });
+  identifier(id, "sidebar ID"); callback(onContextMenu, "context menu");
+  if (parentId !== undefined) identifier(parentId, "sidebar parentId");
+  flag(group, "group"); count(rowCount);
+  if (group && selectable) throw new SparkError("E_INVALID_ARGUMENT", "Sidebar group rows are not selectable");
   const [ownWidth, setOwnWidth] = useState<number>();
+  if (rowHeight !== undefined && rowHeight !== "auto") finite(rowHeight, "row height", 1);
+  if (typeof selectable !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "Expected selectable boolean");
   const control = useControl({ ref, onError }, getSidebarAvailability());
   function contextMenu(event: NativeSyntheticEvent<{ x: number; y: number; pageX: number; pageY: number; altKey: boolean; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }>) {
     if (!control.active()) return;

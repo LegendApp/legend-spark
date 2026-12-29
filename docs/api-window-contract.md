@@ -62,12 +62,10 @@ type WindowOpenOptions = WindowKind & WindowAppearanceOptions & {
   showBehind?: WindowId; // macOS: show directly behind this window, unfocused.
   restoreBounds?: boolean; // Defaults to false.
   macos?: MacOSWindowOptions;
-  windows?: WindowsWindowOptions;
 };
 
 type WindowUpdateOptions = WindowAppearanceOptions & {
   macos?: MacOSWindowUpdateOptions;
-  windows?: WindowsWindowOptions; // Groups merge; lists of items replace.
 };
 
 interface WindowInfo {
@@ -129,7 +127,7 @@ getCursorPoint(): Promise<CursorPoint>; // { displayId; x; y }
 
 For a spanning window, the display containing the largest frame area is its owning display; use the primary display to break a tie. Negative local coordinates are allowed. Native adapters convert using the selected display's scale and orientation. Explicit commands targeting a disconnected display reject; restoration may fall back to the primary display and fit the window into its work area. Persisted bounds should record their coordinate format. Development data using the old format can be explicitly reset; no legacy coordinate conversion API is needed.
 
-With no creation position, use the parent display or primary display and center in its work area. Explicit size and position take priority over `restoreBounds` for a new window. When macOS reopens a window through `macos.restoreOnLaunch`, `size` is the default for first use. Pass both `position` and `size` to replace the restored frame. A position alone moves the window without resizing it. On Windows `restoreBounds` also reopens a window maximized, with its earlier size to restore to. Runtime dimensions support 100–20000 logical units; positions support ±10,000,000. Null constraints reset to that range. Host configuration alignment is tracked as a separate remaining unit.
+With no creation position, use the parent display or primary display and center in its work area. Explicit size and position take priority over `restoreBounds` for a new window. When macOS reopens a window through `macos.restoreOnLaunch`, `size` is the default for first use. Pass both `position` and `size` to replace the restored frame. A position alone moves the window without resizing it. Runtime dimensions support 100–20000 logical units; positions support ±10,000,000. Null constraints reset to that range. Host configuration alignment is tracked as a separate remaining unit.
 
 ### Events and close guards
 
@@ -189,41 +187,6 @@ Use `/app` events `windowOpened` and `windowClosed` for application-wide registr
 
 `/windows/macos` exposes `setWindowBlur`, `focusToolbarSearch`, `setToolbarItemText` and `addMacOSWindowListener`; animated bounds are an option group on the portable `/windows` `setWindowBounds`, not a second export. `/app` owns `finishWindowRestoration`; `/diagnostics` owns startup timing. The old window-manager, window-controls and React-only import paths are removed without aliases.
 
-### Title bar on Windows
-
-A window with `windows` options has a title bar that Spark draws in WinUI's look: the app's icon and [menus](menus.md#application-menus-on-windows), controls, the title, a toolbar and the system's own caption buttons. An empty object is enough. A window without them keeps the system's title bar. The main window takes them from [`desktop.config.json`](configuration.md), or from `setWindowOptions('main', { windows: {} })`, which makes a window that already shows blink once.
-
-```ts
-import { openWindow } from '@legendapp/spark/windows';
-import { addWindowsWindowListener, focusToolbarSearch } from '@legendapp/spark/windows/windows';
-
-await openWindow({
-  id: 'editor', component: 'Editor', title: 'Report.md',
-  windows: {
-    titleBar: { subtitle: 'Edited', controls: [{ id: 'share', label: 'Share', symbol: 'square.and.arrow.up' }] },
-    toolbar: { items: [{ id: 'find', type: 'search', placeholder: 'Find' }] },
-  },
-});
-const listener = await addWindowsWindowListener('editor', event => {
-  if (event.type === 'titleBarAction' && event.controlId === 'share') console.log('Share');
-});
-await focusToolbarSearch('editor', 'find');
-await listener.remove();
-```
-
-| Option | Meaning |
-|---|---|
-| `titleBar` | `subtitle`, `controls` and `titleVisibility`, as in `macos.titleBar`. |
-| `toolbar` | `items` and `visible`, as in `macos.toolbar`. |
-| `menuBar` | `false` leaves the menus out, as in a settings window. Their shortcuts still work. With nothing else in the bar it is 32 px high instead of 48. |
-| `backdrop` | `mica` (default) shows through wherever the app draws nothing. A window with a `backgroundColor` has that color instead, unless it asks for `mica`. |
-
-- Items and events have the same shapes as on macOS. A slider in a toolbar menu is a submenu of values. A control whose `symbol` Windows has no picture for shows its `label`.
-- In a narrow window the menus share one button, and what doesn't fit is cut off before the caption buttons.
-- The options reject `E_UNSUPPORTED_OPTION` on other platforms, for overlays, and with a `titleBarStyle` other than `default`.
-- A window keeps its Spark title bar until it closes, also after a JavaScript reload.
-- On Windows the component of a window that `openWindow` opened also gets a `sparkWindowId` prop, by which Spark finds the window's title bar and colors.
-
 ### React registration and navigation
 
 Retain `createWindowsNavigator` with these semantics:
@@ -232,7 +195,7 @@ Retain `createWindowsNavigator` with these semantics:
 - `id` in registration; callers cannot override identity in `open`.
 - `open(name, { props, options })` infers props from that named component.
 - `options` excludes identity, registered component and props; native component names stay internal to registration.
-- On each open, option objects merge recursively with the registered defaults, including `macos`, `windows`, `titleBar` and `toolbar`. Arrays such as toolbar items replace the registered array. Omitted keys inherit the registered value. An explicit `undefined` omits that key and its registered value from this open, including entire option groups. Required fields in the merged options still undergo validation. Registration defaults apply again on subsequent opens.
+- On each open, option objects merge recursively with the registered defaults, including `macos`, `titleBar` and `toolbar`. Arrays such as toolbar items replace the registered array. Omitted keys inherit the registered value. An explicit `undefined` omits that key and its registered value from this open, including entire option groups. Required fields in the merged options still undergo validation. Registration defaults apply again on subsequent opens.
 - `close(name)` returns the same `CloseResult` as imperative close.
 - `getId(name)`, `prefetch(name)`, and `show(name)` remain simple conveniences.
 - Distinguish named singleton windows from any future multi-instance navigator explicitly.

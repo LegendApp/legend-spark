@@ -2,9 +2,8 @@ import { useState } from "react";
 import { View, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl } from "../control";
-import { macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { finite, macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativeProgressIndicator from "./ProgressIndicatorNativeComponent";
-import { validateProgress } from "./validation";
 export interface ProgressIndicatorProps extends Omit<SpecializedViewProps, "children"> {
   /** `bar` (default) or `spinner`. */
   variant?: "bar" | "spinner";
@@ -16,7 +15,8 @@ export interface ProgressIndicatorProps extends Omit<SpecializedViewProps, "chil
 export function getProgressIndicatorAvailability() { return macosViewAvailability("SparkProgressIndicator"); }
 /** AppKit's NSProgressIndicator. A spinner takes its native size; a bar takes its native height and the style's width. */
 export function ProgressIndicator({ variant = "bar", value, size = "regular", ref, onError, style, ...props }: ProgressIndicatorProps) {
-  validateProgress({ variant, value, size });
+  if (!["bar", "spinner"].includes(variant) || !["regular", "small", "mini"].includes(size) || (variant === "bar" && size === "mini")) throw new SparkError("E_INVALID_ARGUMENT", "Invalid progress indicator options");
+  if (value !== undefined && value !== null) finite(value, "progress value", 0, 1);
   const control = useControl({ ref, onError }, getProgressIndicatorAvailability());
   const [intrinsic, setIntrinsic] = useState<{ width: number; height: number }>();
   function measured(event: NativeSyntheticEvent<{ width: number; height: number }>) {

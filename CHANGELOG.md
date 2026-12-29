@@ -10,49 +10,25 @@
 - files: `listEntries`, `stat` identities, `trash({ expectedIdentity })` and recursive watches of missing folders work on Windows. There a recursive watch no longer reports changes beside its folder, paths may be longer than 260 characters, junctions are links, locked files can be described, and a file in use rejects with `E_BUSY`.
 - processes: Windows keeps the result of a program that ends before its input is closed.
 - processes, ai: Windows finds commands that npm, pnpm or Yarn installed, such as Claude and Codex, and starts them without the command prompt.
-- fff: `FileFinder.create` has `multiGrep` on Windows, as on iOS.
-- cli: A failing native method on Windows rejects with a real `Error` that has a message, code and stack.
+- fff: `FileFinder.create` has `multiGrep` on Windows.
 - patches: Native modules that use Nitro's promises, dates, errors or type names link on Windows, and Nitro compiles there with Visual Studio 2026.
 - ui: Windows drop targets work in scrolled views, and a drag that leaves the window or is cancelled ends.
 - [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
-- windows: Windows apps get fixes for React Native Windows 0.83.2 while they run: a drag that leaves the window keeps getting moves and its release, a text field that fails to draw no longer ends the app, and Chinese, Japanese and Korean text each uses its own font. With any other version Spark leaves them out and logs a warning.
-- [Behavior change] windows: Spark patches `Text`, `TextInput`, `Pressable` and `ScrollView` in React Native Windows 0.83.2. Text wraps again when its width changes, and uses the Windows 11 fonts, also for Mac font names. Narrator can press a `Pressable`, which is named after its text. Text fields keep quickly typed letters. Spark also patches `TurboModuleRegistry` so native errors include a message and stack. See [React Native on Windows](docs/external-libraries.md#react-native-on-windows).
-- [Behavior change] ui: On Windows, Spark draws its controls with React Native views in WinUI's look, and no longer hosts XAML controls. They follow light, dark and contrast themes and the accent color, work with the keyboard and Narrator, and fit their labels. `RadioGroup`, `SegmentedControl`, disclosure buttons, `symbol`, `size`, borderless `Select`, colored `TextInput`s, `maxLength={0}` and `blur()` now work there.
-- [Behavior change] ui: `Sidebar`, `SidebarSplitView`, `SplitView`, `Table`, `Popover`, `Sheet`, `ProgressIndicator`, `SwipeActions`, `SFSymbol`, `GlassView` and `TextInputSearch` work on Windows, and their `get*Availability()` says so. `Sidebar` and `Table` need the optional peer `@legendapp/list`. See [On Windows](docs/ui.md#on-windows).
-- [Behavior change] dialogs: On Windows, `showMessage` and `confirm` draw a WinUI dialog in the window, in its light or dark colors, instead of a Win32 task dialog. `showPrompt` and `showAboutPanel` work there. See [dialogs](docs/desktop-api-expansion.md#text-prompts).
-- [Behavior change] context-menu: On Windows, `showContextMenu` shows a WinUI menu in the window's light or dark colors. A new menu takes the place of the open one instead of rejecting with `E_BUSY`.
-- windows: On Windows, a window's title bar follows `Appearance.setColorScheme`, and `restoreBounds` also remembers that a window was maximized. Content fills a window that was resized before its first render.
-- [Behavior change] menus: On Windows, `createMenu` adds the commands every Windows app has, such as Exit, the editing commands, Full screen and About. App-menu items go to File and Help, `Cmd` in a shortcut is `Ctrl`, and role items, alternates and mixed checkboxes work. See [application menus on Windows](docs/menus.md#application-menus-on-windows).
-- [Behavior change] shortcuts: On Windows, `registerShortcut` comes before a menu item with the same keys, and menu shortcuts leave a text field the keys it needs.
-- shortcuts: `/shortcuts/keyboard` and `/shortcuts/commands` work on Windows, with the shortcut settings in WinUI's look. See [commands on Windows](docs/commands.md#on-windows).
-- ui: `/ui/settings` works on Windows, where a settings window shows one page at a time. `createSettingsWindowOptions` takes a `macos` and a `windows` group and uses the platform's own.
-- windows: On Windows, changing a window's `appearance` more than once redraws its contents each time, also in an app with its own color scheme.
-- windows: On Windows, every window that `openWindow` opens can draw a title bar, popovers and dialogs, also without a `WindowProvider` and when it shows the main window's component. A title with almost no room left goes away.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
-- windows: New Windows windows are drawn in their own background color and carry the app's icon.
 - cli: `spark build` makes standalone Windows releases for x64 and ARM64, and `spark package` an installer for them. Installers are not signed yet. See [Windows installers](docs/packaging.md#windows-installers).
-- windows: Windows apps keep drawing after the graphics driver restarts or the GPU is removed; before, their next text or picture ended them. The first window opens in the theme the app used last.
-- [Behavior change] webview: On Windows, web views keep their cookies and storage in the app's data folder instead of beside the program, where an update would delete them.
 - cli: Spark finds PowerShell from the Microsoft Store. Windows apps build again without `expo.windows` in their configuration and without Spark's file modules. Windows builds generate the code of Spark's own native modules. Development builds register the app's links and file types; before, they stopped there with `spawn pwsh.exe ENOENT`.
-- ios: `/app`, `/app/documents`, `/files`, `/dialogs`, `/context-menu`, `/system`, `/ui/symbol`, `/ui/glass` and `/ui/search` run on iOS, on React Native and optional Expo peers. `/fff` has `multiGrep` there. What iOS can't do still reports itself unavailable. See [Spark on iOS](docs/ios.md).
-- shortcuts: `formatHotkey` uses the Mac symbols on iOS.
-- ios: Apps with a `desktop.config.json` of their own launch when built with Xcode 27, which requires the scene life cycle that Expo SDK 55's template lacks. Declare `UIApplicationSceneManifest` in `expo.ios.infoPlist` to keep your own scenes.
 
 ### New public API
 
 Everything here is for macOS unless it says otherwise.
 
-- `@legendapp/spark/files`: `listEntries(path)` with `DirectoryEntryInfo`, which is `list` with each entry's type; `FileInfo.identity`; and `trash(path, { expectedIdentity })` with `TrashOptions`, which leaves a file alone if it was replaced since the app read it. Also on Windows and iOS.
+- `@legendapp/spark/files`: `listEntries(path)` with `DirectoryEntryInfo`, which is `list` with each entry's type; `FileInfo.identity`; and `trash(path, { expectedIdentity })` with `TrashOptions`, which leaves a file alone if it was replaced since the app read it. Also on Windows.
 - `Sidebar`: `onPressStart` with `SidebarPressStartEvent`; `onContextMenu`; `contextMenuTargetId`; `contextHighlightEnabled`; `onFileDrop` with `SidebarFileDropEvent`; `listStyle="inset"`; and `SidebarItem` children beside `items`.
 - `Sidebar` items: `symbol`, `symbolColor`, `symbolSize`, `color`, `indent`, `disclosure` and `disclosureColor`.
-- `Sidebar`: `windows` with `SidebarWindowsOptions` and `SidebarRowKeyEvent` (Windows): `dragSource`, `onRowKeyDown` and `selectionFollowsFocus`.
 - `SidebarSplitView`: `contentGlassTint`, `contentGlassUnderSidebar`, `sharedGlassTint`, `dividerColor` and `startupPending`.
-- `@legendapp/spark/dialogs`: `destructive` on `MessageDialogButton` and `ConfirmOptions`, and `@legendapp/spark/context-menu`: `destructive` on action items (macOS, iOS). They mark a choice that deletes or discards something in red. Windows accepts them and draws a normal button or item.
+- `@legendapp/spark/dialogs`: `destructive` on `MessageDialogButton` and `ConfirmOptions`, and `@legendapp/spark/context-menu`: `destructive` on action items (macOS). They mark a choice that deletes or discards something in red. Windows accepts them and draws a normal button or item.
 - Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
 - Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
-- Window options: `windows` with `WindowsWindowOptions` (Windows), also in `desktop.config.json`, for a title bar in WinUI's look with the app's menus, controls and a toolbar over Mica. `@legendapp/spark/windows/windows` has `addWindowsWindowListener`, `focusToolbarSearch` and `setToolbarItemText` for it. See [title bar on Windows](docs/api-window-contract.md#title-bar-on-windows).
-- `@legendapp/spark/ui/windows` (Windows): WinUI's colors, type and icons, and the pieces for controls and dialogs of your own, such as `useWindowsTheme`, `Press`, `Slider`, `Dialog` and `presentDialog`.
-- `@legendapp/spark/ios` (iOS): `getDocumentsDirectory`, `getTrashDirectory`, `toSandboxPath`, `fromSandboxPath` and `isImportedCopy` for the app's own folders, and `registerFileProvider` with `FileProvider` and `FileProviderEntry`, and `registerProcessProvider` with `ProcessProvider`, which bring files and programs from another computer.
 - `desktop.config.json` (Windows): `windows` with `icon`, `publisher`, `installer.languages` and `installer.commandLineTools`, typed as `WindowsConfiguration`; and `documentTypes[].extensions`.
 - `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
 

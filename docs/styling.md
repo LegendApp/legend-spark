@@ -61,7 +61,7 @@ For these native controls, classes allocate the **layout spark**. Use their docu
 
 ## Appearance and responsive layout
 
-Settings defines application-owned background, surface, foreground, muted, and border colors under Uniwind's light/dark variants. Its preference selector calls `Uniwind.setTheme('light' | 'dark' | 'system')`. Uniwind updates its style subscribers and calls React Native Appearance for native chrome; Spark's controls and the title bar on Windows follow it. Browser CSS `color-scheme` keeps HTML controls consistent. Preferences are currently in memory.
+Settings defines application-owned background, surface, foreground, muted, and border colors under Uniwind's light/dark variants. Its preference selector calls `Uniwind.setTheme('light' | 'dark' | 'system')`. Uniwind updates its style subscribers and calls React Native Appearance for native chrome; the Windows UI adapter applies manual appearance overrides to its WinUI controls, with native behavior not yet verified (see [known Windows issues](windows-issues.md)). Browser CSS `color-scheme` keeps HTML controls consistent. Preferences are currently in memory.
 
 Use standard spacing, size, and responsive utilities for static layout. The Settings panel has a maximum width, reduced padding on narrow viewports, and buttons that stack at small widths. Keep dynamic/measured styles in `style`; there is no framework theme provider or parallel token system.
 
@@ -80,6 +80,9 @@ Use standard spacing, size, and responsive utilities for static layout. The Sett
 
 Checks ran from the synchronized temporary checkout because Bun stalls under Documents on this machine. Generated consumers and evidence remain outside source control.
 
-On Windows, Spark's own Appearance module implements manual Light/Dark and
-reset-to-System, so Uniwind requires no Windows-specific theme call. Controls, title
-bars and the `PlatformColor` names of AppKit follow it, and typed text stays.
+The Windows UI package now overrides that native Appearance module to implement
+manual Light/Dark and reset-to-System for its WinUI controls. Uniwind requires no
+Windows-specific theme call. The implementation preserves existing controls and
+text; visual/native Windows acceptance remains pending in
+[Windows appearance acceptance](windows-issues.md). OS dialog/title-bar theming and arbitrary RNW
+PlatformColor resources are not covered by this change.

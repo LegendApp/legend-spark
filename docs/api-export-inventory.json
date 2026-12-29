@@ -78,13 +78,10 @@
     "./ui/popover",
     "./ui/sheet",
     "./ui/table",
-    "./ui/windows",
-    "./windows/windows",
     "./markdown",
     "./html",
     "./printing",
     "./displays",
-    "./app-entry",
-    "./ios"
+    "./app-entry"
   ]
 }

@@ -589,7 +589,7 @@ function windowsNativePackages(root: string, installed: Package[]): NativePackag
     }
   }
   const adapter = installed.filter(pkg => ["@legendapp/spark-desktop-host", "@legendapp/spark-desktop-config"].includes(pkg.name))
-    .map(pkg => hashFiles(pkg.root, ["package.json", "windows", "required", "windows-runtime", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], true, [], true)).join(":");
+    .map(pkg => hashFiles(pkg.root, ["package.json", "windows", "required", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], true, [], true)).join(":");
   const versions = installed.filter(pkg => ["react", "expo", "react-native", "react-native-windows"].includes(pkg.name)).map(pkg => [pkg.name, pkg.json.version]);
   return installed.filter(supported).map(pkg => ({ ...pkg,
     sdk: pkg.json.spark?.sdk === true || pkg.name === "@react-native-async-storage/async-storage", requires: pkg.json.spark?.requires ?? [],

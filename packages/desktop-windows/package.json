@@ -35,8 +35,7 @@
   "dependencies": {
     "@legendapp/spark-desktop-app": "0.0.11",
     "@legendapp/spark-window-options": "0.0.11",
-    "@legendapp/state": "^3.0.0-beta.42",
-    "@legendapp/spark-windows-shell": "0.0.11"
+    "@legendapp/state": "^3.0.0-beta.42"
   },
   "private": true
 }

@@ -2,12 +2,7 @@ import { NativeEventEmitter, Platform } from "react-native";
 import Native from "./NativeKeyboardManager";
 import { SparkError, asyncRegistration, invokeNative, type AsyncRegistration, type Availability, type Subscription } from "@legendapp/spark-desktop-app/src/contracts";
 export type { AsyncRegistration } from "@legendapp/spark-desktop-app/src/contracts";
-import { KeyCodes, KeyText as macKeyText } from "./codes";
-export { KeyCodes };
-/** The names on the keys of the platform's keyboards. */
-export const KeyText: Record<number, string> = Platform.OS === "windows"
-  ? { ...macKeyText, [KeyCodes.KEY_RETURN]: "Enter", [KeyCodes.KEY_DELETE]: "Backspace", [KeyCodes.KEY_FORWARD_DELETE]: "Delete" }
-  : macKeyText;
+export { KeyCodes, KeyText } from "./codes";
 export type KeyboardEvent = Readonly<{ repeated: boolean; consumed: boolean; captured: boolean; windowId: string | null; key: string; keyCode: number; modifiers: number }>;
 export type KeyboardEventListener = (event: KeyboardEvent) => void;
 export type KeyboardListenerOptions = { windowIds?: readonly string[] };
@@ -16,12 +11,12 @@ const entries = new Set<Entry>(), consumers = new Set<string>();
 let sequence = 0;
 let subscriptions: Subscription[] = [], monitoring = false, transitions = Promise.resolve();
 export function getKeyboardAvailability(): Availability {
-  if (Platform.OS !== "macos" && Platform.OS !== "windows") return { available: false, reason: "unsupported-platform" };
+  if (Platform.OS !== "macos") return { available: false, reason: "unsupported-platform" };
   return Native ? { available: true } : { available: false, reason: "missing-module" };
 }
 function native() {
   const availability = getKeyboardAvailability();
-  if (!availability.available) throw new SparkError(availability.reason === "missing-module" ? "E_MODULE_UNAVAILABLE" : "E_UNSUPPORTED_PLATFORM", "Low-level keyboard monitoring requires a macOS or Windows host");
+  if (!availability.available) throw new SparkError(availability.reason === "missing-module" ? "E_MODULE_UNAVAILABLE" : "E_UNSUPPORTED_PLATFORM", "Low-level keyboard monitoring requires a macOS host");
   return Native!;
 }
 function notify(type: Entry["type"], value: unknown) {

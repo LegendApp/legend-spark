@@ -168,7 +168,7 @@ bun run test:windows --project C:\dev\SparkWindowsVerification
 
 The verifier uses the real CLI and existing native-greeting fixture, and saves `.spark/windows-verification.json` plus `.spark/logs`. On macOS, `bun run test:windows:prepare --project /tmp/SparkWindowsCheck` checks generation and both development bundles without executing a native binary.
 
-Windows host source now includes display enumeration, window frame/centering/fullscreen operations, size constraints and basic presentation options, menu following between React windows, and an atomic single-instance guard. The UI package draws its controls and views as WinUI does and implements React Native Appearance overrides. Run `bun run test:windows:features` on Windows to compile and exercise these additions, including simultaneous launches and owner-termination recovery.
+Windows host source now includes display enumeration, window frame/centering/fullscreen operations, size constraints and basic presentation options, menu following between React windows, and an atomic single-instance guard. The native UI package implements React Native Appearance overrides for WinUI controls. Run `bun run test:windows:features` on Windows to compile and exercise these additions, including simultaneous launches and owner-termination recovery.
 
 **Windows preview, not yet verified.** Local generation/bundle checks do not prove compilation, autolinking, Hermes startup, or Fast Refresh on Windows. `spark build` makes standalone Windows releases and `spark package` their [installers](docs/packaging.md#windows-installers), which are not signed yet; Windows preview builds and MSIX are not supported. Desktop modules, Nitro, SQLite, WebView2, and secondary Hermes runtimes now have Windows integrations; run `bun run test:platform --platform windows` to exercise their shared contracts. See the [Windows guide](docs/windows-slice.md) for the full setup, test, and diagnostic workflow.
 
@@ -219,7 +219,7 @@ For external libraries, prefer their upstream imports and documentation. spark s
 
 `bun run settings /tmp/MySettings` packs the shared Settings template and creates it through Expo Desktop beta. It uses the existing capability adapters, ordinary React Native layout, and native `Button`, `TextInput`, and `Select` controls from `@legendapp/spark/ui`. Mobile controls use the pinned Expo UI backend; desktop and web select their own implementations. The starter uses [Uniwind](docs/styling.md) for responsive layout and light/dark/system themes, with optional native control bindings at `@legendapp/spark/ui/uniwind`. Ordinary `style` props remain supported.
 
-Run `npm run web`, `npm run ios`, `npm run android`, or `npm run macos` inside the generated app. Native targets first need their development build. On Windows, Spark draws its controls as WinUI does; native Windows acceptance is still pending. Track remaining work in [known Windows issues](docs/windows-issues.md). See [the shared Settings guide](docs/universal-settings.md) for build commands, platform status, and verification.
+Run `npm run web`, `npm run ios`, `npm run android`, or `npm run macos` inside the generated app. Native targets first need their development build. Windows uses WinUI controls with visible, noninteractive fallbacks if native initialization fails; native Windows acceptance is still pending. Track remaining work in [known Windows issues](docs/windows-issues.md). See [the shared Settings guide](docs/universal-settings.md) for build commands, platform status, and verification.
 
 A universal project declares all targets together. Switching with `--platform` preserves its shared configuration/source and the other generated native projects. Router integration and declarative windows remain deferred.
 
@@ -351,7 +351,7 @@ The main boundaries are `packages/cli` for orchestration, `packages/config-plugi
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains these boundaries, runtime compatibility, production pruning, generated artifacts, and where to change code. It also documents the integrated Windows adapter and the work remaining beyond the development slice. The [Expo Desktop handoff](docs/expo-desktop-integration.md) documents the current `--binary` limitations and the remaining session/build contracts needed to delegate desktop launching.
 
-The [Expo API adapters](docs/expo-api-adapters.md) document the current clipboard, secure-storage, and linking migration and its kitchen-sink checks. [Spark on iOS](docs/ios.md) lists the desktop APIs that also run on a phone. [Native UI](docs/ui.md) starts with an AppKit button and Expo UI mobile adapters. The [API ownership policy](docs/external-libraries.md#public-contracts-and-replaceable-implementations) describes stable framework contracts with replaceable native, Expo, or community implementations. Router integration and the broader UI catalog remain deferred.
+The [Expo API adapters](docs/expo-api-adapters.md) document the current clipboard, secure-storage, and linking migration and its kitchen-sink checks. [Native UI](docs/ui.md) starts with an AppKit button and Expo UI mobile adapters. The [API ownership policy](docs/external-libraries.md#public-contracts-and-replaceable-implementations) describes stable framework contracts with replaceable native, Expo, or community implementations. Router integration and the broader UI catalog remain deferred.
 
 The [universal API plan](docs/universal-api-plan.md) proposes one web/mobile/desktop codebase, Expo-aligned capability APIs, Expo UI adapters, and declarative window presentation through Expo Router. It is awaiting review and does not describe implemented functionality. The earlier [API structure review](docs/api-structure-review.md) retains the current SDK inventory.
 
@@ -391,7 +391,7 @@ replacing a backend while preserving a framework contract.
 
 ## Workspace search
 
-Import `FileFinder` from [`@legendapp/spark/fff`](packages/fff/README.md) for indexed filename and content search on macOS, and text search with `multiGrep` on Windows and iOS. See the [example and benchmark](examples/fff/README.md). A first macOS SDK pack from source requires rustup to build the universal static library. Apps using the packed SDK need no Rust installation.
+Import `FileFinder` from [`@legendapp/spark/fff`](packages/fff/README.md) for indexed filename and content search on macOS, and text search with `multiGrep` on Windows. See the [example and benchmark](examples/fff/README.md). A first macOS SDK pack from source requires rustup to build the universal static library. Apps using the packed SDK need no Rust installation.
 
 ## Native helper example
 

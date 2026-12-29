@@ -53,7 +53,7 @@ const FEATURES: Record<SystemFeature, readonly string[]> = {
 /** Without a feature, whether the system module is usable at all. */
 export function getSystemAvailability(feature?: SystemFeature): Availability {
   if (feature !== undefined && !Object.hasOwn(FEATURES, feature)) throw new SparkError("E_INVALID_ARGUMENT", "Unknown system feature");
-  if (!["macos", "windows", "ios"].includes(Platform.OS)) return { available: false, reason: "unsupported-platform" };
+  if (Platform.OS !== "macos" && Platform.OS !== "windows") return { available: false, reason: "unsupported-platform" };
   if (feature && !FEATURES[feature].includes(Platform.OS)) return { available: false, reason: "unsupported-platform" };
   return Native ? { available: true } : { available: false, reason: "missing-module" };
 }

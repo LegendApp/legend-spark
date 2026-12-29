@@ -66,15 +66,13 @@ test("runtime surface hooks are conditional, repeatable, and removable", () => {
   expect(patchHost(first, core, metadata)).not.toContain("RegisterRuntimeSurface");
   expect(() => patchHost(source.replace("AddAttributedModules(packageBuilder, true);", ""), core + worker, metadata)).toThrow("cannot register runtime surfaces");
 });
-test("React Native draws on the host's own device, installed once before it starts", () => {
+test("prebuild removes the experimental drawing device from an existing project", () => {
   const source = '#include "NativeModules.h"\nwinrt::init_apartment(winrt::apartment_type::single_threaded);\nauto settings{reactNativeWin32App.ReactNativeHost().InstanceSettings()};\nappWindow.Resize({1000, 1000});\n\n  // Start the app\n  reactNativeWin32App.Start();\n';
-  const drawing = readFileSync(new URL("../packages/desktop-host/windows/drawing.inc", import.meta.url), "utf8");
+  const previous = source.replace("  reactNativeWin32App.Start();", "  // BEGIN SPARK DRAWING\n  SparkDrawing::Install(settings);\n  // END SPARK DRAWING\n  reactNativeWin32App.Start();");
   const metadata = { mode: "dev", fingerprint: "b".repeat(64) };
-  const first = patchHost(source, drawing, metadata);
-  expect(patchHost(first, drawing, metadata)).toBe(first);
-  expect(first.match(/SparkDrawing::Install\(settings\);/g)).toHaveLength(1);
-  expect(first.indexOf("SparkDrawing::Install(settings);")).toBeLessThan(first.indexOf("  reactNativeWin32App.Start();"));
-  expect(() => patchHost(source.replace("reactNativeWin32App.Start();", ""), drawing, metadata)).toThrow("cannot install the drawing device");
+  for (const prior of [previous, previous.replace("  // BEGIN SPARK DRAWING", "\n  // BEGIN SPARK DRAWING")]) {
+    expect(patchHost(prior, "", metadata)).toBe(patchHost(source, "", metadata));
+  }
 });
 test("the shared Go registry keeps Windows and macOS runtimes separate", () => {
   vi.stubEnv("SPARK_MACOS_ARCH", "arm64"); onTestFinished(() => { vi.unstubAllEnvs(); });

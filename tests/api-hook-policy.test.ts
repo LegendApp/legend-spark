@@ -18,10 +18,6 @@ const policy: Record<string, Record<string, { imperative: string } | { reactOnly
     useWindowFocusEffect: { imperative: "addWindowListener" },
     useWindowId: { reactOnly: "Reads the nearest WindowProvider; imperative callers already supply explicit window IDs." },
   },
-  "./ui/windows": {
-    useWindowsColors: { reactOnly: "Reads the colors of the window its component is in; code outside React has no window to ask about." },
-    useWindowsTheme: { reactOnly: "Reads the theme of the window its component is in; code outside React has no window to ask about." },
-  },
   "./app/documents": {
     useDocumentAppController: { imperative: "createDocumentAppController" },
     useWatchedDocumentReload: { imperative: "watchDocumentReload" },

@@ -72,10 +72,8 @@
     "./ui/search": "./ui-search.ts",
     "./settings/observable": "./settings-observable.ts",
     "./ui/classnames": "./ui-classnames.ts",
-    "./ui/windows": "./ui-windows.ts",
     "./contracts": "./contracts.ts",
     "./windows/macos": "./windows-macos.ts",
-    "./windows/windows": "./windows-windows.ts",
     "./diagnostics": "./diagnostics.ts",
     "./ai": "./ai.ts",
     "./fff": "./fff.ts",
@@ -84,8 +82,7 @@
     "./markdown": "./markdown.ts",
     "./html": "./html.ts",
     "./printing": "./printing.ts",
-    "./displays": "./displays.ts",
-    "./ios": "./ios.ts"
+    "./displays": "./displays.ts"
   },
   "files": [
     "*.ts",
@@ -117,7 +114,6 @@
     "@legendapp/spark-global-shortcuts": "0.0.11",
     "@legendapp/spark-drag-drop": "0.0.11",
     "@legendapp/spark-webview": "0.0.11",
-    "@legendapp/spark-windows-shell": "0.0.11",
     "@legendapp/spark-sqlite": "0.0.11",
     "@react-native-runtimes/core": "0.1.0-alpha.2",
     "react-native-nitro-modules": "0.37.0",

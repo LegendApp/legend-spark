@@ -1,9 +1,8 @@
 import { View, type ColorValue, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl } from "../control";
-import { macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { finite, identifier, macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativeSFSymbol from "./SFSymbolNativeComponent";
-import { validateSymbol } from "./validation";
 export type SFSymbolScale = "small" | "medium" | "large";
 export interface SFSymbolProps extends Omit<SpecializedViewProps, "children"> {
   name: string;
@@ -14,7 +13,8 @@ export interface SFSymbolProps extends Omit<SpecializedViewProps, "children"> {
 }
 export function getSFSymbolAvailability() { return macosViewAvailability("SFSymbol"); }
 export function SFSymbol({ name, color, scale = "medium", size = 24, yOffset = 0, ref, onError, style, ...props }: SFSymbolProps) {
-  validateSymbol({ name, scale, size, yOffset });
+  identifier(name, "symbol name"); finite(size, "symbol size", 1); finite(yOffset, "symbol offset", -Infinity);
+  if (!["small", "medium", "large"].includes(scale)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid symbol scale");
   const control = useControl({ ref, onError }, getSFSymbolAvailability());
   const frame = [{ height: size, width: size }, style];
   function error(event: NativeSyntheticEvent<{ name: string; message: string }>) {

@@ -6,7 +6,7 @@ import { menuAvailabilityLines, probeRejections, useMenuAudit } from "./menu-aud
 
 const guide = Platform.OS === "macos"
   ? "Open Menu Audit in the menu bar. Hold Option to reveal Close All Samples. Search in the Help menu finds Menu Audit Guide."
-  : "Open Menu Audit in the menu bar. The Help contribution merges into the Help menu. Icons, Help search and open/close events report host-restriction on Windows.";
+  : "Open Menu Audit in the menu bar. The Help contribution merges into the Help menu. Alternates, mixed state, icons and open/close events report host-restriction on Windows.";
 
 export function MenuAudit() {
   const { state, events } = useMenuAudit();

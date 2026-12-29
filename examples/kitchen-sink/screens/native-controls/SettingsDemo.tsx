@@ -5,6 +5,7 @@ import {
 } from "@legendapp/spark/ui/settings";
 import { openWindow } from "@legendapp/spark/windows";
 import { useState } from "react";
+import { Platform } from "react-native";
 import { Panel, Status, errorText } from "../../Panel";
 
 export const SETTINGS_DEMO_WINDOW = "settings-demo";
@@ -50,8 +51,12 @@ export function SettingsDemo() {
   };
   return (
     <Panel title="Settings window">
-      <Button testID="settings-demo-open" onPress={() => open("editor")}>Open settings</Button>
-      <Button testID="settings-demo-open-shortcuts" onPress={() => open("shortcuts")}>Open Shortcuts directly</Button>
+      {Platform.OS === "macos" ? (
+        <>
+          <Button testID="settings-demo-open" onPress={() => open("editor")}>Open settings</Button>
+          <Button testID="settings-demo-open-shortcuts" onPress={() => open("shortcuts")}>Open Shortcuts directly</Button>
+        </>
+      ) : <Status testID="settings-demo-unavailable">Settings windows require macOS.</Status>}
       {error ? <Status testID="settings-demo-error">{error}</Status> : null}
     </Panel>
   );

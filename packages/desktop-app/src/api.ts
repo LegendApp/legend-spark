@@ -1,6 +1,5 @@
-import { Platform } from "react-native";
+import { Platform, TurboModuleRegistry } from "react-native";
 import { onDesktopEvent, type DesktopEvent } from "./events";
-import { getNativeApp } from "./native-app";
 import { callAppNative } from "./transport";
 import { SparkError, asyncRegistration, nativeError, type Availability, type AsyncRegistration, type Subscription } from "./contracts";
 export type { AsyncRegistration, Subscription } from "./contracts";
@@ -33,8 +32,8 @@ export type AppEventMap = {
 export type AppEvent = AppEventMap[keyof AppEventMap];
 export interface BeforeQuitOptions { onError?: (error: Error) => void }
 export function getAppAvailability(): Availability {
-  if (!["macos", "windows", "ios"].includes(Platform.OS)) return { available: false, reason: "unsupported-platform" };
-  return getNativeApp() ? { available: true } : { available: false, reason: "missing-module" };
+  if (Platform.OS !== "macos" && Platform.OS !== "windows") return { available: false, reason: "unsupported-platform" };
+  return TurboModuleRegistry.get("NativeDesktopApp") ? { available: true } : { available: false, reason: "missing-module" };
 }
 function record(value: unknown): value is Record<string, unknown> { return !!value && typeof value === "object" && !Array.isArray(value); }
 function strings(value: unknown): value is string[] { return Array.isArray(value) && value.every(item => typeof item === "string"); }
@@ -45,7 +44,6 @@ function context(value: unknown): value is AppContext {
   if (!record(value) || ![value.projectId, value.name, value.version].every(item => typeof item === "string" && item.length > 0) || !strings(value.launchArguments) || !record(value.runtime) || !launch(value.launch)) return false;
   return ["go", "dev", "preview", "release"].includes(value.runtime.mode as string) && record(value.runtime.modules) && Object.values(value.runtime.modules).every(item => typeof item === "string");
 }
-/** On iOS this requires expo-application, and projectId is the bundle ID. */
 export async function getAppContext(): Promise<AppContext> {
   const value = await callAppNative("context", context);
   const { safeMode, relaunched, instance } = value.launch;
@@ -86,10 +84,7 @@ function appEvent(value: DesktopEvent): AppEvent | undefined {
     case "secondInstance": if (strings(value.arguments) && typeof value.workingDirectory === "string" && strings(value.files) && strings(value.urls)) return { type: "secondInstance", arguments: [...value.arguments], workingDirectory: value.workingDirectory, files: [...value.files], urls: [...value.urls] }; break;
   }
 }
-/**
- * Live events only. Initial identity is getAppContext; file/URL replay belongs to documents. iOS sends only `activate`
- * and `deactivate`, which is the moment to save: it can end the app at any time after that.
- */
+/** Live events only. Initial identity is getAppContext; file/URL replay belongs to documents. */
 export function addAppListener<K extends keyof AppEventMap>(type: K, listener: (event: AppEventMap[K]) => void): Subscription {
   if (!["activate", "deactivate", "reopen", "secondInstance", "willQuit", "windowOpened", "windowClosed"].includes(type) || typeof listener !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Expected an application event and listener");
   const availability = getAppAvailability();
@@ -102,7 +97,6 @@ export async function beforeQuit(handler: () => boolean | Promise<boolean>, opti
   if (typeof handler !== "function" || !options || typeof options !== "object" || Array.isArray(options)) throw new SparkError("E_INVALID_ARGUMENT", "Expected a quit handler and options");
   for (const key of Object.keys(options)) if (key !== "onError") throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown quit-guard option: ${key}`);
   if (options.onError !== undefined && typeof options.onError !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Expected an error callback");
-  if (Platform.OS === "ios") throw new SparkError("E_UNSUPPORTED_PLATFORM", "iOS ends an app without asking; save on the deactivate event");
   const availability = getAppAvailability();
   if (!availability.available) throw new SparkError(availability.reason === "missing-module" ? "E_MODULE_UNAVAILABLE" : "E_UNSUPPORTED_PLATFORM", "Quit guards are unavailable");
   await cleanOrphanGuards();

@@ -1,4 +1,3 @@
-import { Platform } from "react-native";
 import { createMenu, type Menu, type MenuAction, type MenuRootItem } from "@legendapp/spark-native-menu";
 import { createPrimaryWindowLifecycle } from "@legendapp/spark-desktop-windows/src/windows/primaryWindowLifecycle";
 import { SparkError, asyncRegistration, type AsyncRegistration, type Subscription } from "@legendapp/spark-desktop-app/src/contracts";
@@ -16,7 +15,6 @@ export interface DocumentAppController extends AsyncRegistration {
 export interface DocumentAppControllerOptions {
   onMenuAction?: (action: MenuAction, controller: DocumentAppController) => void | Promise<void>;
   launchArguments?: string[];
-  /** The application menus. iOS has no menu bar and ignores them. */
   menus: readonly MenuRootItem[];
   onInitialOpen: (launchArguments: string[] | undefined, controller: DocumentAppController) => Promise<void> | void;
   onOpenDocument?: (path: string, controller: DocumentAppController) => Promise<void> | void;
@@ -53,8 +51,7 @@ export function createDocumentAppController(options: DocumentAppControllerOption
           void Promise.resolve().then(() => { if (active) return onOpenDocument(event.path, controller); }).catch(reportError);
         });
         if (!active) { requests?.remove(); return; }
-        // iOS has no menu bar, so the menus have nowhere to go.
-        if (Platform.OS !== "ios") menu = await createMenu({ id: ownerId, items: menus, onAction: action => {
+        menu = await createMenu({ id: ownerId, items: menus, onAction: action => {
           if (active) {
             try { void Promise.resolve(onMenuAction?.(action, controller)).catch(reportError); }
             catch (error) { reportError(error); }
@@ -90,7 +87,7 @@ export function createDocumentAppController(options: DocumentAppControllerOption
       if (!active) throw new SparkError("E_CLOSED", "Document controller was removed");
       await controller.ready;
       if (!active) throw new SparkError("E_CLOSED", "Document controller was removed");
-      await menu?.update({ items });
+      await menu!.update({ items });
     },
     remove: registration.remove,
   };

@@ -9,7 +9,7 @@ const invalid = (message: string) => new SparkError("E_INVALID_ARGUMENT", messag
 
 /** Validates accessory controls and returns a fresh copy for the native bridge. */
 export function accessoryControls(value: unknown, platform: string): DialogAccessoryControl[] {
-  if (platform !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "Dialog accessory controls require macOS");
+  if (platform === "windows") throw new SparkError("E_UNSUPPORTED_OPTION", "Dialog accessory controls are not supported on Windows");
   if (!Array.isArray(value) || value.length < 1 || value.length > 8) throw invalid("accessory must list 1–8 controls");
   const controls = value.map((control: DialogAccessoryControl): DialogAccessoryControl => {
     if (!control || typeof control !== "object") throw invalid("Expected an accessory control");

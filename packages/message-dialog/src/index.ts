@@ -51,7 +51,7 @@ export interface PromptOptions {
 }
 /** Cancel, Escape and host dismissal all resolve `{ canceled: true }`; an empty confirmed value is `""`. */
 export type PromptResult = { canceled: true } | { canceled: false; value: string };
-/** Overrides for the About panel. Omitted fields use the app's own values. */
+/** Overrides for the native About panel. Omitted fields use the app bundle's values. */
 export interface AboutPanelOptions {
   name?: string;
   /** The marketing version, shown as "Version <version>". */
@@ -68,16 +68,16 @@ export interface AboutPanelOptions {
 export type MessageDialogFeature = "checkbox" | "prompt" | "aboutPanel";
 const FEATURES: readonly MessageDialogFeature[] = ["checkbox", "prompt", "aboutPanel"];
 
-/** Without a feature, reports message dialogs. iOS has no checkbox and no About panel. */
+/** Without a feature, reports message dialogs. Windows supports the checkbox; prompts and the About panel are macOS-only. */
 export function getMessageDialogAvailability(feature?: MessageDialogFeature): Availability {
   if (feature !== undefined && !FEATURES.includes(feature)) throw new SparkError("E_INVALID_ARGUMENT", "Unknown message dialog feature");
-  if (!["macos", "windows", "ios"].includes(Platform.OS)) return { available: false, reason: "unsupported-platform" };
-  if (Platform.OS === "ios" && (feature === "checkbox" || feature === "aboutPanel")) return { available: false, reason: "unsupported-platform" };
+  if (Platform.OS !== "macos" && Platform.OS !== "windows") return { available: false, reason: "unsupported-platform" };
+  if (Platform.OS === "windows" && (feature === "prompt" || feature === "aboutPanel")) return { available: false, reason: "unsupported-platform" };
   return Native ? { available: true } : { available: false, reason: "missing-module" };
 }
 function requireAvailable(feature?: MessageDialogFeature) {
   const availability = getMessageDialogAvailability(feature);
-  if (!availability.available) throw new SparkError(availability.reason === "unsupported-platform" ? "E_UNSUPPORTED_PLATFORM" : "E_MODULE_UNAVAILABLE", `${feature === "aboutPanel" ? "The About panel" : feature === "prompt" ? "Text prompts" : feature === "checkbox" ? "Dialog checkboxes" : "Message dialogs"} are unavailable on ${Platform.OS}`);
+  if (!availability.available) throw new SparkError(availability.reason === "unsupported-platform" ? "E_UNSUPPORTED_PLATFORM" : "E_MODULE_UNAVAILABLE", `${feature === "aboutPanel" ? "The About panel" : feature === "prompt" ? "Text prompts" : "Message dialogs"} require ${feature ? "macOS" : "a desktop host"} with NativeDesktopMessageDialog installed`);
 }
 const validString = (value: unknown): value is string => typeof value === "string" && !!value.trim() && !value.includes("\0");
 function knownKeys(options: object, allowed: readonly string[], what: string) {
@@ -149,10 +149,7 @@ export async function showPrompt(options: PromptOptions): Promise<PromptResult> 
   return result.button === 0 ? { canceled: false, value: result.value! } : { canceled: true };
 }
 
-/**
- * Shows the About panel, on macOS a window of its own and on Windows a dialog in the front window. Calls update and reuse one
- * panel, including after it is closed. Omitted fields use the app's own values. The promise resolves once it is shown.
- */
+/** Shows a native About panel on macOS. Calls update and reuse one panel, including after it is closed. Omitted fields use bundle values. It is not modal; the promise resolves once it is shown. */
 export async function showAboutPanel(options: AboutPanelOptions = {}): Promise<void> {
   knownKeys(options, ["name", "version", "build", "credits", "copyright", "iconPath"], "About panel");
   optionalString(options as unknown as Record<string, unknown>, ["name", "version", "build", "credits", "copyright", "iconPath"]);

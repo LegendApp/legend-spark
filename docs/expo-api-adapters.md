@@ -43,7 +43,7 @@ const initialURL = await Linking.getInitialURL();
 subscription.remove();
 ```
 
-The kitchen sink uses the existing `@legendapp/spark/clipboard`, `/secure-storage`, and `/links` entry points, which reexport the same APIs. [Spark on iOS](ios.md) lists what else runs there.
+The kitchen sink uses the existing `@legendapp/spark/clipboard`, `/secure-storage`, and `/links` entry points, which reexport the same APIs. The desktop umbrella is still desktop-focused; using the three individual packages does not imply that the rest of that umbrella is portable.
 
 | Platform | Clipboard | Secure storage | Linking |
 | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ bun run test:api-platforms
 
 `test:api-adapters` prepares a packed kitchen-sink consumer and builds a custom macOS runtime with the test-only driver. It temporarily stages the test app under `~/Applications` because LaunchServices excludes `/tmp` apps from URL-handler lookup, and unregisters/removes that copy afterward. It executes six checks on a normal launch and again on a real LaunchServices URL launch. Coverage includes text/HTML/empty clipboard values, temporary Keychain values and cleanup, unsupported options, initial URLs, URL opening, live events, file separation, and listener removal. Test reports live in the consumer's `.spark/api-results` directory. The driver remains excluded from prebuilt and production builds by the existing validation rules.
 
-`test:api-platforms` installs a minimal packed consumer, bundles the actual iOS/Android/web entry points, rejects any desktop-native import in their source maps, and verifies that mobile autolinking excludes AppKit pods. A second packed consumer bundles for Windows and verifies that each entry selects its Windows files. It does not claim mobile device execution. Windows backend execution is a separate native acceptance check.
+`test:api-platforms` installs a minimal packed consumer, bundles the actual iOS/Android/web entry points, rejects any desktop-native import in their source maps, and verifies that mobile autolinking excludes AppKit pods. It does not claim mobile device execution. Windows backend execution is a separate native acceptance check.
 
 On this host, Bun execution in Documents can stall; the saved project environment recommends a synchronized `/tmp` checkout for execution. Validation results should identify that checkout and the tested source, rather than imply the app was run directly from Documents.
 

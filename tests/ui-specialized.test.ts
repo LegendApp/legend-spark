@@ -364,7 +364,7 @@ test("swipe callbacks stop at unmount and platform fallbacks retain children", a
   await act(async () => { rendered.unmount(); rendered = undefined; });
   native.onSwipeAction({ nativeEvent: { actionId: "archive" } });
   expect(onAction).not.toHaveBeenCalled();
-  for (const [os, present, code] of [["ios", true, "E_UNSUPPORTED_PLATFORM"], ["macos", false, "E_MODULE_UNAVAILABLE"]] as const) {
+  for (const [os, present, code] of [["windows", true, "E_UNSUPPORTED_PLATFORM"], ["macos", false, "E_MODULE_UNAVAILABLE"]] as const) {
     platform.OS = os; registered.mockReturnValue(present); onError.mockClear();
     await mount(React.createElement(SwipeActions, { leadingActions: [action], onAction, onError, children: "Row" }));
     expect(rendered.root.findByType("View").props.children).toBe("Row");

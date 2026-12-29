@@ -360,7 +360,7 @@ One `/drag-drop` component handles files/text/URLs/custom MIME payloads. Use con
 
 Keep coherent capability subpaths for split view, sidebar, glass, symbols, and search if their native cost or specialization warrants them. They use the same React Native baseline props and typed consumer events. Group AppKit chrome options; name pane composition and layout readiness. Apple symbols stay explicitly Apple-specific. Raw generated native components are internal.
 
-Settings-window composition and its options helper live at `/ui/settings`. The window takes `SettingsPage` children with controlled or uncontrolled page selection. On macOS it is a single virtualized list, and on Windows it shows one page at a time. Props must be exported by name. Styling adapters `/ui/uniwind` and `/ui/classnames` remain optional, explicitly library-specific integrations.
+Settings-window composition and its options helper live at `/ui/settings`. The macOS window takes `SettingsPage` children and uses a single virtualized list with controlled or uncontrolled page selection. Props must be exported by name. Styling adapters `/ui/uniwind` and `/ui/classnames` remain optional, explicitly library-specific integrations.
 
 ## 5. Concrete replacement boundaries for SQLite and WebView
 

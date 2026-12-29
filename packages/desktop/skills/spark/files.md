@@ -1,6 +1,6 @@
 # Files, workspace search, dialogs and drag and drop
 
-Exports: `@legendapp/spark/files`, `/fff`, `/dialogs`, `/drag-drop`, `/ios`.
+Exports: `@legendapp/spark/files`, `/fff`, `/dialogs`, `/drag-drop`.
 
 ## Where data goes
 
@@ -33,7 +33,7 @@ for (const entry of await list(directory)) console.log(entry.name, await readTex
 - `openFileDialog` / `saveFileDialog` return `{ canceled: true }` or the paths; always check `canceled`. Filters are extensions without dots. Omit filter `name` on macOS (names reject there); nonempty filters reject for directory-only selection. `macos` dialog options reject on other targets.
 - A direct `expo-document-picker` import (declared in the app) also works on macOS: Spark redirects `getDocumentAsync` to this open panel and copies picks into the app's Caches unless `copyToCacheDirectory: false`. Unsupported MIME filters and options reject.
 - Pass `windowId` to attach as a sheet to that window; omit it for an app-modal dialog.
-- `showMessage` returns the chosen button ID (`null` on dismissal); `confirm` and `showPrompt` cover the common cases. Put `destructive: true` on a button that deletes or discards (or on `confirm`): red on macOS and iOS, a normal button on Windows. `showAboutPanel` shows the standard About panel. On Windows these are drawn in the window that `windowId` names, or in the front one.
+- `showMessage` returns the chosen button ID (`null` on dismissal); `confirm` and `showPrompt` cover the common cases. Put `destructive: true` on a button that deletes or discards (or on `confirm`): red on macOS, a normal button on Windows. `showAboutPanel` shows the standard About panel.
 
 ```ts
 import { openFileDialog } from '@legendapp/spark/dialogs';
@@ -64,8 +64,8 @@ export const DropZone = () => (
 
 ## Workspace search (`/fff`)
 
-Import `FileFinder` from `@legendapp/spark/fff`. The index is for macOS; Windows and
-iOS have only `multiGrep`, in JavaScript, and the other methods reject. Build a custom
+Import `FileFinder` from `@legendapp/spark/fff`. The index is for macOS. Windows
+has only `multiGrep`, in JavaScript, and the other methods reject. Build a custom
 runtime and keep one finder per open workspace.
 
 `create()` waits up to 120 seconds for initial file discovery and rejects on timeout.
@@ -95,4 +95,4 @@ Await `waitForWatcher()` before edits and use `watch` to refresh visible results
 
 ## Platforms
 
-macOS: all. Windows (preview): files, dialogs and drag-drop have backends; `scanFiles` and dialog accessory controls are macOS-only; `/fff` has only `multiGrep`. iOS: `/files` and `/dialogs` work inside the app's container, except coordination, bookmarks, Quick Look, icons, the dialog checkbox and accessory controls; picked files are copied into Documents, and stored paths need `toSandboxPath` from `/ios`. Android/web: not covered; use Expo FileSystem / DocumentPicker there.
+macOS: all. Windows (preview): files, dialogs and drag-drop have backends; `scanFiles` and dialog accessory controls are macOS-only; Recursive watches can start before a folder exists on Windows. Mobile/web: not covered; use Expo FileSystem / DocumentPicker there.

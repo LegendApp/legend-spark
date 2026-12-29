@@ -470,6 +470,19 @@ test("Windows process validation accepts drive and UNC executables without allow
   await expect(processes.spawn({ target: { type: "executable", path: String.raw`C:\tool.exe` }, cwd: "relative" })).rejects.toThrow("absolute");
 });
 
+test("invalid Windows menu contributions leave the last good owner set intact", async () => {
+  platform.OS = "windows";
+  const base = await menus.createMenu({ id: "base", items: [{ type: "submenu", id: "file", label: "File", items: [{ type: "action", id: "open", label: "Open" }] }] });
+  try {
+    await expect(menus.createMenu({ id: "invalid-slider", items: [{ type: "submenu", id: "file", label: "File", items: [{ type: "slider", id: "volume", label: "Volume", min: 0, max: 1, value: 0.5 }] as unknown as import("../packages/native-menu/src/api").MenuItem[] }] })).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+    await expect(menus.createMenu({ id: "invalid", items: [{ type: "submenu", id: "bound", label: "File", target: { id: "missing" }, items: [] }] })).rejects.toMatchObject({ code: "E_NOT_FOUND" });
+    const other = await menus.createMenu({ id: "other", items: [{ type: "submenu", id: "edit", label: "Edit", items: [] }] });
+    const published = JSON.parse(calls.filter(call => call.method === "publish").at(-1)!.args[0]);
+    expect(published[0].items.map((item: any) => item.id)).toEqual(["open"]);
+    expect(published.map((item: any) => item.id)).toEqual(["file", "edit"]);
+    await other.remove();
+  } finally { await base.remove(); platform.OS = "macos"; }
+});
 test("recursive watch is explicit and retains removal semantics", async () => {
   let count = 0;
   const sub = await files.watch("/tree", () => count++, { recursive: true });
@@ -494,7 +507,7 @@ test("dialogs distinguish cancellation, malformed output and unavailable targets
   expect(await messages.showMessage({ title: "Closed", checkbox: { label: "Remember" } })).toEqual({ buttonId: null, checked: true });
   handlers.set("NativeDesktopMessageDialog.show", () => ({ button: 9, checked: false }));
   await expect(messages.showMessage({ title: "Invalid" })).rejects.toMatchObject({ code: "E_INVALID_DATA" });
-  platform.OS = "web";
+  platform.OS = "ios";
   expect(dialogs.getFileDialogAvailability()).toEqual({ available: false, reason: "unsupported-platform" });
   await expect(dialogs.openFileDialog()).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });
   await expect(messages.showMessage({ title: "Unsupported" })).rejects.toMatchObject({ code: "E_UNSUPPORTED_PLATFORM" });

@@ -18,7 +18,7 @@ function request(value: unknown): OpenRequest {
 /** Each subscription replays retained launch requests, deduplicating concurrent live delivery. */
 export async function subscribeToOpenRequests(listener: (event: OpenRequest) => void): Promise<Subscription> {
   if (typeof listener !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Expected open-request listener");
-  if (!["macos", "windows", "ios"].includes(Platform.OS)) throw new SparkError("E_UNSUPPORTED_PLATFORM", "Open requests require macOS, Windows or iOS");
+  if (Platform.OS !== "macos" && Platform.OS !== "windows") throw new SparkError("E_UNSUPPORTED_PLATFORM", "Desktop open requests require a desktop host");
   const seen = new Set<string>(); let removed = false, replaying = true;
   function prune() { while (seen.size > 200) seen.delete(seen.values().next().value!); }
   function deliver(event: OpenRequest) {

@@ -2,8 +2,8 @@
   "name": "@legendapp/spark-processes",
   "version": "0.0.11",
   "license": "MIT",
-  "main": "src/index",
-  "react-native": "src/index",
+  "main": "src/index.ts",
+  "react-native": "src/index.ts",
   "files": [
     "src",
     "macos",

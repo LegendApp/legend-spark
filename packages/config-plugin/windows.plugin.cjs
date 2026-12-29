@@ -10,7 +10,6 @@ function patchHost(source, core, metadata, defaults = {}) {
   source = source.replace(/\n    \/\/ BEGIN SPARK RUNTIMES[\s\S]*?\/\/ END SPARK RUNTIMES\n/g, '');
   const include = '#include "NativeModules.h"';
   const launchAnchor = 'winrt::init_apartment(winrt::apartment_type::single_threaded);';
-  const start = '  reactNativeWin32App.Start();';
   const anchor = 'auto settings{reactNativeWin32App.ReactNativeHost().InstanceSettings()};';
   if (!source.includes(include) || !source.includes(anchor) || !source.includes(launchAnchor) || (!source.includes("SparkWin::Initialize(reactNativeWin32App);") && !/appWindow\.Resize\([^\n]+\);/.test(source))) throw new Error('The pinned Windows host template changed; cannot install the Spark host hooks.');
   if (!['go', 'dev', 'release'].includes(metadata.mode) || !/^[a-f0-9]{64}$/.test(metadata.fingerprint)) throw new Error('Invalid Windows runtime build metadata');
@@ -26,11 +25,7 @@ function patchHost(source, core, metadata, defaults = {}) {
   }
   // The release's JavaScript is a file beside the program. Fast Refresh would ask Metro for it.
   source = source.replace(/settings\.UseFastRefresh\((?:true|\/\* release \*\/ false)\);/, `settings.UseFastRefresh(${metadata.mode === 'release' ? '/* release */ false' : 'true'});`);
-  if (core.includes('namespace SparkDrawing {')) {
-    source = source.replace(/\n  \/\/ BEGIN SPARK DRAWING[\s\S]*?\/\/ END SPARK DRAWING\n/g, '');
-    if (!source.includes(start)) throw new Error('The pinned Windows host template changed; cannot install the drawing device.');
-    source = source.replace(start, `\n  // BEGIN SPARK DRAWING\n  SparkDrawing::Install(settings);\n  // END SPARK DRAWING\n${start}`);
-  }
+  source = source.replace(/^\n?  \/\/ BEGIN SPARK DRAWING[\s\S]*?\/\/ END SPARK DRAWING\n/gm, '');
   // Only patch the upstream template. Embedded host source can contain the same
   // API calls and must never be matched by these template replacements.
   return source.replace(include, () => `${include}\n// BEGIN SPARK CORE\n${core.replace('__SPARK_METADATA__', () => JSON.stringify(metadata)).replace('__SPARK_PROJECT_CONFIG__', () => JSON.stringify({ ...defaults, SPARK_RUNTIME_MODE: metadata.mode }).replaceAll(')', '\\u0029').replace(/[^\x00-\x7F]/g, char => '\\u' + char.charCodeAt(0).toString(16).padStart(4, '0')))}\n// END SPARK CORE\n`);
@@ -48,7 +43,7 @@ module.exports = config => {
       ...(metadata.mode === 'dev' ? { SPARK_SESSION_FILE: statePath(root, 'windows-connection.json', 'windows') }
         : { SPARK_SESSION_FILE: '', SPARK_SESSION_TOKEN: '', SPARK_METRO_PORT: '' }),
     } : {};
-    const parts = ['SparkComponentGeometry.h', 'runtime.inc', 'launch.inc', 'application.inc', 'notifications.inc', 'drawing.inc', ...(Object.hasOwn(metadata.modules ?? {}, '@react-native-runtimes/core') ? ['runtimes.inc'] : [])];
+    const parts = ['SparkComponentGeometry.h', 'runtime.inc', 'launch.inc', 'application.inc', 'notifications.inc', ...(Object.hasOwn(metadata.modules ?? {}, '@react-native-runtimes/core') ? ['runtimes.inc'] : [])];
     const core = parts.map(part => fs.readFileSync(require.resolve(`@legendapp/spark-desktop-host/windows/${part}`), 'utf8').replace('#pragma once\n', '')).join('\n');
     mod.modResults.contents = patchHost(mod.modResults.contents, core, metadata, defaults);
     return mod;

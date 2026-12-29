@@ -1,5 +1,5 @@
 import { Component, createElement, type ComponentType, type ReactNode } from "react";
-import { Platform, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { AREAS, type Area, type AreaId } from "./areas";
 import type { Locale } from "./i18n";
 
@@ -36,15 +36,7 @@ export function screenSummary(screen: Screen, locale: Locale): string { return l
  */
 export function lazyScreen(load: () => ComponentType): ComponentType {
   let component: ComponentType | undefined;
-  const Loaded = () => {
-    try { component ??= load(); }
-    catch (cause) {
-      // A release build reports what a module threw and then loads it as undefined, so `cause` rarely says why.
-      if (Platform.OS === "windows") throw new Error("This screen didn't load. The library that it shows may have no Windows build.", { cause });
-      throw cause;
-    }
-    return createElement(component);
-  };
+  const Loaded = () => { component ??= load(); return createElement(component); };
   return function LazyScreen() { return createElement(ScreenErrorBoundary, null, createElement(Loaded)); };
 }
 

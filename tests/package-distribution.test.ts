@@ -12,14 +12,6 @@ import { installedPackages, nativePackages, selection, stateFile } from "../pack
 import ts from "typescript";
 
 const framework = path.resolve(import.meta.dirname, "..");
-// Metro tries every platform of `.ts` before `.tsx`, so `name.windows.tsx` beside `name.ts` is never loaded.
-test("platform files use the extension of the file they stand in for", () => {
-  const packages = path.join(framework, "packages");
-  const files = readdirSync(packages).map(name => path.join(packages, name, "src")).filter(existsSync)
-    .flatMap(source => readdirSync(source, { recursive: true }).map(file => path.join(source, String(file))));
-  expect(files.filter(file => /\.(android|ios|macos|native|web|windows)\.tsx$/.test(file) && existsSync(file.replace(/\.\w+\.tsx$/, ".ts")))).toEqual([]);
-});
-
 test("single Spark archive resolves public exports and preserves private native discovery and pruning", async () => {
   const root = mkdtempSync(path.join(os.tmpdir(), "spark-public-package-"));
   try {

@@ -122,20 +122,6 @@ Spark also carries fixes, mostly for libraries that work without a patch, in `pa
 | `react-native-enriched-markdown` 1.2.0 | On macOS, closing the menu of selected text cleared the selection, so Command-C copied nothing, and scrolling could show code blocks partly undrawn. |
 | `react-devtools-core` 6.1.5 | Development builds kept every unmounted native view in memory. |
 
-### React Native on Windows
-
-Spark patches the original components and native module registry in `react-native-windows@0.83.2`. Keep importing them from `react-native`. To skip these fixes, set `"spark": { "patches": { "react-native-windows": false } }` in the app’s `package.json` and rerun native preparation.
-
-| Component | What Spark fixes |
-| --- | --- |
-| `Text` | Text wraps again when its width changes. Padding and corners work. The default font is Segoe UI Variable, and Mac system font names use the matching Windows font. Text of size 0 no longer ends the app. |
-| `Pressable` | Narrator can press it, change its state, and call it by the text inside. It takes the keyboard when the mouse goes down, not after `onPress`. |
-| `ScrollView` | Hidden scroll bars stay hidden, and a bar appears when the content grows. |
-| `TextInput` | Quickly typed letters aren't lost, line ends are `\n`, Enter submits the whole text, and right padding is kept. |
-| `TurboModuleRegistry` | Native promise rejections carry an error message, stack and native details. |
-
-Spark also repairs React Native Windows itself while the app runs: drags that leave the window, text fields that ended the app, and fonts for Chinese, Japanese and Korean. Those repairs are for 64-bit apps with exactly version 0.83.2. With any other, Spark leaves them out and logs a warning.
-
 ## App patches
 
 Spark applies its version-pinned patch to a library first, then the app's own `patches/<lib>@<version>.patch` (scoped names use `+` for `/`), for any library. `spark patch <lib>` copies the library, with Spark's patch and any existing app patch, to a temporary folder for editing; `spark patch <lib> --done` saves its diff against the Spark-patched library. It works in the nearest folder up from the current one that is a Spark app, has a `patches/` folder or has a `spark` field in `package.json`, such as a monorepo root; `--root <dir>` names where the library is installed and `--out <dir>` where `patches/` is written. With `--out` elsewhere, the installed copy stays as it was until an app root reads the patch. Each patched package's `spark.dependencyPatch` receipt records `patchHash` (Spark) and `appPatchHash` (app), and native preflight checks the app hash against the current file. An app patch pinned to another version stops native preparation and names the patch to redo; all files are verified before any is written.

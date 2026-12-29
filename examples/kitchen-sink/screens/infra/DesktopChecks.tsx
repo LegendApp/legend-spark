@@ -25,7 +25,6 @@ import { useRegistrations } from "../../shell/registrations";
 // The Document menu, ⌘⇧K and unsaved-changes prompts are app-wide (shell/app-controller.ts);
 // this screen edits the shared document and shows their activity.
 const ID = "infra-desktop-checks";
-const shortcut = Platform.OS === "windows" ? "Ctrl+Shift+K" : "⌘⇧K";
 function Card({ title, children }: React.PropsWithChildren<{ title: string }>) { return <View style={styles.card} className="bg-surface"><Text style={styles.heading} className="text-foreground">{title}</Text>{children}</View>; }
 function FocusProbe() {
   const [count, setCount] = useState(0);
@@ -33,9 +32,7 @@ function FocusProbe() {
   return <Text selectable className="text-muted" testID="infra-desktop-checks-focus">Main window focus events: {count}</Text>;
 }
 
-// On Windows the provider fills its parent, so it goes around the whole screen.
-export const DesktopChecks = windows.withWindowProvider(DesktopChecksScreen, "main");
-function DesktopChecksScreen() {
+export function DesktopChecks() {
   const [log, setLog] = useState<string[]>([]);
   const document = useAppState(state => state.document);
   const menuEvents = useAppState(state => state.menuEvents);
@@ -59,7 +56,7 @@ function DesktopChecksScreen() {
           report({ windows: openWindows, displays });
           return [`${openWindows.length} ${openWindows.length === 1 ? "window" : "windows"}: ${openWindows.map(window => `${window.title} (${window.id})`).join(", ") || "none"}`, `${displays.length} ${displays.length === 1 ? "display" : "displays"}: ${displays.map(display => display.name).join(", ") || "none"}`].join("\n");
         })}>List windows and displays</ActionButton>
-        <FocusProbe />
+        <windows.WindowProvider id="main"><FocusProbe /></windows.WindowProvider>
         <ActionButton testID={`${ID}-hide`} onPress={() => action(async () => {
           await app.hide();
           await new Promise(resolve => setTimeout(resolve, 2000));
@@ -80,7 +77,7 @@ function DesktopChecksScreen() {
         <EventResults entries={fileEvents} empty="Open, save, or change the open file to see filesystem events here." testID={`${ID}-file-events`} />
       </Card>
       <Card title="Settings"><Text className="text-muted">Persistent counter: {count ?? "Loading…"}</Text><ActionButton disabled={count === null} onPress={() => action(async () => { const value = await settings.update<number>("kitchen-count", count => { if (count !== undefined && typeof count !== "number") throw new Error("Invalid counter setting"); return (count ?? 0) + 1; }); setCount(value); return value; })}>Increment and persist</ActionButton></Card>
-      <Card title="Menus, shortcuts and clipboard"><Text className="text-muted">Use the Document menu or press {shortcut}. Right-click-like menus are native popups.</Text><View style={styles.row}>
+      <Card title="Menus, shortcuts and clipboard"><Text className="text-muted">Use the Document menu or press ⌘⇧K. Right-click-like menus are native popups.</Text><View style={styles.row}>
         <View ref={contextMenuAnchor} collapsable={false} className="max-w-full"><ActionButton onPress={() => action(async () => {
           const anchor = contextMenuAnchor.current;
           if (!anchor) throw new Error("Context menu anchor is unavailable.");
@@ -90,7 +87,7 @@ function DesktopChecksScreen() {
           return selected.canceled ? "Context menu cancelled" : selected.itemId;
         })}>Show context menu</ActionButton></View>
         <ActionButton onPress={() => action(() => clipboard.setStringAsync("Hello desktop"))}>Copy greeting</ActionButton><ActionButton onPress={() => action(() => clipboard.getStringAsync())}>Read clipboard</ActionButton><ActionButton onPress={() => action(clipboard.hasStringAsync)}>Has clipboard text</ActionButton><ActionButton onPress={() => action(() => clipboard.setStringAsync("<b>Hello desktop</b>", { inputFormat: clipboard.StringFormat.HTML }))}>Copy HTML</ActionButton>
-      </View><EventResults entries={menuEvents} empty={`Press ${shortcut} or use the Document menu to see the action here.`} testID={`${ID}-menu-events`} /></Card>
+      </View><EventResults entries={menuEvents} empty="Press ⌘⇧K or use the Document menu to see the action here." testID={`${ID}-menu-events`} /></Card>
       <Card title="Links and documents"><View style={styles.row}><ActionButton onPress={() => action(() => links.openURL("https://example.com"))}>Open example.com</ActionButton><ActionButton testID={`${ID}-initial-url`} onPress={() => action(async () => await links.getInitialURL() ?? "No URL was used to launch this app.")}>Initial URL</ActionButton><ActionButton testID={`${ID}-can-open-https`} onPress={() => action(async () => await links.canOpenURL("https://example.com") ? "HTTPS URLs can be opened." : "HTTPS URLs cannot be opened.")}>Can open HTTPS</ActionButton><ActionButton onPress={() => action(documents.getRecentDocuments)}>Recent documents</ActionButton></View><Text className="text-muted">OS associations require a custom build.</Text><EventResults entries={linkEvents} empty="Waiting for an incoming URL or file." testID={`${ID}-link-events`} /></Card>
       <Card title="Secure storage"><TextInput accessibilityLabel="Demo secret" secureTextEntry style={styles.input} className="border-border bg-surface text-foreground" placeholderTextColorClassName="accent-muted" value={secret} onChangeText={setSecret} placeholder="Demo secret (stored in Keychain)" /><View style={styles.row}>
         <ActionButton onPress={() => action(async () => { await secureStore.setItemAsync("kitchen-demo", secret); return "Stored demo secret"; })}>Store demo secret</ActionButton><ActionButton onPress={() => action(async () => { setSecret(await secureStore.getItemAsync("kitchen-demo") ?? ""); return "Loaded demo secret"; })}>Load demo secret</ActionButton><ActionButton onPress={() => action(async () => { await secureStore.deleteItemAsync("kitchen-demo"); setSecret(""); return "Deleted demo secret"; })}>Delete demo secret</ActionButton></View></Card>

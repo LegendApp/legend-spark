@@ -2,9 +2,8 @@ import { useMemo, useState } from "react";
 import { Text, View, type NativeSyntheticEvent } from "react-native";
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { useControl } from "../control";
-import { macosViewAvailability, type SpecializedViewProps } from "../specialized";
+import { callback, finite, identifier, macosViewAvailability, type SpecializedViewProps } from "../specialized";
 import NativeTable from "./TableNativeComponent";
-import { validateTable } from "./validation";
 export interface TableColumn {
   id: string;
   /** Header title. */
@@ -45,10 +44,46 @@ export interface TableBaseProps extends Omit<SpecializedViewProps, "children"> {
 export type TableSelectionProps = { selectedId: string | null; selectedIds?: never } | { selectedIds: readonly string[]; selectedId?: never };
 export type TableProps = TableBaseProps & TableSelectionProps;
 export function getTableAvailability() { return macosViewAvailability("SparkTable"); }
+const columnKeys = ["id", "title", "width", "minWidth", "maxWidth", "alignment", "monospacedDigits", "secondary"];
+function validate(columns: readonly TableColumn[], rows: readonly TableRow[]) {
+  if (!Array.isArray(columns) || !columns.length) throw new SparkError("E_INVALID_ARGUMENT", "A table needs at least one column");
+  const columnIds = new Set<string>();
+  for (const column of columns) {
+    if (!column || typeof column !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Expected a table column");
+    for (const key of Object.keys(column)) if (!columnKeys.includes(key)) throw new SparkError("E_UNSUPPORTED_OPTION", `Unknown table column option: ${key}`);
+    identifier(column.id, "column ID");
+    if (columnIds.has(column.id)) throw new SparkError("E_INVALID_ARGUMENT", "Table column IDs must be unique"); columnIds.add(column.id);
+    if (typeof column.title !== "string") throw new SparkError("E_INVALID_ARGUMENT", "Expected a column title");
+    for (const key of ["width", "minWidth", "maxWidth"] as const) if (column[key] !== undefined) finite(column[key], `column ${key}`, 1, 20000);
+    if ((column.minWidth ?? 0) > (column.maxWidth ?? Infinity) || (column.width !== undefined && (column.width < (column.minWidth ?? 0) || column.width > (column.maxWidth ?? Infinity)))) throw new SparkError("E_INVALID_ARGUMENT", "Column width is outside its limits");
+    if (column.alignment !== undefined && !["leading", "center", "trailing"].includes(column.alignment)) throw new SparkError("E_INVALID_ARGUMENT", "Invalid column alignment");
+    for (const key of ["monospacedDigits", "secondary"] as const) if (column[key] !== undefined && typeof column[key] !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", `Column ${key} must be boolean`);
+  }
+  if (!Array.isArray(rows)) throw new SparkError("E_INVALID_ARGUMENT", "Expected table rows");
+  const rowIds = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row !== "object" || !row.values || typeof row.values !== "object") throw new SparkError("E_INVALID_ARGUMENT", "Expected table rows with values");
+    identifier(row.id, "row ID");
+    if (rowIds.has(row.id)) throw new SparkError("E_INVALID_ARGUMENT", "Table row IDs must be unique"); rowIds.add(row.id);
+    for (const [key, value] of Object.entries(row.values)) {
+      if (!columnIds.has(key)) throw new SparkError("E_INVALID_ARGUMENT", `Row value for unknown column: ${key}`);
+      if (typeof value !== "string") throw new SparkError("E_INVALID_ARGUMENT", "Table cell values must be strings");
+    }
+  }
+}
 /** AppKit's NSTableView with a header and text columns. Only visible rows have cells, so long tables stay cheap. */
 export function Table(props: TableProps) {
   const { columns, rows, selectedId, selectedIds, headerVisible = true, alternatingRows = false, rowHeight, onSelectionChange, onColumnResize, onDoubleClick, ref, onError, style, ...rest } = props;
-  const selection = validateTable(props), multiple = selectedIds !== undefined;
+  validate(columns, rows);
+  if (typeof headerVisible !== "boolean" || typeof alternatingRows !== "boolean") throw new SparkError("E_INVALID_ARGUMENT", "headerVisible and alternatingRows must be boolean");
+  if (rowHeight !== undefined) finite(rowHeight, "row height", 1, 1000);
+  if (typeof onSelectionChange !== "function") throw new SparkError("E_INVALID_ARGUMENT", "Expected onSelectionChange");
+  callback(onDoubleClick, "double-click");
+  callback(onColumnResize, "column resize");
+  const multiple = selectedIds !== undefined;
+  if (multiple === (selectedId !== undefined)) throw new SparkError("E_INVALID_ARGUMENT", "Pass exactly one of selectedId and selectedIds");
+  const selection = multiple ? selectedIds : selectedId === null ? [] : [selectedId];
+  if (!Array.isArray(selection) || selection.some(id => typeof id !== "string")) throw new SparkError("E_INVALID_ARGUMENT", "Selected IDs must be strings");
   const control = useControl({ ref, onError }, getTableAvailability());
   const [revision, revise] = useState(0);
   const columnsJson = useMemo(() => JSON.stringify(columns), [columns]);

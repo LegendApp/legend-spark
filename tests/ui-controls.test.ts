@@ -6,6 +6,7 @@ const { platform, registered, commands } = vi.hoisted(() => ({ platform: { OS: "
 vi.mock("react-native", () => ({ Platform: platform, UIManager: { hasViewManagerConfig: registered }, View: "View", Text: "Text", TextInput: "RNTextInput", Switch: "RNSwitch", StyleSheet: { flatten: (style: unknown) => Object.assign({}, ...[style].flat(Infinity).filter(Boolean)) } }));
 vi.mock("../packages/ui/src/SparkButtonNativeComponent", () => ({ default: "SparkButton" }));
 vi.mock("../packages/ui/src/SparkTextInputNativeComponent", () => ({ default: "SparkTextInput", Commands: commands }));
+vi.mock("../packages/ui/src/SparkSelectNativeComponent", () => ({ default: "SparkSelect" }));
 vi.mock("../packages/ui/src/native-select/NativeSelectNativeComponent", () => ({ default: "NativeSelect" }));
 vi.mock("../packages/ui/src/native-select/NativeSegmentedControlNativeComponent", () => ({ default: "NativeSegmentedControl" }));
 vi.mock("../packages/ui/src/radio-group/RadioGroupNativeComponent", () => ({ default: "SparkRadioGroup" }));
@@ -80,9 +81,20 @@ test.each(["focusRef", "onSubmitEditing", "unknownOption"])("macOS input rejects
 test.each([{ variant: "search", multiline: true }, { variant: "bordered" }, { maxLength: -1 }, { maxLength: 1.5 }, { autoFocus: "yes" }, { onFocus: "focus" }, { macos: { showFocusRing: "no" } }])("input rejects invalid options %o", async options => {
   await expect(mount(React.createElement(TextInput, options as never))).rejects.toMatchObject({ code: "E_INVALID_ARGUMENT" });
 });
-test("other platforms reject macOS options", async () => {
-  platform.OS = "ios";
-  await expect(mount(React.createElement(MobileTextInput, { macos: {} }))).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+test("other platforms retain regular text inputs and reject macOS options", async () => {
+  platform.OS = "windows";
+  await mount(React.createElement(TextInput, { defaultValue: "title", onSubmitEditing: vi.fn(), maxLength: 8 }));
+  expect(rendered.root.findByType("SparkTextInput").props).toMatchObject({ handlesSubmit: true, maxLength: 8 });
+  await expect(act(async () => rendered.update(React.createElement(TextInput, { macos: {} })))).rejects.toMatchObject({ code: "E_UNSUPPORTED_OPTION" });
+});
+test("Windows reports text color and padding it cannot apply", async () => {
+  platform.OS = "windows"; const onError = vi.fn();
+  await mount(React.createElement(TextInput, { defaultValue: "", style: [{ fontSize: 16 }, { paddingHorizontal: 8 }], onError }));
+  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));
+  await mount(React.createElement(TextInput, { defaultValue: "", style: { fontSize: 16 }, onError: vi.fn() }));
+  expect(rendered.root.findByType("SparkTextInput").props.style[1]).toEqual({ fontSize: 16 });
+  await mount(React.createElement(TextInput, { defaultValue: "", maxLength: 0, onError }));
+  expect(onError).toHaveBeenCalledTimes(2);
 });
 test("mobile and web inputs pass React Native's props and expose focus on their ref", async () => {
   const ref = createRef<TextInputRef>(), onFocus = vi.fn(), onSubmitEditing = vi.fn(), target = { focus: vi.fn(), blur: vi.fn(), measureInWindow: vi.fn() };
@@ -125,17 +137,20 @@ test("uncontrolled desktop edits do not render or send text acknowledgments back
   expect(rendered.root.findByType("SparkTextInput").props).toBe(before);
   expect(onChangeText.mock.calls).toEqual([["edit"], ["newer"]]);
 });
-test("macOS Select uses one controlled value and validates native choices", async () => {
-  const onValueChange = vi.fn(), onError = vi.fn();
+test.each(["macos", "windows"])("%s Select uses one controlled value and validates native choices", async platformName => {
+  platform.OS = platformName; const onValueChange = vi.fn(), onError = vi.fn();
   await mount(React.createElement(Select, { options, value: "one", onValueChange, onError, accessibilityLabel: "Theme" }));
-  let native = rendered.root.findByType("NativeSelect").props;
-  await act(async () => native.onValueChange({ nativeEvent: { value: "two" } }));
-  native = rendered.root.findByType("NativeSelect").props; expect(native.value).toBe("one"); expect(native.selectionRevision).toBe(1); expect(native.accessibilityLabel).toBe("Theme");
-  native.onValueChange({ nativeEvent: { value: "unknown" } }); expect(onValueChange).toHaveBeenCalledTimes(1); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
+  const type = platformName === "windows" ? "SparkSelect" : "NativeSelect";
+  let native = rendered.root.findByType(type).props;
+  const change = platformName === "windows" ? "onSelectionChange" : "onValueChange";
+  await act(async () => native[change]({ nativeEvent: { value: "two" } }));
+  native = rendered.root.findByType(type).props; expect(native.value).toBe("one"); expect(native.selectionRevision).toBe(1); expect(native.accessibilityLabel).toBe("Theme");
+  native[change]({ nativeEvent: { value: "unknown" } }); expect(onValueChange).toHaveBeenCalledTimes(1); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
 });
-test("segmented control is distinct", async () => {
+test("segmented control is distinct and reports its platform support", async () => {
   await mount(React.createElement(SegmentedControl, { options, value: "one", onValueChange: vi.fn(), disabled: true }));
   expect(rendered.root.findByType("NativeSegmentedControl").props.enabled).toBe(false);
+  platform.OS = "windows"; expect(getControlAvailability("segmented-control")).toEqual({ available: false, reason: "unsupported-platform" });
 });
 test("buttons carry labels, expose layout-only refs and stop after unmount", async () => {
   const ref = createRef<ControlRef>(), press = vi.fn(), measure = vi.fn((callback: Function) => callback(1, 2, 3, 4));
@@ -184,7 +199,7 @@ test("Android Select segments expose radio semantics with their checked state", 
 });
 
 const style = (props: any) => Object.assign({}, ...[props.style].flat(Infinity).filter(Boolean));
-test("desktop buttons take the native intrinsic size unless a style sets one", async () => {
+test("desktop buttons take the native intrinsic size unless a style sets one; WinUI keeps its default frame", async () => {
   const onError = vi.fn();
   await mount(React.createElement(Button, { children: "Save", onError }));
   let native = rendered.root.findByType("SparkButton").props; expect(style(native).width).toBeUndefined();
@@ -193,6 +208,8 @@ test("desktop buttons take the native intrinsic size unless a style sets one", a
   await act(async () => rendered.update(React.createElement(Button, { children: "Save", onError, style: { width: 200 } })));
   expect(style(rendered.root.findByType("SparkButton").props)).toEqual({ width: 200, height: 22 });
   native.onIntrinsicSize({ nativeEvent: { width: NaN, height: 22 } }); expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_INVALID_DATA" }));
+  platform.OS = "windows"; await mount(React.createElement(Button, { children: "Save" }));
+  expect(style(rendered.root.findByType("SparkButton").props)).toEqual({ width: 160, height: 36 });
 });
 test("disclosure buttons are controlled by expanded, reassert it on press and are unavailable where the OS lacks them", async () => {
   const onPress = vi.fn();
@@ -202,9 +219,11 @@ test("disclosure buttons are controlled by expanded, reassert it on press and ar
   native = rendered.root.findByType("SparkButton").props; expect(onPress).toHaveBeenCalledTimes(1); expect(native.checked).toBe(false); expect(native.checkedRevision).toBe(1);
   await expect(mount(React.createElement(Button, { children: "Details", variant: "disclosure" }))).rejects.toThrow("Disclosure buttons require a boolean expanded");
   await expect(mount(React.createElement(Button, { children: "Save", expanded: true }))).rejects.toThrow("Disclosure buttons require a boolean expanded");
-  platform.OS = "android"; const onError = vi.fn();
-  await mount(React.createElement(AndroidButton, { children: "Details", variant: "disclosure", expanded: true, onError }));
-  expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));
+  for (const [os, Component] of [["windows", Button], ["android", AndroidButton]] as const) {
+    platform.OS = os; const onError = vi.fn();
+    await mount(React.createElement(Component, { children: "Details", variant: "disclosure", expanded: true, onError }));
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));
+  }
 });
 test("checkboxes are controlled native switch buttons with validated labels", async () => {
   const onValueChange = vi.fn();
@@ -220,6 +239,9 @@ test("checkboxes are controlled native switch buttons with validated labels", as
   await expect(mount(React.createElement(Checkbox, { children: "Amend", value: "yes", onValueChange } as never))).rejects.toThrow("Invalid checkbox options");
   await mount(React.createElement(Checkbox, { value: true, accessibilityLabel: "Select row", onValueChange }));
   expect(rendered.root.findByType("SparkButton").props.title).toBe("");
+  platform.OS = "windows"; const windowsError = vi.fn();
+  await mount(React.createElement(Checkbox, { children: "Amend", value: true, onValueChange, onError: windowsError }));
+  expect(rendered.root.findByType("SparkButton").props).toMatchObject({ variant: "checkbox", title: "Amend", checked: true }); expect(windowsError).not.toHaveBeenCalled();
   platform.OS = "android"; const onError = vi.fn();
   await mount(React.createElement(AndroidCheckbox, { children: "Amend", value: true, onValueChange, onError }));
   expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" })); expect(rendered.root.findAllByType("SparkButton")).toHaveLength(0);
@@ -258,11 +280,14 @@ test("button symbols and sizes reach AppKit, report missing symbols, and are una
   for (const props of [{ symbol: "" }, { symbol: 1 }, { symbol: "a\0b" }, { size: "large" }, { variant: "disclosure", expanded: false, symbol: "chevron.down" }]) {
     await expect(mount(React.createElement(Button, { children: "Save", ...props } as never))).rejects.toThrow(expect.objectContaining({ code: "E_INVALID_ARGUMENT" }));
   }
-  for (const [os, Component, props] of [["android", AndroidButton, { symbol: "sparkles" }], ["android", AndroidButton, { size: "small" }]] as const) {
+  for (const [os, Component, props] of [["windows", Button, { symbol: "sparkles" }], ["windows", Button, { size: "mini" }], ["android", AndroidButton, { symbol: "sparkles" }], ["android", AndroidButton, { size: "small" }]] as const) {
     platform.OS = os; const failed = vi.fn();
     await mount(React.createElement(Component, { children: "Generate", ...props, onError: failed }));
     expect(failed).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" }));
   }
+  platform.OS = "windows"; const regular = vi.fn();
+  await mount(React.createElement(Button, { children: "Save", size: "regular", onError: regular }));
+  expect(regular).not.toHaveBeenCalled();
   const webError = vi.fn();
   await mount(React.createElement(WebButton, { children: "Generate", size: "mini" }));
   expect(rendered.root.findByType("button").props.style.font).toBe("10px system-ui");
@@ -285,10 +310,12 @@ test("radio groups are controlled native radios that snap back until the app acc
   native = rendered.root.findByType("SparkRadioGroup").props; expect(native.enabled).toBe(false);
   native.onValueChange({ nativeEvent: { value: "two" } }); expect(onValueChange).toHaveBeenCalledTimes(1);
   for (const props of [{ value: "three" }, { orientation: "diagonal" }, { size: "large" }, { onValueChange: undefined }]) await expect(mount(React.createElement(RadioGroup, { options, value: "one", onValueChange, ...props } as never))).rejects.toThrow();
-  platform.OS = "android"; const androidError = vi.fn();
-  await mount(React.createElement(AndroidRadioGroup, { options, value: "two", onValueChange, onError: androidError }));
-  expect(androidError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" })); expect(rendered.root.findAllByType("SparkRadioGroup")).toHaveLength(0);
-  expect(rendered.root.findAll((node: any) => node.props.accessibilityRole === "radio" && node.props.accessibilityState?.checked).map((node: any) => node.props.children)).toEqual(["Two"]);
+  for (const [os, Component] of [["windows", RadioGroup], ["android", AndroidRadioGroup]] as const) {
+    platform.OS = os; const onError = vi.fn();
+    await mount(React.createElement(Component, { options, value: "two", onValueChange, onError }));
+    expect(onError).toHaveBeenCalledWith(expect.objectContaining({ code: "E_UNSUPPORTED_PLATFORM" })); expect(rendered.root.findAllByType("SparkRadioGroup")).toHaveLength(0);
+    expect(rendered.root.findAll((node: any) => node.props.accessibilityRole === "radio" && node.props.accessibilityState?.checked).map((node: any) => node.props.children)).toEqual(["Two"]);
+  }
 });
 test("web radio groups use native radio inputs", async () => {
   platform.OS = "web"; const onValueChange = vi.fn();
@@ -299,7 +326,7 @@ test("web radio groups use native radio inputs", async () => {
   await act(async () => inputs[1].props.onChange()); expect(onValueChange).toHaveBeenCalledWith("two");
 });
 
-test.each(["macos", "ios", "android", "web"])("%s Switch keeps its controlled value and blocks disabled changes", async os => {
+test.each(["macos", "windows", "ios", "android", "web"])("%s Switch keeps its controlled value and blocks disabled changes", async os => {
   platform.OS = os;
   const onValueChange = vi.fn();
   const element = (disabled: boolean) => React.createElement(Switch, { value: false, onValueChange, disabled, accessibilityLabel: "Wrap lines", accessibilityHint: "Wrap at the editor edge" });
@@ -325,7 +352,7 @@ test("Select applies borderless presentation on macOS and web", async () => {
   await expect(mount(React.createElement(Select, { ...props, variant: "plain" as never }))).rejects.toThrow("Invalid Select variant");
 });
 
-test.each([["ios", IOSSelect], ["android", AndroidSelect]] as const)("%s reports an unsupported borderless Select", async (os, Component) => {
+test.each([["windows", Select], ["ios", IOSSelect], ["android", AndroidSelect]] as const)("%s reports an unsupported borderless Select", async (os, Component) => {
   platform.OS = os;
   const onError = vi.fn();
   await mount(React.createElement(Component, { options, value: "one", variant: "borderless", onValueChange: vi.fn(), onError }));

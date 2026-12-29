@@ -13,10 +13,10 @@ export type { MenuIcon } from "@legendapp/spark-desktop-app/src/contracts/menu";
 export interface ContextMenuOptions { items: readonly MenuItem[]; windowId: string; position: { x: number; y: number } }
 export type ContextMenuResult = { canceled: true } | { canceled: false; itemId: string };
 export function getContextMenuAvailability(): Availability {
-  if (!["macos", "windows", "ios"].includes(Platform.OS)) return { available: false, reason: "unsupported-platform" };
+  if (Platform.OS !== "macos" && Platform.OS !== "windows") return { available: false, reason: "unsupported-platform" };
   return NativeContextMenu ? { available: true } : { available: false, reason: "missing-module" };
 }
-/** Owner-content logical coordinates. Empty menus cancel; missing owners reject. On iOS the menu is an action sheet, which ignores both. */
+/** Owner-content logical coordinates. Empty menus cancel; missing owners reject. */
 export async function showContextMenu(options: ContextMenuOptions): Promise<ContextMenuResult> {
   if (!options || typeof options !== "object" || Array.isArray(options)) throw new SparkError("E_INVALID_ARGUMENT", "Expected context menu options");
   for (const key of Object.keys(options)) if (!["items", "windowId", "position"].includes(key)) throw new SparkError("E_UNSUPPORTED_OPTION", `Unsupported context menu option: ${key}`);

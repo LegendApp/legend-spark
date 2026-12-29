@@ -2,7 +2,7 @@ import { NativeEventEmitter, Platform } from "react-native";
 import NativeMenu from "./NativeMenu";
 import { SparkError, asyncRegistration, invokeNative, type Availability, type AsyncRegistration } from "@legendapp/spark-desktop-app/src/contracts";
 import { menuItems, selectableMenuIds, type MenuInputItem, type MenuWireItem, type MenuAction as SharedMenuAction } from "@legendapp/spark-desktop-app/src/contracts/menu";
-import { composeMenus } from "./published-menus";
+import { composeWindowsMenus } from "./windows-menus";
 type MenuLeaf = Extract<MenuInputItem, { type: "separator" | "action" | "checkbox" | "role" }>;
 export type MenuItem = MenuLeaf | (Omit<Extract<MenuInputItem, { type: "submenu" }>, "items"> & { items: readonly MenuItem[] });
 export type MenuFeature = "alternates" | "lifecycle" | "helpSearch" | "mixedState" | "icons" | "hiddenItems";
@@ -22,7 +22,7 @@ export function getMenuAvailability(feature?: MenuFeature): Availability {
   if (feature !== undefined && !["alternates", "lifecycle", "helpSearch", "mixedState", "icons", "hiddenItems"].includes(feature)) throw new SparkError("E_INVALID_ARGUMENT", "Unknown menu feature");
   if (Platform.OS !== "macos" && Platform.OS !== "windows") return { available: false, reason: "unsupported-platform" };
   if (!NativeMenu) return { available: false, reason: "missing-module" };
-  if (Platform.OS === "windows" && (feature === "lifecycle" || feature === "helpSearch" || feature === "icons")) return { available: false, reason: "host-restriction" };
+  if (Platform.OS === "windows" && feature !== undefined && feature !== "hiddenItems") return { available: false, reason: "host-restriction" };
   return { available: true };
 }
 function available() {
@@ -31,7 +31,7 @@ function available() {
 }
 function applicationItems(input: readonly MenuItem[]): MenuWireItem[] {
   const macos = Platform.OS === "macos";
-  const items = menuItems(input, { types: ["action", "checkbox", "separator", "submenu", "role"], shortcuts: true, targeting: true, icons: macos ? ["symbol", "image"] : [], alternates: true, mixedState: true }, macos ? "macos" : "windows");
+  const items = menuItems(input, { types: macos ? ["action", "checkbox", "separator", "submenu", "role"] : ["action", "checkbox", "separator", "submenu"], shortcuts: true, targeting: true, icons: macos ? ["symbol", "image"] : [], alternates: macos, mixedState: macos }, macos ? "macos" : "windows");
   validateAlternates(items);
   return items;
 }
@@ -68,10 +68,11 @@ function snapshot(value: MenuUpdate, token: string, creating = false, lifecycle 
   annotate(items); return items;
 }
 async function publish(next: Map<string, Owner>): Promise<void> {
-  const { menus, published } = await composeMenus(new Map([...next].map(([id, owner]) => [id, owner.items])));
+  const menus = Platform.OS === "windows"
+    ? composeWindowsMenus(new Map([...next].map(([id, owner]) => [id, owner.items])))
+    : [...next.values()].flatMap(owner => owner.items);
   const result = await invokeNative(() => NativeMenu!.publish(JSON.stringify(menus)));
   if (result !== undefined && result !== null) throw new SparkError("E_INVALID_DATA", "Native menu publication returned an unexpected result");
-  await published?.();
   owners = next;
 }
 export async function createMenu(options: MenuOptions): Promise<Menu> {

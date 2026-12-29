@@ -357,18 +357,6 @@
     "HtmlInputRef",
     "HtmlProps"
   ],
-  "./ios": [
-    "FileProvider",
-    "FileProviderEntry",
-    "ProcessProvider",
-    "fromSandboxPath",
-    "getDocumentsDirectory",
-    "getTrashDirectory",
-    "isImportedCopy",
-    "registerFileProvider",
-    "registerProcessProvider",
-    "toSandboxPath"
-  ],
   "./links": [
     "Subscription",
     "URLListener",
@@ -692,10 +680,8 @@
     "SidebarPressStartEvent",
     "SidebarProps",
     "SidebarRowHeight",
-    "SidebarRowKeyEvent",
     "SidebarSelectionEvent",
     "SidebarSelectionProps",
-    "SidebarWindowsOptions",
     "getSidebarAvailability"
   ],
   "./ui/split-view": [
@@ -743,30 +729,6 @@
     "SegmentedControl",
     "Select",
     "TextInput"
-  ],
-  "./ui/windows": [
-    "Dialog",
-    "DialogButton",
-    "DialogProps",
-    "Icon",
-    "IconProps",
-    "Press",
-    "PressProps",
-    "PressState",
-    "Slider",
-    "SliderProps",
-    "Spinner",
-    "TabScope",
-    "WindowsColors",
-    "WindowsTheme",
-    "getPressedModifiers",
-    "handlesKeys",
-    "holdKeys",
-    "presentDialog",
-    "useWindowsColors",
-    "useWindowsTheme",
-    "windowsRadius",
-    "windowsType"
   ],
   "./updates": [
     "CheckForUpdatesOptions",
@@ -839,10 +801,6 @@
     "WindowUpdateOptions",
     "WindowsConfig",
     "WindowsNavigator",
-    "WindowsTitleBarControl",
-    "WindowsToolbarItem",
-    "WindowsWindowEvent",
-    "WindowsWindowOptions",
     "addWindowListener",
     "beforeWindowClose",
     "centerWindow",
@@ -880,18 +838,5 @@
     "focusToolbarSearch",
     "setToolbarItemText",
     "setWindowBlur"
-  ],
-  "./windows/windows": [
-    "AsyncRegistration",
-    "FocusToolbarSearchOptions",
-    "MenuAction",
-    "WindowListenerOptions",
-    "WindowsTitleBarControl",
-    "WindowsToolbarItem",
-    "WindowsWindowEvent",
-    "WindowsWindowOptions",
-    "addWindowsWindowListener",
-    "focusToolbarSearch",
-    "setToolbarItemText"
   ]
 }

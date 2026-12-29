@@ -89,7 +89,7 @@ await trash(absolutePath, { expectedIdentity: identity });
 
 A file that was replaced or removed meanwhile rejects and stays where it is. Editing
 a file in place keeps its identity; an atomic save replaces the file and changes it.
-A change between the check and the move can still slip through. On Windows and iOS
+A change between the check and the move can still slip through. On Windows
 the rejection has the code `E_BUSY`.
 
 macOS uses `NSFileManager.trashItemAtURL`. Windows uses `IFileOperation` on an STA

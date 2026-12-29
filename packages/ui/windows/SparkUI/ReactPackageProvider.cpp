@@ -5,7 +5,7 @@
 #include "ReactPackageProvider.g.cpp"
 #endif
 
-#include "SparkAppearance.h"
+#include "SparkUI.h"
 
 using namespace winrt::Microsoft::ReactNative;
 
@@ -15,6 +15,7 @@ namespace winrt::SparkUI::implementation
 void ReactPackageProvider::CreatePackage(IReactPackageBuilder const &packageBuilder) noexcept
 {
   AddAttributedModules(packageBuilder, true);
+  winrt::SparkUI::RegisterControls(packageBuilder);
 }
 
 } // namespace winrt::SparkUI::implementation

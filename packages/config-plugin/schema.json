@@ -166,33 +166,6 @@
               }
             }
           }
-        },
-        "windows": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "titleBar": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "titleVisibility": {
-                  "enum": [
-                    "visible",
-                    "hidden"
-                  ]
-                }
-              }
-            },
-            "menuBar": {
-              "type": "boolean"
-            },
-            "backdrop": {
-              "enum": [
-                "none",
-                "mica"
-              ]
-            }
-          }
         }
       }
     },

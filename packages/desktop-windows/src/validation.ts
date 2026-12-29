@@ -1,6 +1,6 @@
 import { SparkError } from "@legendapp/spark-desktop-app/src/contracts";
 import { menuItems } from "@legendapp/spark-desktop-app/src/contracts/menu";
-import type { Size, WindowBounds, WindowOpenOptions, WindowUpdateOptions, MacOSWindowOptions, WindowsWindowOptions } from "./types";
+import type { Size, WindowBounds, WindowOpenOptions, WindowUpdateOptions, MacOSWindowOptions } from "./types";
 
 type ObjectValue = Record<string, unknown>;
 export function object<T>(value: T, name: string): asserts value is T & ObjectValue {
@@ -55,7 +55,7 @@ export function jsonSnapshot(value: unknown, active = new Set<object>()): unknow
     return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, jsonSnapshot(entry, active)]));
   } finally { active.delete(value); }
 }
-const common = ["title", "appearance", "titleBarStyle", "backgroundColor", "transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "minSize", "maxSize", "macos", "windows"];
+const common = ["title", "appearance", "titleBarStyle", "backgroundColor", "transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "minSize", "maxSize", "macos"];
 export function validateOptions(options: WindowOpenOptions | WindowUpdateOptions, platform: string, opening: boolean): void {
   object(options, "window options"); keys(options, [...common, ...(opening ? ["id", "component", "props", "size", "position", "show", "showBehind", "restoreBounds", "kind", "parentId", "modal"] : [])]);
   flags(options, ["transparent", "hasShadow", "alwaysOnTop", "resizable", "closable", "minimizable", "show", "restoreBounds", "modal"]);
@@ -71,11 +71,6 @@ export function validateOptions(options: WindowOpenOptions | WindowUpdateOptions
     if (platform !== "macos") throw new SparkError("E_UNSUPPORTED_OPTION", "macos window options require macOS");
     validateMacOS(options.macos);
     if (!opening && "panelStyle" in options.macos) throw new SparkError("E_UNSUPPORTED_OPTION", "panelStyle is fixed when opening a window");
-  }
-  if (options.windows !== undefined) {
-    if (platform !== "windows") throw new SparkError("E_UNSUPPORTED_OPTION", "windows window options require Windows");
-    validateWindows(options.windows);
-    if ((options.titleBarStyle ?? "default") !== "default" || ("kind" in options && options.kind === "overlay")) throw new SparkError("E_UNSUPPORTED_OPTION", "windows window options need a window with a title bar");
   }
   if (opening) {
     const value = options as WindowOpenOptions;
@@ -105,57 +100,6 @@ function entries(value: unknown, name: string): ObjectValue[] {
     ids.add(item.id);
   }
   return value;
-}
-function validateControls(controls: unknown) {
-  if (controls !== undefined) for (const control of entries(controls, "titlebar control")) {
-    keys(control, ["id", "label", "placement", "disabled", "selected", "symbol", "tooltip"]); flags(control, ["disabled", "selected"]);
-    enumValue(control.placement, ["left", "right"], "control placement");
-    for (const field of ["label", "symbol", "tooltip"]) if (control[field] !== undefined) text(control[field], field, field !== "symbol");
-  }
-}
-function validateToolbarItems(items: unknown) {
-  if (items !== undefined) for (const item of entries(items, "toolbar item")) {
-    const fields: Record<string, string[]> = { button: ["disabled", "bordered", "symbol", "tooltip"], menu: ["disabled", "bordered", "symbol", "tooltip", "width", "items"], label: ["text", "width"], search: ["disabled", "collapses", "placeholder", "value", "width"], segmented: ["segments", "value"], popup: ["options", "value", "items", "disabled", "tooltip", "width"], progress: ["value", "variant", "width"] };
-    if (typeof item.type !== "string" || !Object.hasOwn(fields, item.type)) throw new SparkError("E_INVALID_ARGUMENT", "Unknown toolbar item type");
-    keys(item, ["id", "label", "placement", "type", ...fields[item.type]]);
-    flags(item, ["disabled", "bordered", "collapses"]);
-    enumValue(item.placement, ["leading", "trailing"], "toolbar placement");
-    for (const field of ["label", "symbol", "tooltip", "text", "placeholder"]) if (item[field] !== undefined) text(item[field], field, field !== "symbol");
-    if (item.width !== undefined) number(item.width, "toolbar width", 1, 20000);
-    if (item.type === "label") text(item.text, "toolbar text");
-    if (item.type === "search" && item.value !== undefined) text(item.value, "search value");
-    if (item.type === "progress") {
-      if (item.value !== undefined && item.value !== null) number(item.value, "progress value", 0, 1);
-      enumValue(item.variant, ["bar", "spinner"], "progress variant");
-    }
-    if (item.type === "menu") menuItems(item.items as never, { types: ["action", "checkbox", "separator", "slider"], icons: ["symbol"] }, "macos");
-    if (item.type === "popup" && item.items !== undefined) menuItems(item.items as never, { types: ["action", "separator"], icons: ["symbol"] }, "macos");
-    if (item.type === "segmented" || item.type === "popup") {
-      const segments = item.type === "popup" ? item.options : item.segments, what = item.type === "popup" ? "Toolbar popup options" : "Toolbar segments";
-      if (!Array.isArray(segments) || !segments.length) throw new SparkError("E_INVALID_ARGUMENT", `${what} must be nonempty`);
-      const values = new Set<string>();
-      for (const segment of segments) {
-        object(segment, "segment"); keys(segment, ["value", "label", "symbol"]); text(segment.value, "segment value"); text(segment.label, "segment label", false);
-        if (segment.symbol !== undefined) text(segment.symbol, "segment symbol", false);
-        if (values.has(segment.value)) throw new SparkError("E_INVALID_ARGUMENT", "Segment values must be unique"); values.add(segment.value);
-      }
-      if (item.value !== null && !values.has(item.value as string)) throw new SparkError("E_INVALID_ARGUMENT", `Unknown toolbar ${item.type === "popup" ? "popup" : "segment"} value`);
-    }
-  }
-}
-export function validateWindows(value: WindowsWindowOptions) {
-  object(value, "windows"); keys(value, ["titleBar", "toolbar", "menuBar", "backdrop"]); flags(value, ["menuBar"]);
-  enumValue(value.backdrop, ["none", "mica"], "backdrop");
-  if (value.titleBar !== undefined) {
-    object(value.titleBar, "titleBar"); keys(value.titleBar, ["titleVisibility", "subtitle", "controls"]);
-    enumValue(value.titleBar.titleVisibility, ["visible", "hidden"], "titleVisibility");
-    if (value.titleBar.subtitle !== undefined) text(value.titleBar.subtitle, "subtitle");
-    validateControls(value.titleBar.controls);
-  }
-  if (value.toolbar !== undefined) {
-    object(value.toolbar, "toolbar"); keys(value.toolbar, ["visible", "items"]); flags(value.toolbar, ["visible"]);
-    validateToolbarItems(value.toolbar.items);
-  }
 }
 export function validateMacOS(value: MacOSWindowOptions) {
   object(value, "macos"); keys(value, ["panelStyle", "representedUri", "subtitle", "tabbing", "level", "titleBar", "toolbar", "startupSplitView", "restoreOnLaunch"]);
@@ -187,13 +131,44 @@ export function validateMacOS(value: MacOSWindowOptions) {
     const material = title.material ?? (title.tintColor !== undefined ? "titlebar" : undefined);
     if (title.tintColor !== undefined && material === "none") throw new SparkError("E_INVALID_ARGUMENT", "titleBar.tintColor needs a material other than none");
     for (const key of ["blendingMode", "materialState"] as const) if (title[key] !== undefined && (material === undefined || material === "none" || material === "glass")) throw new SparkError("E_INVALID_ARGUMENT", `titleBar.${key} needs a material other than none or glass in the same call`);
-    validateControls(title.controls);
+    if (title.controls !== undefined) for (const control of entries(title.controls, "titlebar control")) {
+      keys(control, ["id", "label", "placement", "disabled", "selected", "symbol", "tooltip"]); flags(control, ["disabled", "selected"]);
+      enumValue(control.placement, ["left", "right"], "control placement");
+      for (const field of ["label", "symbol", "tooltip"]) if (control[field] !== undefined) text(control[field], field, field !== "symbol");
+    }
   }
   if (value.toolbar !== undefined) {
     object(value.toolbar, "toolbar"); keys(value.toolbar, ["visible", "style", "items"]); flags(value.toolbar, ["visible"]);
     enumValue(value.toolbar.style, ["automatic", "expanded", "preference", "unified", "unifiedCompact"], "toolbar style");
     if (value.toolbar.visible === false && value.toolbar.items !== undefined) throw new SparkError("E_INVALID_ARGUMENT", "toolbar.items creates a toolbar; omit items when setting visible to false");
-    validateToolbarItems(value.toolbar.items);
+    if (value.toolbar.items !== undefined) for (const item of entries(value.toolbar.items, "toolbar item")) {
+      const fields: Record<string, string[]> = { button: ["disabled", "bordered", "symbol", "tooltip"], menu: ["disabled", "bordered", "symbol", "tooltip", "width", "items"], label: ["text", "width"], search: ["disabled", "collapses", "placeholder", "value", "width"], segmented: ["segments", "value"], popup: ["options", "value", "items", "disabled", "tooltip", "width"], progress: ["value", "variant", "width"] };
+      if (typeof item.type !== "string" || !Object.hasOwn(fields, item.type)) throw new SparkError("E_INVALID_ARGUMENT", "Unknown toolbar item type");
+      keys(item, ["id", "label", "placement", "type", ...fields[item.type]]);
+      flags(item, ["disabled", "bordered", "collapses"]);
+      enumValue(item.placement, ["leading", "trailing"], "toolbar placement");
+      for (const field of ["label", "symbol", "tooltip", "text", "placeholder"]) if (item[field] !== undefined) text(item[field], field, field !== "symbol");
+      if (item.width !== undefined) number(item.width, "toolbar width", 1, 20000);
+      if (item.type === "label") text(item.text, "toolbar text");
+      if (item.type === "search" && item.value !== undefined) text(item.value, "search value");
+      if (item.type === "progress") {
+        if (item.value !== undefined && item.value !== null) number(item.value, "progress value", 0, 1);
+        enumValue(item.variant, ["bar", "spinner"], "progress variant");
+      }
+      if (item.type === "menu") menuItems(item.items as never, { types: ["action", "checkbox", "separator", "slider"], icons: ["symbol"] }, "macos");
+      if (item.type === "popup" && item.items !== undefined) menuItems(item.items as never, { types: ["action", "separator"], icons: ["symbol"] }, "macos");
+      if (item.type === "segmented" || item.type === "popup") {
+        const segments = item.type === "popup" ? item.options : item.segments, what = item.type === "popup" ? "Toolbar popup options" : "Toolbar segments";
+        if (!Array.isArray(segments) || !segments.length) throw new SparkError("E_INVALID_ARGUMENT", `${what} must be nonempty`);
+        const values = new Set<string>();
+        for (const segment of segments) {
+          object(segment, "segment"); keys(segment, ["value", "label", "symbol"]); text(segment.value, "segment value"); text(segment.label, "segment label", false);
+          if (segment.symbol !== undefined) text(segment.symbol, "segment symbol", false);
+          if (values.has(segment.value)) throw new SparkError("E_INVALID_ARGUMENT", "Segment values must be unique"); values.add(segment.value);
+        }
+        if (item.value !== null && !values.has(item.value as string)) throw new SparkError("E_INVALID_ARGUMENT", `Unknown toolbar ${item.type === "popup" ? "popup" : "segment"} value`);
+      }
+    }
   }
   if (value.startupSplitView !== undefined && value.startupSplitView !== null) {
     const split = value.startupSplitView; object(split, "startupSplitView");
