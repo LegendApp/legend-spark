@@ -29,6 +29,34 @@ Spark keeps its separate VoiceOver press and tab handling. [#3242](https://githu
 adds indicator methods on the legacy scroll view. Fabric still copies content insets
 into indicator insets, so its separate correction remains.
 
+## Expo font enumeration at launch
+
+Expo Modules Core 55.0.27 reads font families through AppKit on the main
+thread. The [macOS patch](../packages/config-plugin/required/expo-modules-core@55.0.27-fonts.patch)
+uses Core Text on the calling thread and sorts the result. The list order
+can change. A separate comparison on a Mac with 179 families found the same
+set of names in both lists.
+
+On 2026-12-29 we ran one arm64 Kitchen Sink Release executable in four fresh
+processes, reversing the order for the second pair. A temporary switch in
+ConstantsProvider selected the font implementation. Both paths ran from a
+worker and returned 175 families on the benchmark Mac. The lookup interval
+includes the synchronous main-thread call for status bar height and device
+name in both paths. First content measures time from main to React Native’s
+first RCTContentDidAppearNotification.
+
+| Launch | Font lookup | Constants lookup (ms) | First content (ms) |
+| --- | --- | ---: | ---: |
+| 1 | AppKit | 48.0 | 535.7 |
+| 2 | Core Text | 6.1 | 248.9 |
+| 3 | Core Text | 7.0 | 243.3 |
+| 4 | AppKit | 27.9 | 267.3 |
+
+The first process had substantial extra startup time outside the lookup.
+In the reversed pair Core Text saved 20.9 ms in the lookup and first content
+arrived 23.9 ms earlier. Keep the patch for the measured lookup improvement.
+This small sample does not establish a cold launch speedup for other apps.
+
 ## Layout events after a commit retry
 
 A native test using the React Native macOS 0.83.2 Release libraries mounted
