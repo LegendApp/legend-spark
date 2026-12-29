@@ -4,7 +4,7 @@
 
 ## Current baseline
 
-This integration uses Expo Desktop **1.0.0-beta.5**, native template **54.81.1-beta.5**, React Native macOS **0.81.7**, and React Native Windows **0.81.35**. The first verified baseline requires installed Expo **54.0.37**, React Native **0.81.6**, and React **19.1.4**. The command rejects a different baseline before editing files; upgrading an existing app is a separate change.
+This integration uses Expo Desktop **1.0.6**, native template **55.83.10**, React Native macOS **0.83.2**, and React Native Windows **0.83.2**. The first verified baseline requires installed Expo **55.0.32**, React Native **0.83.10**, and React **19.2.0**. The command rejects a different baseline before editing files; upgrading an existing app is a separate change.
 
 Packages are still distributed as local SDK archives. From the framework checkout:
 

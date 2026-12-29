@@ -18,8 +18,8 @@ The adapter installs Nitro through RNW's two-argument `REACT_INIT` initializer,
 using the supplied `facebook::jsi::Runtime&` and the context's call-invoker
 dispatcher. The synchronous `install()` entry reports the retained initializer
 result, including native errors, without fetching a runtime through the deprecated
-`ReactContext.JSRuntime()` or `context.Handle().JSRuntime()` property. Pinned RNW
-0.81.35 fail-fasts for that property under Debug/Fabric.
+`ReactContext.JSRuntime()` or `context.Handle().JSRuntime()` property. The original failure occurred on RNW
+0.81.35 under Debug/Fabric. Spark now pins RNW 0.83.2.
 
 The portable C++ fixture executes the adapter with the initializer template from
 pinned RNW and checks supplied-runtime identity, missing-runtime behavior,
