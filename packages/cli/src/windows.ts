@@ -15,6 +15,10 @@ import { assertNativePatchPreflight } from "./native-patch-preflight.ts";
 
 export async function preserveWindowsBuildOutputs(root: string, prepare: () => Promise<void>) {
   const windows = path.join(root, "windows");
+  const solution = path.join(windows, "MyApp.sln");
+  if (existsSync(solution) && !/MyApp\.vcxproj/i.test(readFileSync(solution, "utf8"))) {
+    throw new Error("windows/MyApp.sln is missing MyApp.vcxproj. Restore the project reference, or move windows/ aside and retry to generate a fresh solution.");
+  }
   const outputs: string[] = [];
   function visit(directory: string) {
     for (const entry of readdirSync(directory, { withFileTypes: true })) {
@@ -65,9 +69,6 @@ export async function prepareWindows(root: string, mode: "go" | "dev" | "release
   writeJson(stateFile(root, "windows-build-input.json"), runtime);
   writeJson(stateFile(root, "native-selection.json"), { included: packages.map(pkg => ({ name: pkg.name, root: pkg.root })), excluded: excluded.map(pkg => pkg.name) });
   const manifest = readFileSync(path.join(root, "package.json"), "utf8");
-  // Older Sparks could remove the app itself from the solution. Prebuild copies its template only when the folder is missing.
-  const solution = path.join(root, "windows/MyApp.sln");
-  if (existsSync(solution) && !readFileSync(solution, "utf8").includes("MyApp.vcxproj")) rmSync(path.dirname(solution), { recursive: true });
   try {
     await preserveWindowsBuildOutputs(root, async () => {
       await run(root, nodeCommand(root, "expo-desktop", "expo-desktop", ["prebuild", "--platform", "windows", "--template", "expo-desktop-template-bare-minimum@55.83.10", "--no-install"]), { env: { CI: "1" }, capture: true });

@@ -227,6 +227,18 @@ test("Windows cold-launch defaults cannot terminate the embedded C++ string", ()
   expect(output).toContain('SparkInitializeEnvironment();');
 });
 
+test("an unrecognized Windows solution leaves native sources untouched", async () => {
+  const f = fixture();
+  try {
+    const dir = path.join(f.root, "windows");
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(path.join(dir, "MyApp.sln"), "Custom.vcxproj");
+    writeFileSync(path.join(dir, "Custom.cpp"), "user code");
+    await expect(preserveWindowsBuildOutputs(f.root, async () => { throw new Error("prebuild ran"); })).rejects.toThrow("Restore the project reference");
+    expect(readFileSync(path.join(dir, "Custom.cpp"), "utf8")).toBe("user code");
+  } finally { rmSync(f.root, { recursive: true, force: true }); }
+});
+
 for (const fail of [false, true]) test(`Windows prebuild preserves native outputs after ${fail ? "failure" : "success"}`, async () => {
   const f = fixture();
   const outputs = ["windows/ARM64/Debug/Microsoft.UI.Xaml/resources.pri", "windows/MyApp/ARM64/Debug/MyApp.obj", "windows/x64/Debug/MyApp.exe"];

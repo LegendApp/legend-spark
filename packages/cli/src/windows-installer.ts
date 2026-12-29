@@ -110,8 +110,8 @@ export function installerScript(facts: InstallerFacts, { arch, icon }: { arch: W
     Root: "HKCU", Subkey: key, ...(value === undefined ? {} : { ValueType: "string", ...(name ? { ValueName: name } : {}), ValueData: value }),
   }, flags);
   /** A class that opens what it is given with the app. */
-  const opener = (key: string, description: string) => [
-    registry(key, undefined, description, "uninsdeletekey"),
+  const opener = (key: string, description: string, cleanup = "uninsdeletekey") => [
+    registry(key, undefined, description, cleanup),
     registry(`${key}\\DefaultIcon`, undefined, `${program},0`, ""),
     registry(`${key}\\shell\\open\\command`, undefined, command, ""),
   ];
@@ -178,7 +178,7 @@ ${[
       // Without a list, Windows offers the app for every file.
       ...(facts.opensAnyFile ? [] : extensions.map(({ extension }) => registry(`${application}\\SupportedTypes`, extension, "", ""))),
     ] : []),
-    ...facts.schemes.flatMap(scheme => [...opener(`${classes}\\${scheme}`, `URL:${text(facts.name)}`), registry(`${classes}\\${scheme}`, "URL Protocol", "", "")]),
+    ...facts.schemes.flatMap(scheme => [...opener(`${classes}\\${scheme}`, `URL:${text(facts.name)}`, ""), registry(`${classes}\\${scheme}`, "SparkOwner", spark.appModel, ""), registry(`${classes}\\${scheme}`, "URL Protocol", "", "")]),
     // Settings > Default apps lists the app with these.
     ...(extensions.length || facts.schemes.length ? [
       registry(capabilities, "ApplicationName", text(facts.name), "uninsdeletekey"),
@@ -203,6 +203,13 @@ const
   AppModel = ${pascal(spark.appModel)};
   CredentialPrefix = ${pascal(spark.credentialPrefix)};
   HasCommands = ${facts.commands.length ? "True" : "False"};
+
+  ProtocolProgram = ${pascal(facts.program)};
+
+function Protocols: TArrayOfString;
+begin
+  Result := [${facts.schemes.map(pascal).join(", ")}];
+end;
 
 function DataFolders: TArrayOfString;
 begin

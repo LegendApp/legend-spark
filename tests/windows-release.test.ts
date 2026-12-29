@@ -155,6 +155,9 @@ test("the installer says what the configuration says", () => {
     'Root: "HKCU"; Subkey: "Software\\Classes\\example-notes"; ValueType: "string"; ValueName: "URL Protocol"; ValueData: ""',
     "  CredentialPrefix = 'Spark/17:com.example.notes/';", "  HasCommands = True;",
   ]) expect(script).toContain(`${line}\n`);
+  const protocol = script.split("\n").filter(line => line.includes("Software\\Classes\\example-notes"));
+  expect(protocol.some(line => line.includes("SparkOwner"))).toBe(true);
+  expect(protocol.every(line => !line.includes("uninsdelete"))).toBe(true);
   expect(script).toContain('{cm:LaunchProgram,Köln {{Notes%7d%2c ""100%25""}');
   // Windows would offer the app for every file without this list.
   expect(script).toContain("SupportedTypes");

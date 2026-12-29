@@ -108,6 +108,43 @@ begin
   RegWriteExpandStringValue(HKCU, 'Environment', 'Path', Kept);
 end;
 
+function OwnsProtocol(const Key: String): Boolean;
+var
+  Owner, Command: String;
+begin
+  Result := RegQueryStringValue(HKCU, Key, 'SparkOwner', Owner) and
+    (Owner = AppModel) and
+    RegQueryStringValue(HKCU, Key + '\shell\open\command', '', Command) and
+    (CompareText(Command, '"' + ExpandConstant('{app}\app\') + ProtocolProgram + '" "%1"') = 0);
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Names: TArrayOfString;
+  I: Integer;
+begin
+  Result := '';
+  Names := Protocols;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if RegKeyExists(HKCR, Names[I]) and not OwnsProtocol('Software\Classes\' + Names[I]) then begin
+      Result := 'Another application has registered the protocol ' + Names[I] + '.';
+      exit;
+    end;
+end;
+
+procedure RemoveProtocols;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  Key: String;
+begin
+  Names := Protocols;
+  for I := 0 to GetArrayLength(Names) - 1 do begin
+    Key := 'Software\Classes\' + Names[I];
+    if OwnsProtocol(Key) then RegDeleteKeyIncludingSubkeys(HKCU, Key);
+  end;
+end;
+
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then OfferCommands(HasCommands);
@@ -136,6 +173,7 @@ var
 begin
   if CurUninstallStep <> usUninstall then exit;
   if not MoveAppAside(UninstallSilent) then Abort;
+  RemoveProtocols;
   OfferCommands(False);
   if UninstallSilent then exit;
   if MsgBox(FmtMessage(CustomMessage('DeleteData'), [AppTitle]), mbConfirmation, MB_YESNO or MB_DEFBUTTON2) <> IDYES then exit;
