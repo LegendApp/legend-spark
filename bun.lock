@@ -516,8 +516,6 @@
       "name": "@legendapp/spark-fff",
       "version": "0.0.11",
       "dependencies": {
-        "@legendapp/spark-desktop-app": "0.0.11",
-        "@legendapp/spark-file-system": "0.0.11",
         "react-native-nitro-modules": "0.37.0",
       },
       "devDependencies": {

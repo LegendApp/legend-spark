@@ -27,7 +27,7 @@ if (!result.quitRequested) showUnsavedWork();
 await guard.remove();
 ```
 
-Every registered guard must return `true`. A false result, thrown/rejected handler, native deadline (30 seconds on macOS, 10 minutes on Windows), or a guard added/removed during a pending decision vetoes it. Errors are sent to `onError` (default: `console.error`). Removal stops future callbacks immediately; late completions cannot approve a later quit request. Forced process termination cannot be vetoed. When Windows signs out or shuts down, the guards run too: a guard that needs longer than a few seconds, or refuses, makes Windows show that the app has unsaved changes. Failed registration cleans up its guard; if cleanup also fails, the next registration or programmatic quit retries that cleanup before proceeding.
+Every registered guard must return `true`. A false result, thrown/rejected handler, native 30-second deadline, or a guard added/removed during a pending decision vetoes it. Errors are sent to `onError` (default: `console.error`). Removal stops future callbacks immediately; late completions cannot approve a later quit request. Forced process termination cannot be vetoed. Failed registration cleans up its guard; if cleanup also fails, the next registration or programmatic quit retries that cleanup before proceeding.
 
 `addAppListener(type, listener)` returns a synchronous `Subscription` with `remove()`. Events are typed and live-only:
 

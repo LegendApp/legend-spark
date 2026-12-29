@@ -354,17 +354,15 @@
       "path": "./fff",
       "sourceTarget": "./fff.ts",
       "kind": "runtime-api",
-      "scope": "desktop-only",
+      "scope": "macos-only",
       "provider": "@legendapp/spark-fff",
       "intendedTargets": [
-        "macos",
-        "windows"
+        "macos"
       ],
       "relatedCatalogCases": [],
       "verification": {
         "unitTests": [
-          "tests/package-distribution.test.ts",
-          "tests/windows-text-search.test.ts"
+          "tests/package-distribution.test.ts"
         ],
         "portableCommand": "bun run test",
         "platformAcceptance": {
@@ -377,12 +375,12 @@
             "acceptanceCommand": "bun run test:platform --platform macos on Intel; docs/macos-intel.md, examples/fff/README.md"
           },
           "windows-x64": {
-            "status": "not-tested",
-            "acceptanceCommand": "bun run test:platform --platform windows on x64 Windows; docs/windows-issues.md"
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
           },
           "windows-arm64": {
-            "status": "not-tested",
-            "acceptanceCommand": "bun run test:platform --platform windows on ARM64 Windows; docs/windows-issues.md"
+            "status": "not-applicable",
+            "reason": "The fff native binding is only available on macOS."
           },
           "ios": {
             "status": "not-applicable",
@@ -406,9 +404,7 @@
           "packages/fff/cpp/",
           "packages/fff/RNFff.podspec"
         ],
-        "windows": [
-          "packages/fff/src/index.windows.ts"
-        ],
+        "windows": [],
         "ios": [],
         "android": [],
         "web": []

@@ -57,12 +57,6 @@ static bool quitPending = false, quitAccepted = false;
 static std::set<std::string> quitGuards, pendingQuitGuards;
 static std::vector<RNW::ReactPromise<std::string>> quitWaiters;
 static uint64_t generation = 0, quitRequest = 0;
-// A guard may ask the user, who thinks about it. This only ends requests that JavaScript lost, so that closing works again.
-static constexpr UINT guardTimeout = 600000;
-// Signing out, shutting down or an installer: Windows asks every window, and the first one asks the app's quit guards.
-enum class SessionEnd { None, Asking, Allowed, Refused };
-static SessionEnd sessionEnd = SessionEnd::None;
-static uint64_t sessionAnswered = 0;
 static Json::JsonArray pendingURLs{nullptr};
 static std::string initialURL;
 static Json::JsonArray launchArguments{nullptr};
@@ -74,9 +68,6 @@ static HANDLE relaunchChild = nullptr;
 static bool appActive = false;
 static std::set<std::string> hiddenByApp;
 static std::string hiddenFocus;
-// The host keeps the main window hidden, because the app opens its own. Closing the last of those ends the app.
-static bool mainWindowHidden = false;
-static int emptyChecks = 0;
 static std::filesystem::path dataDirectory;
 struct Shortcut { std::string id, windowId; UINT key; int modifiers; bool repeat; };
 static std::map<std::string, Shortcut> shortcuts;
@@ -132,19 +123,10 @@ static void HideApplication() {
   for (auto &[id, window] : windows) if (IsWindowVisible(Hwnd(window))) { hiddenByApp.insert(id); window.app.Hide(); }
   UpdateModality();
 }
-static bool MainStaysHidden() { return mainWindowHidden && windows.count("main") && !IsWindowVisible(Hwnd(windows.at("main"))); }
-static std::string FrontWindow() {
-  for (auto hwnd = GetTopWindow(nullptr); hwnd; hwnd = GetWindow(hwnd, GW_HWNDNEXT)) {
-    if (!IsWindowVisible(hwnd)) continue;
-    if (auto id = Id(hwnd); !id.empty() && id != "main" && !windows.at(id).overlay) return id;
-  }
-  return "";
-}
 static void ActivateApplication() {
   for (auto const &id : hiddenByApp) if (windows.count(id)) windows.at(id).app.Show(!windows.at(id).overlay);
   hiddenByApp.clear();
   auto id = windows.count(hiddenFocus) ? hiddenFocus : "main";
-  if (MainStaysHidden() && (id == "main" || !IsWindowVisible(Hwnd(windows.at(id))))) { id = FrontWindow(); if (id.empty()) return; }
   auto &window = windows.at(id);
   ShowWindow(Hwnd(window), IsIconic(Hwnd(window)) ? SW_RESTORE : SW_SHOW);
   UpdateModality();
@@ -447,8 +429,6 @@ static void FinishQuit(bool allow) {
   auto waiters = std::move(quitWaiters); quitWaiters.clear();
   const auto result = allow ? "{\"quitRequested\":true}" : "{\"quitRequested\":false,\"reason\":\"vetoed\"}";
   for (auto const &waiter : waiters) waiter.Resolve(result);
-  // Another app can still stop the sign-out, so this one stays open until Windows says that it ends.
-  if (sessionEnd == SessionEnd::Asking) { sessionEnd = allow ? SessionEnd::Allowed : SessionEnd::Refused; return; }
   if (allow) {
     quitAccepted = true; Emit({{"type", "willQuit"}});
     CloseOtherWindows();
@@ -461,63 +441,7 @@ static void RequestQuit() {
   if (quitGuards.empty()) { FinishQuit(true); return; }
   pendingQuitGuards = quitGuards;
   for (auto const &guard : pendingQuitGuards) Emit({{"type", "beforeQuit"}, {"guardId", guard}, {"requestId", static_cast<int64_t>(request)}});
-  if (!SetTimer(Hwnd(windows.at("main")), 0x4C48, guardTimeout, nullptr)) FinishQuit(false);
-}
-// Windows gives an answer five seconds. Saving takes less, and then the sign-out goes on unseen. A question to the user takes
-// longer, so Windows shows that this app is in the way, and why. Answering it quits the app, which lets the sign-out go on.
-static bool AllowSessionEnd() {
-  if (quitAccepted || quitGuards.empty()) return true;
-  if (sessionEnd == SessionEnd::Asking) return false;
-  if (sessionEnd != SessionEnd::None && GetTickCount64() - sessionAnswered < 5000) return sessionEnd == SessionEnd::Allowed;
-  // A quit that began before keeps its meaning: approving it ends the app.
-  sessionEnd = quitPending ? SessionEnd::None : SessionEnd::Asking;
-  if (!quitPending) RequestQuit();
-  const auto deadline = GetTickCount64() + 3000;
-  for (auto now = GetTickCount64(); quitPending && now < deadline; now = GetTickCount64()) {
-    MsgWaitForMultipleObjectsEx(0, nullptr, static_cast<DWORD>(deadline - now), QS_ALLINPUT, MWMO_INPUTAVAILABLE);
-    MSG message;
-    while (quitPending && PeekMessageW(&message, nullptr, 0, 0, PM_REMOVE)) {
-      if (message.message == WM_QUIT) { PostQuitMessage(static_cast<int>(message.wParam)); return true; }
-      TranslateMessage(&message); DispatchMessageW(&message);
-    }
-  }
-  if (quitAccepted) return true;
-  if (sessionEnd != SessionEnd::Allowed) {
-    sessionEnd = SessionEnd::Refused;
-    for (auto const &[id, window] : windows) ShutdownBlockReasonCreate(Hwnd(window), L"Your changes are not saved yet.");
-  }
-  sessionAnswered = GetTickCount64();
-  return sessionEnd == SessionEnd::Allowed;
-}
-static void EndSession(bool ending) {
-  const bool finish = ending && !quitAccepted && sessionEnd != SessionEnd::Refused;
-  sessionEnd = SessionEnd::None;
-  if (!ending) for (auto const &[id, window] : windows) ShutdownBlockReasonDestroy(Hwnd(window));
-  // An installer that needs the app closed ends no process itself, so the app has to.
-  if (finish) PostMessageW(Hwnd(windows.at("main")), WM_APP + 20, 0, 0);
-}
-// Whatever the app shows keeps it open, including a file dialog or a window that React Native opened.
-static bool AnythingShown() {
-  bool shown = false;
-  EnumWindows([](HWND hwnd, LPARAM result) -> BOOL {
-    DWORD process = 0; GetWindowThreadProcessId(hwnd, &process); RECT frame{};
-    if (process != GetCurrentProcessId() || !IsWindowVisible(hwnd) || !GetWindowRect(hwnd, &frame) || IsRectEmpty(&frame)) return TRUE;
-    if (auto found = windows.find(Id(hwnd)); found != windows.end() && found->second.overlay) return TRUE;
-    *reinterpret_cast<bool *>(result) = true; return FALSE;
-  }, reinterpret_cast<LPARAM>(&shown));
-  return shown;
-}
-static void QuitWhenEmpty() {
-  if (quitAccepted || quitPending || !MainStaysHidden() || !hiddenByApp.empty()) return;
-  emptyChecks = 0; SetTimer(Hwnd(windows.at("main")), 0x4C49, 500, nullptr);
-}
-// An app may close one window and open the next, so a window that is still being prepared gets ten seconds to appear.
-static void CheckEmpty(HWND main) {
-  const bool stop = quitAccepted || quitPending || !MainStaysHidden() || !hiddenByApp.empty() || !FrontWindow().empty();
-  // A message box or file dialog says nothing when it closes, so keep looking until it has.
-  if (!stop && AnythingShown()) { emptyChecks = 0; return; }
-  if (!stop && ++emptyChecks < (windows.size() > 1 ? 20 : 3)) return;
-  KillTimer(main, 0x4C49); if (!stop) RequestQuit();
+  if (!SetTimer(Hwnd(windows.at("main")), 0x4C48, 30000, nullptr)) FinishQuit(false);
 }
 // React Native Windows leaves its windows without an icon, and the taskbar and Alt+Tab then show Windows' own.
 static void ApplyIcon(HWND hwnd) {
@@ -539,9 +463,6 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     if (message == WM_MOUSEACTIVATE && windows.at(id).overlay) return MA_NOACTIVATE;
     if (message == WM_ERASEBKGND) { auto const &window = windows.at(id); if (!window.transparent) Erase(window, reinterpret_cast<HDC>(wParam)); return 1; }
     if (message == WM_APP + 19) { EmitNotificationEvents(); return 0; }
-    if (message == WM_QUERYENDSESSION) return AllowSessionEnd();
-    if (message == WM_ENDSESSION) { EndSession(wParam != 0); return 0; }
-    if (message == WM_APP + 20) { if (!quitAccepted) { quitPending = true; FinishQuit(true); } return 0; }
     if (message == WM_COPYDATA) {
       auto notification = reinterpret_cast<COPYDATASTRUCT *>(lParam);
       if (notification && notification->dwData == 0x4C4E) {
@@ -580,7 +501,6 @@ static LRESULT CALLBACK WindowProc(HWND hwnd, UINT message, WPARAM wParam, LPARA
     if (message == WM_COMMAND && (HIWORD(wParam) == 0 || HIWORD(wParam) == 1)) {
       auto found = menuActions.find(LOWORD(wParam)); if (found != menuActions.end() && context) { context.EmitJSEvent(L"RCTDeviceEventEmitter", L"NativeMenuAction", found->second.Copy()); return 0; }
     }
-    if (message == WM_TIMER && wParam == 0x4C49) { CheckEmpty(hwnd); return 0; }
     if (message == WM_TIMER && wParam == 0x4C48) { FinishQuit(false); return 0; }
     if (message == WM_TIMER && wParam == 0x4C47) { windows.at(id).pending = false; KillTimer(hwnd, 0x4C47); FinishClose(id, false); Emit({{"type", "closeGuardTimeout"}, {"windowId", id}}); return 0; }
   }
@@ -602,7 +522,7 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
     if (window.guard) {
       args.Cancel(true); if (window.pending) return;
       window.pending = true; window.request = ++generation;
-      if (!SetTimer(Hwnd(window), 0x4C47, guardTimeout, nullptr)) { window.pending = false; FinishClose(id, false); return; }
+      if (!SetTimer(Hwnd(window), 0x4C47, 30000, nullptr)) { window.pending = false; FinishClose(id, false); return; }
       Emit({{"type", "beforeClose"}, {"windowId", id}, {"requestId", static_cast<int64_t>(window.request)}});
     } else if (id == "main" && !quitGuards.empty()) { args.Cancel(true); RequestQuit(); }
   });
@@ -622,7 +542,6 @@ static void Attach(std::string id, RNW::ReactNativeWindow view) {
       const auto parent = windows.at(id).parentId;
       windows.erase(id); UpdateModality();
       if (!overlay && !parent.empty() && windows.count(parent) && IsWindowEnabled(Hwnd(windows.at(parent)))) SetForegroundWindow(Hwnd(windows.at(parent)));
-      QuitWhenEmpty();
     }
   });
 }

@@ -4,7 +4,7 @@ In-process [fff](https://github.com/dmtrKovalenko/fff/tree/3a8d621eaaa938c72724d
 
 ## Install
 
-Use macOS 14+, Xcode, CocoaPods and a custom native build. This repository uses React Native macOS 0.83.2, React Native 0.83.10 and Spark's patched Nitro Modules 0.37.0. Keep the app's existing Nitro installation if it has that pin. The universal static archive targets arm64 and x86_64. Only arm64 has been exercised in the app. Windows has only `multiGrep`, which searches in JavaScript without an index; the other methods reject. Windows leaves out `.git` and `node_modules`. Other platforms are disabled. Nitrogen uses its iOS target for the shared Apple registration code.
+Use macOS 14+, Xcode, CocoaPods and a custom native build. This repository uses React Native macOS 0.83.2, React Native 0.83.10 and Spark's patched Nitro Modules 0.37.0. Keep the app's existing Nitro installation if it has that pin. The universal static archive targets arm64 and x86_64. Only arm64 has been exercised in the app. Other platforms are disabled. Nitrogen uses its iOS target for the shared Apple registration code.
 
 Import the finder from the Spark SDK and run `spark build` for a custom runtime. Spark bundles the private `@legendapp/spark-fff` module and its universal archive. No separate package install is needed.
 

@@ -62,10 +62,9 @@ export const DropZone = () => (
 );
 ```
 
-## Workspace search (`/fff`)
+## Workspace search (`/fff`, macOS only)
 
-Import `FileFinder` from `@legendapp/spark/fff`. The index is for macOS. Windows
-has only `multiGrep`, in JavaScript, and the other methods reject. Build a custom
+Import `FileFinder` from `@legendapp/spark/fff` in macOS code. Build a custom
 runtime and keep one finder per open workspace.
 
 `create()` waits up to 120 seconds for initial file discovery and rejects on timeout.
