@@ -45,8 +45,6 @@ display, data and launch path. These are internal experiments, not supported API
   autosave and frame restoration use ordinary startup.
 - `-SparkCacheParagraphs 1` retains the drawing graph of each nonselectable,
   unlimited-line paragraph until a props, state, layout or recycling update.
-- For [synchronous Legend List](#legend-list), pacing is automatic. Use
-  `-SparkDisableListPacing 1` without any other switches for a control.
 
 A native TextKit probe on an M4 drew a two-line string with emoji 10,000 times
 into a bitmap, then repeated in reverse order. Stock clear attributes took
@@ -105,15 +103,13 @@ results. These endpoints cannot establish exact delta preservation.
 
 ## Legend List
 
-On macOS, the synchronous adapter enables pacing when it attaches to a
-standard Fabric ScrollView. Rebuild with the matching
-[List 4.0.0-next.11](../patches/fixes/@legendapp+list@4.0.0-next.11.patch) and
-[adapter 0.2.3](../patches/fixes/@legendapp+list-synchronous-scroll@0.2.3.patch)
-fixes and use `synchronous={synchronousScroll}`. Spark applies these fixes
-by package version. Remove older experimental copies from the app after
-reconciling any local edits. No launch flag is needed. Ordinary ScrollViews,
-custom native subclasses and lists without the adapter retain their usual
-scrolling behavior.
+Pacing lives in the Legend List repository. Spark no longer patches List or
+its synchronous adapter. Use builds of both packages that include macOS
+pacing and the release refill, rebuild the native app and set
+`synchronous={synchronousScroll}`. The original published List 4.0.0-next.11
+and adapter 0.2.3 lack those changes. Remove any local copies of the old
+patches when upgrading. To compare without pacing, launch the updated
+adapter with `-LegendListDisablePacing 1`.
 
 ### What pacing does
 
@@ -140,8 +136,7 @@ cancellation, momentum, focus loss, detachment or 125 ms of inactivity.
 
 The adapter owns the queue, holds uncovered destinations and requests a
 refill around the observed position before coasting. Legend List performs
-the refill. Spark supplies the versioned patches at build time. There is
-no pacing code in the React Native macOS scroll view.
+the refill. The measurements below used earlier experimental builds.
 
 Acknowledge a clip proposal **before** deciding whether coverage permits the
 move. Waiting until AppKit applied the move left 18 gaps over 25 ms in one

@@ -49,15 +49,6 @@ mac("layout events survive commits that another thread overtakes", async () => {
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
 
-mac("the list adapter paces only its own subclass and restores coalescing", async () => {
-  const patch = fixes["@legendapp/list-synchronous-scroll"]!["0.2.3"]!;
-  const source = patch.split("\n").filter(line => /^[ +]/.test(line)).map(line => line.slice(1)).join("\n");
-  writeFileSync(path.join(directory, "Monitor.inc"), functions(source, "bool endsGesture(", "Class listScrollClass(", "void startWheelMonitor("));
-  writeFileSync(path.join(directory, "Wheel.inc"), functions(source, "- (void)armWheelDeadline {", "- (void)flushWheels {",
-    "- (void)stopPacing {", "- (void)cancelCoast {", "- (void)windowResigned:", "- (NSEvent *)paceWheel:(NSEvent *)event {"));
-  expect(await run("scroll-pacing.native.mm", ["-fobjc-arc", "-framework", "AppKit"])).toContain("Wheel pacing passed");
-}, 60000);
-
 mac("the Worklets frame link drops frames the main thread missed and never outlives its queue", async () => {
   // The whole class is new in the fix.
   const added = fixes["react-native-worklets"]!["0.12.2"]!.split("\n").filter(line => line.startsWith("+")).map(line => line.slice(1)).join("\n");
