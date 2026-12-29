@@ -15,44 +15,17 @@ index 2758cc7..4903c05 100644
  }
  
 diff --git a/Libraries/Components/Pressable/Pressable.js b/Libraries/Components/Pressable/Pressable.js
-index a1ee506..7b4b66a 100644
 --- a/Libraries/Components/Pressable/Pressable.js
 +++ b/Libraries/Components/Pressable/Pressable.js
-@@ -483,6 +483,12 @@ function Pressable({
+@@ -483,6 +483,8 @@ function Pressable({
      <View
        {...restPropsWithDefaults}
        {...eventHandlers}
 +      // [macOS] The native view offers VoiceOver a press only while there is an onClick.
-+      onClick={
-+        onPress == null && onPressIn == null
-+          ? undefined
-+          : eventHandlers?.onClick
-+      }
++      onClick={onPress == null ? undefined : eventHandlers?.onClick}
        ref={mergedRef}
        style={typeof style === 'function' ? style({pressed}) : style}
        collapsable={false}>
-diff --git a/Libraries/Pressability/Pressability.js b/Libraries/Pressability/Pressability.js
-index 81b02c2..f5802d9 100644
---- a/Libraries/Pressability/Pressability.js
-+++ b/Libraries/Pressability/Pressability.js
-@@ -578,10 +578,14 @@ export default class Pressability {
-           return;
-         }
- 
--        const {onPress, disabled} = this._config;
--        if (onPress != null && disabled !== true) {
--          onPress(event);
-+        // [macOS An accessibility press takes the whole path of a click, as the keys below do.
-+        const {onPress, onPressIn, onPressOut, disabled} = this._config;
-+        if (disabled !== true) {
-+          onPressIn?.(event);
-+          onPress?.(event);
-+          onPressOut?.(event);
-         }
-+        // macOS]
-       },
-     };
- 
 diff --git a/Libraries/Text/TextInput/Multiline/RCTUITextView.mm b/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
 index 637f882..29eb998 100644
 --- a/Libraries/Text/TextInput/Multiline/RCTUITextView.mm
