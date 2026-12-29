@@ -48,8 +48,8 @@ test("single Spark archive resolves public exports and preserves private native 
       execFileSync("/usr/bin/clang++", ["-std=c++17", "-I", path.join(fff, "cpp"), "-x", "c++", "-", "-x", "none",
         path.join(fff, "lib/libfff_c.a"), "-lz", "-liconv", "-framework", "Foundation", "-framework", "CoreServices",
         "-framework", "Security", "-framework", "SystemConfiguration", "-o", probe],
-        { cwd: app, env: { PATH: "/usr/bin:/bin" }, input: source });
-      execFileSync(probe, [], { cwd: app, env: { PATH: "/usr/bin:/bin" } });
+        { cwd: app, env: { NODE_ENV: "test", PATH: "/usr/bin:/bin" }, input: source });
+      execFileSync(probe, [], { cwd: app, env: { NODE_ENV: "test", PATH: "/usr/bin:/bin" } });
     }
     // Compile against the extracted public package, with only a minimal React Native peer stub.
     // This catches import rewrites that accidentally resolve through this producer workspace.
