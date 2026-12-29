@@ -45,11 +45,6 @@ display, data and launch path. These are internal experiments, not supported API
   autosave and frame restoration use ordinary startup.
 - `-SparkCacheParagraphs 1` retains the drawing graph of each nonselectable,
   unlimited-line paragraph until a props, state, layout or recycling update.
-- `-SparkMainThreadScroll 1` disables responsive scrolling across Fabric scroll
-  views. Use it alone as the main-thread control.
-- `-SparkPaceScrollViews 1` includes main-thread scrolling and paces precise
-  vertical gestures in ordinary Fabric ScrollViews. It requires no list package.
-  Add `-SparkKeepCoalescing 1` to isolate the queue. See [results](#ordinary-scrollviews).
 - For [synchronous Legend List](#legend-list), pacing is automatic. Use
   `-SparkDisableListPacing 1` without any other switches for a control.
 
@@ -70,20 +65,11 @@ programmatic scrolling. Physical wheel pacing, multiwindow restoration and
 cross-display performance still need dedicated runs before enabling defaults.
 
 
-## Ordinary ScrollViews
+## Earlier ordinary ScrollView experiment
 
-In a rebuilt app, pass `-SparkPaceScrollViews 1` to the executable. Omit it
-to restore AppKit behavior. The older `-SparkPacedScroll 1` spelling enables the same queue.
-Replace any older adapter patch before testing. Never run two wheel queues.
-The first event follows the usual responder chain. If a second delta arrives
-before AppKit proposes a clip position, Spark queues it until the proposal
-or a one-refresh timeout. A local monitor avoids overriding `scrollWheel:`,
-which can change AppKit delivery even when it only forwards the event.
-
-This experiment temporarily disables **process-wide** mouse coalescing.
-It restores the previous policy on gesture end, cancellation, momentum,
-window resignation, detachment or 125 ms of inactivity. With the global flag, main-thread delivery
-applies across Fabric scroll views, even when the queue does not engage.
+Spark no longer changes React Native's general scroll view for pacing.
+The following measurements used the former experimental build. Its global
+pacing, main-thread and coalescing switches have been removed.
 
 ### Release measurements
 
@@ -117,16 +103,9 @@ sequence directly to the process instead left **all three** near 235 points
 after settling. Mixing those input paths with a shorter pause gave inconsistent
 results. These endpoints cannot establish exact delta preservation.
 
-Keep general ScrollView pacing opt-in. Before proposing a general RN macOS change, test physical
-trackpad momentum, interrupted gestures, nested edge handoff, custom wheel
-responders, simultaneous windows and variable refresh. Recheck the cost at
-ordinary speeds and isolate whether disabling coalescing alone suffices.
-Retire the patch when stock scrolling matches the difficult timings without
-a process-wide policy change.
-
 ## Legend List
 
-On macOS, Spark enables pacing when the synchronous adapter attaches to a
+On macOS, the synchronous adapter enables pacing when it attaches to a
 standard Fabric ScrollView. Rebuild with the matching
 [List 4.0.0-next.11](../patches/fixes/@legendapp+list@4.0.0-next.11.patch) and
 [adapter 0.2.3](../patches/fixes/@legendapp+list-synchronous-scroll@0.2.3.patch)
@@ -140,25 +119,29 @@ scrolling behavior.
 
 On a 60 Hz display, the next frame is about 16.7 ms away. Suppose two
 100-point movements arrive close together. AppKit can combine them so you
-see a 200-point jump followed by a frame with no movement. Spark forwards
+see a 200-point jump followed by a frame with no movement. The adapter forwards
 the first movement immediately and briefly queues the second until AppKit
 proposes the first position. This gives the list a chance to display two
-smaller steps. Spark uses the original input and never invents extra steps.
+smaller steps. The adapter uses the original input and never invents extra steps.
 If no position arrives, for example at the top of a list, a one-refresh
 timeout releases the queue.
 
-AppKit chooses responsive scrolling by class. While attached, Spark changes
-the exact Fabric scroll view to a subclass with no extra storage that opts
-out of responsive scrolling. Detaching restores the original class. The
-clip, document and notification observers stay in place. Mouse coalescing
-is still a process-wide setting during a paced gesture.
+AppKit chooses responsive scrolling by class. The adapter creates a subclass
+of the standard Fabric scroll view with no extra storage. Only that subclass
+opts out of responsive scrolling and checks clip proposals against mounted
+rows. Attaching changes the class of the list's own scroll view. Detaching
+restores the original class. The clip, document and observers stay in place.
 
-Spark owns the wheel queue and mouse coalescing. The optional synchronous
-adapter checks mounted rows, holds uncovered destinations and requests a
-refill around the observed position before coasting. Legend List handles
-that refill. The adapter can read the in-flight wheel and queued terminal
-event through optional native selectors. It falls back to AppKit's current
-event without Spark.
+The adapter installs one local wheel monitor while lists are attached and
+removes it when the last one detaches. It passes through gestures over other
+views. Disabling mouse coalescing during a paced gesture still affects the
+whole process. The adapter restores the previous setting at release,
+cancellation, momentum, focus loss, detachment or 125 ms of inactivity.
+
+The adapter owns the queue, holds uncovered destinations and requests a
+refill around the observed position before coasting. Legend List performs
+the refill. Spark supplies the versioned patches at build time. There is
+no pacing code in the React Native macOS scroll view.
 
 Acknowledge a clip proposal **before** deciding whether coverage permits the
 move. Waiting until AppKit applied the move left 18 gaps over 25 ms in one
@@ -166,7 +149,38 @@ single-message pass and 47 in the early-release test. The revised code
 acknowledges held proposals too and drains the queue asynchronously on the
 main queue. The release check runs first.
 
-### Matched Messages replay
+### Adapter-only replay
+
+The control was Spark’s default list pacing from c1b8f9bd. The candidate
+used the unmodified Fabric scroll view and moved pacing into the adapter.
+Both arm64 Messages Release copies used the same Hermes bundle and RN macOS
+0.83.0 runtime on a 60 Hz M4. The adapter retained the app's existing
+header changes. The separate 0.2.3 package patch also compiled, and Spark
+restored its installed RN macOS 0.83.2 scroll view to the original source.
+
+We reversed app and timing order across two passes, with 16 gestures per
+item size per build. A separate eight-gesture pass advanced the end event
+by 5 ms. Onset measures the time from the first synthetic event to visible
+motion. It cannot establish physical trackpad latency.
+
+| Messages per item | Pacing | Moving FPS | Gaps over 25 ms | Median onset | CPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Spark | 59.12 | 3 | 49.39 ms | 32.33% |
+| 1 | Adapter | 59.19 | 0 | 50.10 ms | 32.19% |
+| 6 | Spark | 59.15 | 2 | 45.13 ms | 32.14% |
+| 6 | Adapter | 59.19 | 1 | 45.08 ms | 32.23% |
+| 1, early release | Spark | 59.12 | 1 | 45.92 ms | 32.31% |
+| 1, early release | Adapter | 59.08 | 2 | 46.01 ms | 32.06% |
+
+Neither build showed blank frames or low-ink bands during input. Neither
+paused across early release. After input, the detector flagged ten consecutive
+sparse frames on the final six-message gesture in the adapter’s second pass.
+The return image showed the end of the document at message 10,000. The
+empty band tracked the measured displacement from rest to within one capture
+pixel throughout those ten frames, peaking at 51 pixels before rebounding.
+This is consistent with bottom overscroll. There were no other flags.
+
+### Earlier comparison with pacing in Spark
 
 We compared the original adapter against Spark pacing in isolated arm64
 Release copies of Messages on an M4 at 60 Hz. Both used the same Hermes
@@ -195,7 +209,7 @@ Neither paused across the early release. Treat these as comparable results,
 with no demonstrated speed advantage. For an upstream proposal,
 separate AppKit input handling from the adapter's coverage decisions.
 
-### Default pacing check
+### Earlier default pacing check
 
 With no pacing flags, the same Messages workload initially showed 170 gaps
 over 25 ms in eight gestures when the list kept AppKit responsive scrolling.

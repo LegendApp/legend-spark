@@ -1,53 +1,162 @@
 diff --git a/macos/LegendListSynchronousScroll.mm b/macos/LegendListSynchronousScroll.mm
-index abe3654..941ebb2 100644
+index abe3654..64a82c2 100644
 --- a/macos/LegendListSynchronousScroll.mm
 +++ b/macos/LegendListSynchronousScroll.mm
-@@ -30,3 +30,11 @@ using namespace facebook::react;
-+@interface NSScrollView (SparkWheelPacing)
-+- (NSEvent *)sparkScrollWheelForClip;
-+- (NSEvent *)sparkQueuedScrollEnd;
-+- (void)sparkAcknowledgeScrollWheel;
-+- (void)sparkSetListOwner:(id)owner;
-+@end
-+
- @interface LegendListSynchronousScroll : RCTViewComponentView <RCTMountingTransactionObserving>
+@@ -31,2 +31,5 @@ using namespace facebook::react;
  - (BOOL)holdScrollToPoint:(NSPoint)point inClip:(NSClipView *)clip;
++- (NSEvent *)paceWheel:(NSEvent *)event;
++- (void)stopPacing;
 +- (void)cancelCoast;
  @end
-@@ -36,2 +44,3 @@ using legendlist::coverageTolerance;
+@@ -36,2 +39,3 @@ using legendlist::coverageTolerance;
  constexpr NSTimeInterval wheelTimeout = .25;
-+
++constexpr NSTimeInterval gestureTimeout = .125;
  // Match the lifetime of the rows pinned by SynchronousScroll.tsx.
-@@ -79,2 +88,8 @@ NSMapTable<NSScrollView *, LegendListSynchronousScroll *> *scrollControllers() {
- 
+@@ -79,20 +83,63 @@ NSMapTable<NSScrollView *, LegendListSynchronousScroll *> *scrollControllers() {
+-
++
+-bool installClipHook(Class scrollClass) {
+-    static bool installed;
+-    static dispatch_once_t once;
+-    dispatch_once(&once, ^{
+-        // Overriding scrollWheel: makes AppKit defer even forwarded input to a display tick.
+-        SEL move = @selector(scrollClipView:toPoint:);
+-        Method moveMethod = class_getInstanceMethod(scrollClass, move);
+-        if (!moveMethod) return;
++// Mouse coalescing belongs to the process. At most one gesture can own it.
++__weak LegendListSynchronousScroll *pacingOwner;
++__weak LegendListSynchronousScroll *idleOwner;
 +__weak LegendListSynchronousScroll *coastOwner;
 +
 +bool endsGesture(NSEvent *event) {
 +    return event.momentumPhase != NSEventPhaseNone || (event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled));
 +}
+-
 +
- bool installClipHook(Class scrollClass) {
-@@ -94,2 +109,8 @@ bool installClipHook(Class scrollClass) {
-         }), method_getTypeEncoding(moveMethod));
-+        if ([scrollClass instancesRespondToSelector:@selector(sparkQueuedScrollEnd)]) {
-+            [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^NSEvent *(NSEvent *event) {
-+                [coastOwner cancelCoast];
-+                return event;
-+            }];
+-        auto originalMove = reinterpret_cast<void (*)(id, SEL, NSClipView *, NSPoint)>(method_getImplementation(moveMethod));
+-        class_replaceMethod(scrollClass, move, imp_implementationWithBlock(^(NSScrollView *scroll, NSClipView *clip, NSPoint point) {
++// Only attached lists need synchronous clip proposals. Leave the Fabric class
++// and its existing instances alone, including custom and KVO subclasses.
++Class listScrollClass() {
++    static Class cls = []() -> Class {
++        Class base = NSClassFromString(@"RCTEnhancedScrollView");
++        SEL move = @selector(scrollClipView:toPoint:);
++        SEL responsive = @selector(isCompatibleWithResponsiveScrolling);
++        Method method = class_getInstanceMethod(base, move);
++        Method policy = class_getClassMethod(base, responsive);
++        if (!method || !policy) return Nil;
++
++        Class child = objc_allocateClassPair(base, "LegendListPacedScrollView", 0);
++        if (!child) return Nil;
++        auto original = reinterpret_cast<void (*)(id, SEL, NSClipView *, NSPoint)>(method_getImplementation(method));
++        class_addMethod(child, move, imp_implementationWithBlock(^(NSScrollView *scroll, NSClipView *clip, NSPoint point) {
+             if (![[scrollControllers() objectForKey:scroll] holdScrollToPoint:point inClip:clip]) {
+-                originalMove(scroll, move, clip, point);
++                original(scroll, move, clip, point);
+             }
+-        }), method_getTypeEncoding(moveMethod));
+-        installed = true;
+-    });
+-    return installed;
++        }), method_getTypeEncoding(method));
++        if (![NSUserDefaults.standardUserDefaults boolForKey:@"SparkDisableListPacing"]) {
++            class_addMethod(object_getClass(child), responsive, imp_implementationWithBlock(^BOOL(id) {
++                return NO;
++            }), method_getTypeEncoding(policy));
 +        }
-         installed = true;
-@@ -125,2 +146,5 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
++        objc_registerClassPair(child);
++        return child;
++    }();
++    return cls;
++}
++
++id listWheelMonitor;
++
++void startWheelMonitor() {
++    if (listWheelMonitor || [NSUserDefaults.standardUserDefaults boolForKey:@"SparkDisableListPacing"]) return;
++    listWheelMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^NSEvent *(NSEvent *event) {
++        [coastOwner cancelCoast];
++        LegendListSynchronousScroll *controller = pacingOwner;
++        // After a rest, resume only over the same list and in the same gesture.
++        LegendListSynchronousScroll *idle = idleOwner;
++        idleOwner = nil;
++        const bool resume = idle && event.phase == NSEventPhaseChanged && !endsGesture(event);
++        if (resume || (event.phase & NSEventPhaseBegan)) {
++            [controller stopPacing];
++            if (!event.hasPreciseScrollingDeltas || !event.window.isKeyWindow) return event;
++            NSView *root = event.window.contentView;
++            NSPoint at = [root.superview convertPoint:event.locationInWindow fromView:nil];
++            NSView *hit = [root hitTest:at];
++            controller = [scrollControllers() objectForKey:hit.enclosingScrollView];
++            if (resume && controller != idle) return event;
++        }
++        return controller ? [controller paceWheel:event] : event;
++    }];
+ }
+@@ -125,2 +172,9 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      __weak NSEvent *_lastWheelEvent;
++    NSEvent *_forwardedWheel;
++    NSMutableArray<NSEvent *> *_queuedWheels;
++    NSTimer *_wheelExpiry;
++    BOOL _restoreCoalescing;
 +    NSRect _coastSource;
 +    CGFloat _coastDelta;
 +    NSTimeInterval _coastDeadline;
      id _wheelMonitor;
-@@ -171,2 +195,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -171,2 +225,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      if (_source.scroller) _release.landed = landed;
 +    if (coastOwner == self) coastOwner = nil;
      [self emitPrepareScroll:NO landed:landed];
-@@ -210,3 +235,29 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
- 
+@@ -210,3 +265,124 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+-
++
++- (void)armWheelDeadline {
++    // A gesture at the scroll limit may never propose an offset.
++    NSEvent *first = _queuedWheels.firstObject;
++    int64_t interval = NSEC_PER_SEC / (self.window.screen.maximumFramesPerSecond ?: 60);
++    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, interval), dispatch_get_main_queue(), ^{
++        if (self->_queuedWheels.firstObject == first) {
++            self->_forwardedWheel = nil;
++            [self flushWheels];
++        }
++    });
++}
++
++- (void)flushWheels {
++    while (_queuedWheels.count) {
++        NSEvent *event = _queuedWheels.firstObject;
++        if (endsGesture(event)) {
++            // AppKit can replace a pending delta with the first momentum step
++            // if both the change and the end arrive in the same display tick.
++            if (_forwardedWheel) [self armWheelDeadline];
++            else [self stopPacing];
++            return;
++        }
++        [_queuedWheels removeObjectAtIndex:0];
++        if (event.scrollingDeltaY != 0) _forwardedWheel = event;
++        [_scroll scrollWheel:event];
++    }
++}
++
++- (void)stopPacing {
++    if (pacingOwner != self) return;
++    pacingOwner = nil;
++    [_wheelExpiry invalidate];
++    _wheelExpiry = nil;
++    [NSNotificationCenter.defaultCenter removeObserver:self name:NSWindowDidResignKeyNotification object:nil];
++    if (_restoreCoalescing) NSEvent.mouseCoalescingEnabled = YES;
++    NSArray<NSEvent *> *remaining = _queuedWheels;
++    _queuedWheels = nil;
++    _forwardedWheel = nil;
++    if ([self hasAttachedScroll]) {
++        for (NSEvent *event in remaining) {
++            // A queued cancellation bypasses the normal wheel monitor.
++            if (event.phase & NSEventPhaseCancelled) [self finishPreparation:NO];
++            [_scroll scrollWheel:event];
++        }
++    }
++}
++
 +- (void)prepareCoastFrom:(NSClipView *)clip delta:(CGFloat)delta {
 +    // A queued terminal phase can combine the final delta and first coast step.
 +    // Refill the normal window now. Only hold the proposal if mounting falls behind.
@@ -73,23 +182,86 @@ index abe3654..941ebb2 100644
 +    [self finishPreparation:NO];
 +}
 +
++- (void)windowResigned:(NSNotification *)notification {
++    [self stopPacing];
++}
++
++- (NSEvent *)paceWheel:(NSEvent *)event {
++    const bool ending = endsGesture(event);
++    if (event.window != self.window || !event.hasPreciseScrollingDeltas ||
++        (!ending && !(event.phase & (NSEventPhaseBegan | NSEventPhaseChanged | NSEventPhaseStationary)))) {
++        [self stopPacing];
++        return event;
++    }
++    if (!_queuedWheels) {
++        if (ending || ![self hasAttachedScroll] || std::abs(event.scrollingDeltaX) > std::abs(event.scrollingDeltaY) ||
++            NSHeight(_scroll.documentView.bounds) <= NSHeight(_clip.bounds)) return event;
++        pacingOwner = self;
++        _restoreCoalescing = NSEvent.mouseCoalescingEnabled;
++        if (_restoreCoalescing) NSEvent.mouseCoalescingEnabled = NO;
++        _queuedWheels = [NSMutableArray array];
++
++        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(windowResigned:)
++                                                  name:NSWindowDidResignKeyNotification object:self.window];
++        // A device can stop sending deltas without a terminal phase.
++        _wheelExpiry = [NSTimer timerWithTimeInterval:gestureTimeout repeats:NO block:^(NSTimer *timer) {
++            if (self->_wheelExpiry != timer) return;
++            idleOwner = self;
++            [self stopPacing];
++        }];
++        [NSRunLoop.mainRunLoop addTimer:_wheelExpiry forMode:NSRunLoopCommonModes];
++    } else if (_queuedWheels.count && event.timestamp - _queuedWheels.firstObject.timestamp > .05) {
++        // A hidden or stalled display must not build up a queue of old input.
++        [self stopPacing];
++        return event;
++    }
++    _wheelExpiry.fireDate = [NSDate dateWithTimeIntervalSinceNow:gestureTimeout];
++    // Keep the first event on the normal responder path. A clip proposal
++    // acknowledges it, so well-spaced events need no extra frame of latency.
++    if (_queuedWheels.count || (_forwardedWheel && (ending || event.scrollingDeltaY != 0))) {
++        [_queuedWheels addObject:event];
++        if (_queuedWheels.count == 1) [self armWheelDeadline];
++        return nil;
++    }
++    if (ending) [self stopPacing];
++    else if (event.scrollingDeltaY != 0) _forwardedWheel = event;
++    return event;
++}
++
  - (void)detachScroll {
 +    if (coastOwner == self) coastOwner = nil;
++    if (idleOwner == self) idleOwner = nil;
++    [self stopPacing];
      [self finishPreparation:NO];
-@@ -216,2 +267,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -216,2 +392,9 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
          [scrollControllers() removeObjectForKey:scroll];
-+        if ([scroll respondsToSelector:@selector(sparkSetListOwner:)]) [scroll sparkSetListOwner:nil];
++        if (object_getClass(scroll) == listScrollClass()) {
++            object_setClass(scroll, class_getSuperclass(listScrollClass()));
++        }
++        if (listWheelMonitor && !scrollControllers().count) {
++            [NSEvent removeMonitor:listWheelMonitor];
++            listWheelMonitor = nil;
++        }
      }
-@@ -238,2 +290,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
-         [scrollControllers() setObject:self forKey:scroll];
-+        if ([scroll respondsToSelector:@selector(sparkSetListOwner:)]) [scroll sparkSetListOwner:self];
-     }
-@@ -332,3 +385,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -230,6 +413,8 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+         RCTUIScrollView *scroll = owner.scrollView;
+-        Class scrollClass = NSClassFromString(@"RCTEnhancedScrollView");
+-        if (!scrollClass || ![object_getClass(scroll) isSubclassOfClass:scrollClass] ||
+-            scroll.documentView != owner.containerView || [scrollControllers() objectForKey:scroll] ||
+-            !installClipHook(scrollClass)) return;
++        Class child = listScrollClass();
++        if (!child || object_getClass(scroll) != class_getSuperclass(child) ||
++            class_getInstanceSize(child) != class_getInstanceSize(object_getClass(scroll)) ||
++            scroll.documentView != owner.containerView || [scrollControllers() objectForKey:scroll]) return;
++        object_setClass(scroll, child);
++        startWheelMonitor();
+         _owner = owner;
+@@ -332,3 +517,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      NSView *document = _owner.containerView;
 -    if (![self hasAttachedScroll] ||
 +    if (![self hasAttachedScroll] || (coastOwner == self && !self.window.isKeyWindow) ||
          !_source.update(clip.bounds, scroll.documentVisibleRect, NSMaxY(document.bounds), [self scrollAnchorY])) {
-@@ -412,4 +465,26 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -412,4 +597,28 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      if (clip != _clip || _mounting || _applyingOffset || ![self hasAttachedScroll]) return NO;
 -    if (!_handlingScrollerAction) {
 +    // AppKit can advance the clip on a display tick without a current wheel event.
@@ -102,26 +274,28 @@ index abe3654..941ebb2 100644
 +        if (!coasting) [self cancelCoast];
 +    }
 +    if (!_handlingScrollerAction && !coasting) {
-+        NSScrollView *scroll = _scroll;
-+        NSEvent *event = [scroll respondsToSelector:@selector(sparkScrollWheelForClip)]
-+            ? [scroll sparkScrollWheelForClip] : NSApp.currentEvent;
-+        NSEvent *end = [scroll respondsToSelector:@selector(sparkQueuedScrollEnd)] ? [scroll sparkQueuedScrollEnd] : nil;
-+        if (event && end) {
++        // NSApp.currentEvent may already be the next, still queued delta.
++        NSEvent *event = _queuedWheels ? _forwardedWheel : NSApp.currentEvent;
++        if (_forwardedWheel && _queuedWheels.count) {
++            // Let AppKit finish moving this clip before it receives more input.
++            NSEvent *first = _queuedWheels.firstObject;
 +            const CGFloat delta = event.scrollingDeltaY;
 +            dispatch_async(dispatch_get_main_queue(), ^{
-+                if ([scroll sparkQueuedScrollEnd] == end && [self hasAttachedScroll] && self->_scroll == scroll &&
++                if (self->_queuedWheels.firstObject != first) return;
++                if ((first.phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) && self->_queuedWheels.count == 1 &&
 +                    !self->_timer && self.window.isKeyWindow && NSEqualPoints(clip.bounds.origin, point)) {
 +                    [self prepareCoastFrom:clip delta:delta];
 +                }
++                [self flushWheels];
 +            });
 +        }
-+        if ([scroll respondsToSelector:@selector(sparkAcknowledgeScrollWheel)]) [scroll sparkAcknowledgeScrollWheel];
++        _forwardedWheel = nil;
          if (event.type != NSEventTypeScrollWheel || event == _lastWheelEvent ||
-@@ -460,2 +535,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -460,2 +669,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      if (coversViewport(document, targetViewport)) {
 +        if (coasting) coastOwner = nil;
          // Mouse-up can refine the target while its rows are still waiting to paint.
-@@ -496,2 +572,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -496,2 +706,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      NSTimeInterval interval = _source.scroller ? scrollbarRetryInterval : wheelTimeout;
 +    if (coasting) interval = MAX(.001, _coastDeadline - CACurrentMediaTime());
      _timer = [NSTimer timerWithTimeInterval:interval repeats:_source.scroller block:^(NSTimer *timer) {

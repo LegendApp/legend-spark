@@ -49,12 +49,12 @@ mac("layout events survive commits that another thread overtakes", async () => {
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
 
-mac("paced ScrollViews flush pending input in order and restore mouse coalescing", async () => {
-  const file = "React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm";
-  const source = readFileSync(fixed("react-native-macos", "0.83.2", file), "utf8");
-  const subclass = source.slice(source.indexOf("@interface SparkSynchronousScrollView"), source.indexOf("@interface RCTEnhancedScrollView ()"));
-  const methods = source.slice(source.indexOf("@implementation RCTEnhancedScrollView"), source.indexOf("- (instancetype)initWithFrame:"));
-  writeFileSync(path.join(directory, "Wheel.inc"), subclass.slice(0, subclass.indexOf("#endif")) + methods);
+mac("the list adapter paces only its own subclass and restores coalescing", async () => {
+  const patch = fixes["@legendapp/list-synchronous-scroll"]!["0.2.3"]!;
+  const source = patch.split("\n").filter(line => /^[ +]/.test(line)).map(line => line.slice(1)).join("\n");
+  writeFileSync(path.join(directory, "Monitor.inc"), functions(source, "bool endsGesture(", "Class listScrollClass(", "void startWheelMonitor("));
+  writeFileSync(path.join(directory, "Wheel.inc"), functions(source, "- (void)armWheelDeadline {", "- (void)flushWheels {",
+    "- (void)stopPacing {", "- (void)cancelCoast {", "- (void)windowResigned:", "- (NSEvent *)paceWheel:(NSEvent *)event {"));
   expect(await run("scroll-pacing.native.mm", ["-fobjc-arc", "-framework", "AppKit"])).toContain("Wheel pacing passed");
 }, 60000);
 

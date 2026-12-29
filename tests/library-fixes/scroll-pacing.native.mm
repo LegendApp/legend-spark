@@ -1,6 +1,7 @@
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
 #include <cassert>
+#include <cmath>
 // Isolate AppKit's process-wide coalescing setting and record every forwarded wheel.
 @interface Input : NSObject
 @property NSEventPhase phase, momentumPhase;
@@ -51,9 +52,42 @@ static Input *(^monitor)(Input *);
 @end
 @implementation CustomScrollView
 @end
-@protocol RCTUIScrollViewDelegate
+@implementation RCTEnhancedScrollView
 @end
+
+@interface LegendListSynchronousScroll : NSObject
+@property NSWindow *window;
+@property RCTEnhancedScrollView *scroll;
+@property NSClipView *clip;
+@property BOOL held;
+- (BOOL)holdScrollToPoint:(NSPoint)point inClip:(NSClipView *)clip;
+- (void)cancelCoast;
+- (void)stopPacing;
+- (Input *)paceWheel:(Input *)event;
+@end
+
+static __weak LegendListSynchronousScroll *pacingOwner, *coastOwner, *idleOwner;
+static id listWheelMonitor;
+static constexpr NSTimeInterval gestureTimeout = .125;
+static NSMapTable *scrollControllers() {
+  static auto *map = [NSMapTable weakToWeakObjectsMapTable];
+  return map;
+}
+
 #define NSEvent Input
+#include "Monitor.inc"
+@implementation LegendListSynchronousScroll {
+  Input *_forwardedWheel;
+  NSMutableArray<Input *> *_queuedWheels;
+  NSTimer *_wheelExpiry;
+  BOOL _restoreCoalescing;
+}
+- (BOOL)hasAttachedScroll { return _scroll != nil; }
+- (BOOL)holdScrollToPoint:(NSPoint)point inClip:(NSClipView *)clip {
+  _held = YES;
+  return YES;
+}
+- (void)finishPreparation:(BOOL)landed {}
 #include "Wheel.inc"
 @end
 #undef NSEvent
@@ -66,6 +100,23 @@ int main() {
   view.documentView = [[NSView alloc] initWithFrame:NSMakeRect(0,0,100,800)];
   view.contentView = (id)[[NSView alloc] initWithFrame:NSMakeRect(0,0,100,100)];
   view.seen = [NSMutableArray array];
+  LegendListSynchronousScroll *controller = [LegendListSynchronousScroll new];
+  controller.window = view.window;
+  controller.scroll = view;
+  controller.clip = view.contentView;
+  SEL move = @selector(scrollClipView:toPoint:);
+  IMP before = class_getMethodImplementation(view.class, move);
+  Class child = listScrollClass();
+  assert(child && class_getSuperclass(child) == RCTEnhancedScrollView.class);
+  assert(class_getInstanceSize(child) == class_getInstanceSize(view.class));
+  assert(class_getMethodImplementation(view.class, move) == before);
+  assert(class_getMethodImplementation(CustomScrollView.class, move) == before);
+  assert([view.class isCompatibleWithResponsiveScrolling] && ![child isCompatibleWithResponsiveScrolling]);
+  object_setClass(view, child);
+  [scrollControllers() setObject:controller forKey:view];
+  startWheelMonitor();
+  [view scrollClipView:view.contentView toPoint:NSZeroPoint];
+  assert(controller.held);
   auto send = [&](NSEventPhase phase, CGFloat x = 0) {
     Input *event = [Input new];
     event.window = view.window;
@@ -73,50 +124,21 @@ int main() {
     event.hasPreciseScrollingDeltas = YES;
     event.scrollingDeltaY = 5;
     event.scrollingDeltaX = x;
-    if ([view sparkPaceWheel:event]) [view scrollWheel:event];
+    if (monitor(event)) [view scrollWheel:event];
     return event;
   };
   auto wait = [](double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; };
-  NSObject *owner = [NSObject new];
-  CustomScrollView *custom = [CustomScrollView new];
-  [custom sparkSetListOwner:owner];
-  assert(custom.class == CustomScrollView.class && !monitor);
-  assert([RCTEnhancedScrollView isCompatibleWithResponsiveScrolling]);
-  [view sparkSetListOwner:owner];
-  assert(![view.class isCompatibleWithResponsiveScrolling] && monitor);
-  Input *begin = [Input new];
-  begin.window = view.window;
-  begin.phase = NSEventPhaseBegan;
-  begin.hasPreciseScrollingDeltas = YES;
-  begin.scrollingDeltaY = 8;
   window.enclosingScrollView = [RCTEnhancedScrollView new];
-  assert(monitor(begin) == begin && !sparkWheelOwner);
+  send(NSEventPhaseBegan);
+  assert(!pacingOwner && enabled);
   window.enclosingScrollView = view;
-  assert(monitor(begin) == begin && sparkWheelOwner == view && !enabled);
-  [view sparkSetListOwner:nil];
-  assert(view.class == RCTEnhancedScrollView.class && !sparkWheelOwner && enabled);
-  assert(monitor(begin) == begin && !sparkWheelOwner);
-  window.contentView = nil;
-  window.enclosingScrollView = nil;
-  // Horizontal gestures pass through.
   send(NSEventPhaseBegan, 12);
-  assert(enabled && !sparkWheelOwner);
+  assert(enabled && !pacingOwner);
   [view.seen removeAllObjects];
-  // Hold the second movement and end until the clip responds or times out.
   Input *a = send(NSEventPhaseBegan), *b = send(NSEventPhaseChanged), *c = send(NSEventPhaseEnded);
   assert(!enabled && view.seen.count == 1);
-  assert([view sparkScrollWheelForClip] == a && ![view sparkQueuedScrollEnd]);
-  [view scrollClipView:view.contentView toPoint:NSZeroPoint];
-  wait(.06);
+  wait(.08);
   assert((enabled && [view.seen isEqual:@[a,b,c]]));
-  Input *last = send(NSEventPhaseBegan);
-  Input *cancel = send(NSEventPhaseCancelled);
-  assert([view sparkScrollWheelForClip] == last && [view sparkQueuedScrollEnd] == cancel);
-  // A list can acknowledge the proposal while it waits for row coverage.
-  [view sparkAcknowledgeScrollWheel];
-  assert(![view sparkScrollWheelForClip] && [view sparkQueuedScrollEnd] == cancel);
-  wait(.06);
-  assert(enabled && ![view sparkQueuedScrollEnd] && view.seen.lastObject == cancel);
   [view.seen removeAllObjects];
   send(NSEventPhaseBegan);
   send(NSEventPhaseChanged);
@@ -125,7 +147,7 @@ int main() {
   assert(enabled && view.seen.count == 3);
   send(NSEventPhaseBegan);
   wait(.18);
-  assert(enabled && !sparkWheelOwner);
+  assert(enabled && !pacingOwner);
   send(NSEventPhaseBegan);
   send(NSEventPhaseChanged);
   [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:view.window];
@@ -134,9 +156,14 @@ int main() {
   enabled = NO;
   send(NSEventPhaseBegan);
   send(NSEventPhaseChanged);
-  [view viewWillMoveToWindow:nil];
+  [controller stopPacing];
+  [scrollControllers() removeObjectForKey:view];
+  object_setClass(view, class_getSuperclass(child));
+  assert(class_getMethodImplementation(view.class, move) == before);
+  window.contentView = nil;
+  window.enclosingScrollView = nil;
   wait(.06);
-  assert(!enabled && !sparkWheelOwner && view.seen.count == 8);
+  assert(!enabled && !pacingOwner && view.seen.count == 8);
   puts("Wheel pacing passed");
  }
 }
