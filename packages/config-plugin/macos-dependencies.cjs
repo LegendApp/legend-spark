@@ -1,6 +1,4 @@
-// Spark's edits of the pinned React Native macOS and Expo autolinking. A reinstall brings the original files back, so every
-// macOS build makes them, not only one that generates the Xcode project. Each edit leaves an edited file as it is and
-// fails on contents it doesn't know.
+const { applyRequiredPatch } = require("./native-patches.cjs");
 const macOSEditedFiles = {
   "expo-modules-autolinking": ["build/utils.js"],
   "react-native-macos": [
@@ -15,13 +13,8 @@ const macOSEditedFiles = {
 };
 
 function prepareMacOSDependencies(root) {
-  require("./autolinking.cjs").installAutolinkingPatch(root);
-  require("./fabric-lifecycle.cjs").installSurfaceLifecyclePatch(root);
-  require("./keyboard-events.cjs").installKeyboardEventsPatch(root);
-  require("./rtl-scroll-view.cjs").installRTLScrollViewPatch(root);
-  require("./rtl-text-alignment.cjs").installRTLTextAlignmentPatch(root);
-  require("./rtl-text-input-alignment.cjs").installRTLTextInputAlignmentPatch(root);
-  require("./text-input-accessibility.cjs").installTextInputAccessibilityPatch(root);
+  applyRequiredPatch(root, "expo-modules-autolinking", "55.0.28");
+  applyRequiredPatch(root, "react-native-macos", "0.83.2");
 }
 
 module.exports = { macOSEditedFiles, prepareMacOSDependencies };

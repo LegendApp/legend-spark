@@ -1,6 +1,6 @@
 import { ensurePatchRegistry } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { which, nodeCommand } from "./process.ts";
-import { prepareWindowsGeometry } from "./windows-geometry.ts";
+import { applyRequiredPatch } from "@legendapp/spark-desktop-config/native-patches.cjs";
 import { copyHelpers } from "./helpers.ts";
 import { registerWindowsAssociations } from "./windows-associations.ts";
 import { checkExpoDesktopNode } from "./expo-node.ts";
@@ -58,7 +58,7 @@ export async function prepareWindows(root: string, mode: "go" | "dev" | "release
   assertNativePatchPreflight(root);
   await checkExpoDesktopNode(root);
   prepareConfig(root);
-  prepareWindowsGeometry(root);
+  applyRequiredPatch(root, "react-native-windows", "0.83.2");
   const { included: packages, excluded } = chosen ?? { included: nativePackages(root), excluded: [] };
   validateBuildModules(mode, packages);
   if (mode === "go") {

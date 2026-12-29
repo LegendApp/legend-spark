@@ -418,8 +418,10 @@ export function patchedContents(root: string, installed: Package[], platform: De
   if (platform === "macos") for (const [name, names] of Object.entries(macOSEditedFiles)) add(name, names);
   for (const { name, bytes } of appPatchFiles(root).patches) add(name, patched(bytes.toString()).map(file => file.replace(`node_modules/${name}/`, "")));
   for (const pkg of installed) {
-    const own = path.join(pkg.root, ".spark-base.patch");
-    if (existsSync(own)) add(pkg.name, patched(readFileSync(own, "utf8")));
+    for (const receipt of [".spark-base.patch", ".spark-required.patch"]) {
+      const own = path.join(pkg.root, receipt);
+      if (existsSync(own)) add(pkg.name, patched(readFileSync(own, "utf8")));
+    }
   }
   return installed.flatMap(pkg => files.has(pkg.name) ? [[pkg.name, hashFiles(pkg.root, [...files.get(pkg.name)!], false, [], true)]] : []);
 }
@@ -587,7 +589,7 @@ function windowsNativePackages(root: string, installed: Package[]): NativePackag
     }
   }
   const adapter = installed.filter(pkg => ["@legendapp/spark-desktop-host", "@legendapp/spark-desktop-config"].includes(pkg.name))
-    .map(pkg => hashFiles(pkg.root, ["package.json", "windows", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], true, [], true)).join(":");
+    .map(pkg => hashFiles(pkg.root, ["package.json", "windows", "required", "windows-runtime", ...readdirSync(pkg.root).filter(name => name.endsWith(".cjs"))], true, [], true)).join(":");
   const versions = installed.filter(pkg => ["react", "expo", "react-native", "react-native-windows"].includes(pkg.name)).map(pkg => [pkg.name, pkg.json.version]);
   return installed.filter(supported).map(pkg => ({ ...pkg,
     sdk: pkg.json.spark?.sdk === true || pkg.name === "@react-native-async-storage/async-storage", requires: pkg.json.spark?.requires ?? [],

@@ -1,0 +1,371 @@
+diff --git a/React/Fabric/Surface/RCTFabricSurface.mm b/React/Fabric/Surface/RCTFabricSurface.mm
+--- a/React/Fabric/Surface/RCTFabricSurface.mm
++++ b/React/Fabric/Surface/RCTFabricSurface.mm
+@@ -43,4 +43,6 @@
+   // and we need this mutex to prevent races.
+   std::mutex _surfaceMutex;
++  NSUInteger _surfaceLifecycleGeneration;
++  BOOL _surfaceViewAttached;
+
+   // Can be accessed from the main thread only.
+@@ -92,39 +94,87 @@
+ #pragma mark - Life-cycle management
+
+-- (void)start
++// Call only on the main queue while holding _surfaceMutex.
++- (void)_attachSurfaceView
+ {
++  if (!_surfaceViewAttached) {
++    [_surfacePresenter.mountingManager attachSurfaceToView:self.view surfaceId:_surfaceHandler->getSurfaceId()];
++    _surfaceViewAttached = YES;
++  }
++}
++
++#if TARGET_OS_OSX
++- (void)prepareViewForStart
++{
++  RCTAssertMainQueue();
+   std::lock_guard<std::mutex> lock(_surfaceMutex);
++  if (_surfaceHandler->getStatus() == SurfaceHandler::Status::Registered) {
++    [self _attachSurfaceView];
++  }
++}
++#endif
+
+-  if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
+-    return;
++- (void)start
++{
++  bool attached;
++  NSUInteger generation;
++  {
++    std::lock_guard<std::mutex> lock(_surfaceMutex);
++    if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
++      return;
++    }
++    generation = ++_surfaceLifecycleGeneration;
++    attached = _surfaceViewAttached;
+   }
+
+-  // We need to register a root view component here synchronously because right after
+-  // we start a surface, it can initiate an update that can query the root component.
+-  RCTExecuteOnMainQueue(^{
+-    [self->_surfacePresenter.mountingManager attachSurfaceToView:self.view
+-                                                       surfaceId:self->_surfaceHandler->getSurfaceId()];
++  // The buffered runtime still initiates start after the bundle has loaded.
++  // Only an unattached view needs a turn on the main queue.
++  dispatch_block_t start = ^{
+     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
++      std::lock_guard<std::mutex> lock(self->_surfaceMutex);
++      if (generation != self->_surfaceLifecycleGeneration ||
++          self->_surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
++        return;
++      }
+       self->_surfaceHandler->start();
+-      [self _propagateStageChange];
+-
++      // Stop must not destroy the shadow tree before the animation driver uses it.
+       [self->_surfacePresenter setupAnimationDriverWithSurfaceHandler:*self->_surfaceHandler];
++      [self _propagateStageChange];
+     });
+-  });
++  };
++  if (attached) {
++    start();
++  } else {
++    RCTExecuteOnMainQueue(^{
++      std::lock_guard<std::mutex> lock(self->_surfaceMutex);
++      if (generation != self->_surfaceLifecycleGeneration) {
++        return;
++      }
++      [self _attachSurfaceView];
++      start();
++    });
++  }
+ }
+
+ - (void)stop
+ {
+-  std::lock_guard<std::mutex> lock(_surfaceMutex);
+-
+-  if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Running) {
+-    return;
++  NSUInteger generation;
++  {
++    std::lock_guard<std::mutex> lock(_surfaceMutex);
++    // Cancel queued starts even if the surface has not reached Running yet.
++    generation = ++_surfaceLifecycleGeneration;
++    if (_surfaceHandler->getStatus() == SurfaceHandler::Status::Running) {
++      _surfaceHandler->stop();
++      [self _propagateStageChange];
++    }
+   }
+
+-  _surfaceHandler->stop();
+-  [self _propagateStageChange];
+-
+   RCTExecuteOnMainQueue(^{
+-    [self->_surfacePresenter.mountingManager detachSurfaceFromView:self.view
++    std::lock_guard<std::mutex> lock(self->_surfaceMutex);
++    // A later start owns the view now; an older stop must not detach it.
++    if (generation != self->_surfaceLifecycleGeneration || !self->_surfaceViewAttached) {
++      return;
++    }
++    self->_surfaceViewAttached = NO;
++    [self->_surfacePresenter.mountingManager detachSurfaceFromView:self->_view
+                                                          surfaceId:self->_surfaceHandler->getSurfaceId()];
+   });
+diff --git a/React/Views/RCTViewKeyboardEvent.m b/React/Views/RCTViewKeyboardEvent.m
+--- a/React/Views/RCTViewKeyboardEvent.m
++++ b/React/Views/RCTViewKeyboardEvent.m
+@@ -96,6 +96,6 @@
+ + (instancetype)keyEventFromEvent:(NSEvent *)event reactTag:(NSNumber *)reactTag
+ {
+-  // Ignore "dead keys" (key press that waits for another key to make a character)
+-  if (!event.charactersIgnoringModifiers.length) {
++  // Untagged native subviews cannot emit React events. Ignore dead keys too.
++  if (reactTag == nil || !event.charactersIgnoringModifiers.length) {
+     return nil;
+   }
+diff --git a/React/Views/RCTView.m b/React/Views/RCTView.m
+--- a/React/Views/RCTView.m
++++ b/React/Views/RCTView.m
+@@ -1761,5 +1761,6 @@
+   NSNumber *emitted = objc_getAssociatedObject(event, &kRCTViewKeyboardEventEmittedKey);
+   BOOL alreadyEmitted = [emitted boolValue];
+-  if (keyboardEvent && !alreadyEmitted) {
++  // Do not consume JS delivery when a native subview has no React target/dispatcher.
++  if (keyboardEvent != nil && _eventDispatcher != nil && !alreadyEmitted) {
+     [_eventDispatcher sendEvent:keyboardEvent];
+     objc_setAssociatedObject(event, &kRCTViewKeyboardEventEmittedKey, @(YES), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+--- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm
+@@ -354,7 +354,30 @@
+ }
+
++#if TARGET_OS_OSX // [macOS
++// iOS mirrors both the scroll view and its content in RTL, so offset 0 shows the content's right end.
++// AppKit scrolls NSClipView by bounds origin and routes clicks, wheel deltas and scroller drags
++// without layer transforms, so macOS flips nothing: Yoga already places RTL content. Instead the
++// visible region keeps its distance from the content's right end, as the mirrored iOS offset does,
++// and a scroll view that becomes RTL starts there (the RTL leading edge).
++static void RCTPreserveRTLRightEdge(RCTUIScrollView *scrollView, BOOL wasRTL, BOOL isRTL, void (^block)(void))
++{
++  CGFloat viewport = scrollView.frame.size.width;
++  CGFloat fromRight =
++      wasRTL && viewport > 0 ? fmax(scrollView.contentSize.width - viewport - scrollView.contentOffset.x, 0) : 0;
++  block();
++  if (!isRTL) {
++    return;
++  }
++  CGFloat x = fmax(scrollView.contentSize.width - scrollView.frame.size.width - fromRight, 0);
++  if (x != scrollView.contentOffset.x) {
++    scrollView.contentOffset = CGPointMake(x, scrollView.contentOffset.y);
++  }
++}
++#endif // macOS]
++
+ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
+            oldLayoutMetrics:(const LayoutMetrics &)oldLayoutMetrics
+ {
++#if !TARGET_OS_OSX // [macOS]
+   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+   if (layoutMetrics.layoutDirection != oldLayoutMetrics.layoutDirection) {
+@@ -364,8 +387,15 @@
+
+     _containerView.transform = transform;
+-#if !TARGET_OS_OSX // [macOS]
+     _scrollView.transform = transform;
+-#endif // [macOS]
+   }
++#else // [macOS
++  RCTPreserveRTLRightEdge(
++      _scrollView,
++      _layoutMetrics.layoutDirection == LayoutDirection::RightToLeft,
++      layoutMetrics.layoutDirection == LayoutDirection::RightToLeft,
++      ^{
++        [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
++      });
++#endif // macOS]
+ }
+
+@@ -555,4 +585,5 @@
+
+   _contentSize = contentSize;
++#if !TARGET_OS_OSX // [macOS]
+   _containerView.frame = CGRect{RCTCGPointFromPoint(data.contentBoundingRect.origin), contentSize};
+
+@@ -560,4 +591,15 @@
+     self->_scrollView.contentSize = contentSize;
+   }];
++#else // [macOS
++  // contentSize reads the container (document view) frame, so measure before resizing it.
++  CGRect containerFrame = CGRect{RCTCGPointFromPoint(data.contentBoundingRect.origin), contentSize};
++  BOOL isRTL = _layoutMetrics.layoutDirection == LayoutDirection::RightToLeft;
++  RCTPreserveRTLRightEdge(_scrollView, isRTL, isRTL, ^{
++    self->_containerView.frame = containerFrame;
++    [self _preserveContentOffsetIfNeededWithBlock:^{
++      self->_scrollView.contentSize = contentSize;
++    }];
++  });
++#endif // macOS]
+ }
+
+@@ -674,7 +716,9 @@
+   metrics.timestamp = CACurrentMediaTime();
+
++#if !TARGET_OS_OSX // [macOS] The unmirrored macOS offset already counts from the left edge.
+   if (_layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) {
+     metrics.contentOffset.x = metrics.contentSize.width - metrics.containerSize.width - metrics.contentOffset.x;
+   }
++#endif // [macOS]
+
+   return metrics;
+@@ -1168,8 +1212,10 @@
+ - (void)scrollToOffset:(CGPoint)offset animated:(BOOL)animated
+ {
++#if !TARGET_OS_OSX // [macOS] The unmirrored macOS offset already counts from the left edge.
+   if (_layoutMetrics.layoutDirection == LayoutDirection::RightToLeft) {
+     // Adjusting offset.x in right to left layout direction.
+     offset.x = self.contentSize.width - _scrollView.frame.size.width - offset.x;
+   }
++#endif // [macOS]
+
+   if (CGPointEqualToPoint(_scrollView.contentOffset, offset)) {
+diff --git a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
+--- a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
++++ b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
+@@ -208,5 +208,8 @@
+   NSMutableParagraphStyle *paragraphStyle = [NSMutableParagraphStyle new];
+   BOOL isParagraphStyleUsed = NO;
+-  if (textAttributes.alignment.has_value()) {
++  // [macOS] TextKit resolves NSTextAlignmentNatural from the user's language, not the Yoga layout direction,
++  // so natural ("auto" or unset) alignment is resolved here from the layout direction.
++  LayoutDirection layoutDirection = textAttributes.layoutDirection.value_or(LayoutDirection::Undefined);
++  if (textAttributes.alignment.has_value() || layoutDirection != LayoutDirection::Undefined) {
+     TextAlignment textAlignment = textAttributes.alignment.value_or(TextAlignment::Natural);
+     if (textAttributes.layoutDirection.value_or(LayoutDirection::LeftToRight) == LayoutDirection::RightToLeft) {
+@@ -217,4 +220,7 @@
+       }
+     }
++    if (textAlignment == TextAlignment::Natural && layoutDirection != LayoutDirection::Undefined) {
++      textAlignment = layoutDirection == LayoutDirection::RightToLeft ? TextAlignment::Right : TextAlignment::Left;
++    }
+
+     paragraphStyle.alignment = RCTNSTextAlignmentFromTextAlignment(textAlignment);
+diff --git a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+--- a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
++++ b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
+@@ -49,4 +49,48 @@
+ using namespace facebook::react;
+
++// [Spark] TextKit resolves natural alignment from the user's language, not the Yoga layout direction, so a TextInput
++// whose textAlign is natural ("auto" or unset) aligns every paragraph, and the placeholder through the default
++// attributes, to the leading edge of its layout direction. An explicit textAlign is unchanged.
++static std::optional<NSTextAlignment> RCTSparkNaturalAlignment(const TextInputProps &props, LayoutDirection direction)
++{
++  if (props.textAttributes.alignment.value_or(TextAlignment::Natural) != TextAlignment::Natural ||
++      direction == LayoutDirection::Undefined) {
++    return std::nullopt;
++  }
++  return direction == LayoutDirection::RightToLeft ? NSTextAlignmentRight : NSTextAlignmentLeft;
++}
++static NSParagraphStyle *RCTSparkAlignedParagraphStyle(NSParagraphStyle *style, NSTextAlignment alignment)
++{
++  NSMutableParagraphStyle *aligned = [(style ?: NSParagraphStyle.defaultParagraphStyle) mutableCopy];
++  aligned.alignment = alignment;
++  return aligned;
++}
++static NSMutableDictionary<NSAttributedStringKey, id> *RCTSparkAlignNaturalAttributes(
++    NSDictionary<NSAttributedStringKey, id> *attributes, const TextInputProps &props, LayoutDirection direction)
++{
++  NSMutableDictionary<NSAttributedStringKey, id> *aligned = [attributes mutableCopy];
++  if (auto alignment = RCTSparkNaturalAlignment(props, direction)) {
++    aligned[NSParagraphStyleAttributeName] = RCTSparkAlignedParagraphStyle(attributes[NSParagraphStyleAttributeName], *alignment);
++  }
++  return aligned;
++}
++static NSAttributedString *RCTSparkAlignNaturalText(NSAttributedString *text, const TextInputProps &props, LayoutDirection direction)
++{
++  auto alignment = RCTSparkNaturalAlignment(props, direction);
++  if (!alignment || text.length == 0) {
++    return text;
++  }
++  NSMutableAttributedString *aligned = [text mutableCopy];
++  [text enumerateAttribute:NSParagraphStyleAttributeName
++                   inRange:NSMakeRange(0, text.length)
++                   options:0
++                usingBlock:^(NSParagraphStyle *style, NSRange range, BOOL *stop) {
++                  [aligned addAttribute:NSParagraphStyleAttributeName
++                                  value:RCTSparkAlignedParagraphStyle(style, *alignment)
++                                  range:range];
++                }];
++  return aligned;
++}
++
+ #if !TARGET_OS_OSX // [macOS]
+ @interface RCTTextInputComponentView () <
+@@ -179,6 +223,8 @@
+ {
+   const auto &props = static_cast<const TextInputProps &>(*_props);
+-  NSMutableDictionary<NSAttributedStringKey, id> *attrs =
+-      RCTNSTextAttributesFromTextAttributes(props.getEffectiveTextAttributes(RCTFontSizeMultiplier()));
++  NSMutableDictionary<NSAttributedStringKey, id> *attrs = RCTSparkAlignNaturalAttributes( // [Spark]
++      RCTNSTextAttributesFromTextAttributes(props.getEffectiveTextAttributes(RCTFontSizeMultiplier())),
++      props,
++      _layoutMetrics.layoutDirection);
+
+   _backedTextInputView.defaultTextAttributes = attrs;
+@@ -433,5 +479,6 @@
+     defaultAttributes[RCTAttributedStringEventEmitterKey] =
+         _backedTextInputView.defaultTextAttributes[RCTAttributedStringEventEmitterKey];
+-    _backedTextInputView.defaultTextAttributes = defaultAttributes;
++    _backedTextInputView.defaultTextAttributes = RCTSparkAlignNaturalAttributes( // [Spark]
++        defaultAttributes, newTextInputProps, _layoutMetrics.layoutDirection);
+   }
+
+@@ -516,4 +563,15 @@
+   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:oldLayoutMetrics];
+
++  // [Spark] Natural alignment follows the layout direction, so realign the text and placeholder when it changes.
++  if (layoutMetrics.layoutDirection != oldLayoutMetrics.layoutDirection) {
++    _backedTextInputView.defaultTextAttributes = RCTSparkAlignNaturalAttributes(
++        _backedTextInputView.defaultTextAttributes,
++        static_cast<const TextInputProps &>(*_props),
++        layoutMetrics.layoutDirection);
++    _comingFromJS = YES;
++    [self _setAttributedString:_backedTextInputView.attributedText];
++    _comingFromJS = NO;
++  }
++
+ #if TARGET_OS_OSX // [macOS
+   _backedTextInputView.pointScaleFactor = layoutMetrics.pointScaleFactor;
+@@ -1274,4 +1332,6 @@
+ - (void)_setAttributedString:(NSAttributedString *)attributedString
+ {
++  attributedString = RCTSparkAlignNaturalText( // [Spark]
++      attributedString, static_cast<const TextInputProps &>(*_props), _layoutMetrics.layoutDirection);
+ #if TARGET_OS_OSX // [macOS
+   // When the text view displays temporary content (e.g. completions, accents), do not update the attributed string.
+diff --git a/Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m b/Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m
+--- a/Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m
++++ b/Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m
+@@ -102,3 +102,17 @@
+
+ #pragma mark -
++#pragma mark Accessibility
++
++// [Spark] The text view is the accessibility element, so the label React Native sets here describes it.
++- (void)setAccessibilityLabel:(NSString *)accessibilityLabel
++{
++  _forwardingTextView.accessibilityLabel = accessibilityLabel;
++}
++
++- (NSString *)accessibilityLabel
++{
++  return _forwardingTextView.accessibilityLabel;
++}
++
++#pragma mark -
+ #pragma mark First Responder forwarding

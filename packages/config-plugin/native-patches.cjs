@@ -172,12 +172,9 @@ function nativePatchInventory(sparkFile, hasCamera) {
   return { pins, patchesRoot: source?.directory ?? patchesRoot, source };
 }
 
-// Applies Spark's patch together with its fixes for the installed version, or without them where they don't fit. An
-// app's own patch often is the same fix, so it wins over them.
-function withFixes(text, fix, apply, skipped) {
-  if (!fix) return apply(text);
-  try { return apply((text ?? "") + fix); }
-  catch { skipped?.(); return apply(text); }
+// A conflict must stop preparation before any files in this package change.
+function withFixes(text, fix) {
+  return fix ? (text ?? "") + fix : text;
 }
 
 // Use the same file checks as preparation, but never write patches or receipts into node_modules.
@@ -216,16 +213,17 @@ function appPatchIssues(root) {
       ? selectPatch(inventory.source.registry.libraries[name], manifest.version, inventory.source.sparkVersion) : inventory?.pins[name];
     const pin = candidate?.version === manifest.version ? candidate : undefined;
     // Package-manager patches on other libraries remain the package manager's responsibility.
-    if (own.thirdParty && !pin) continue;
+    if (own.thirdParty && !pin && !fixes[name]?.[manifest.version]) continue;
     const packageRoot = fs.realpathSync(path.dirname(file));
     const enabled = app.spark?.patches?.[name] !== false, kept = file => fs.existsSync(path.join(packageRoot, file)) ? fs.readFileSync(path.join(packageRoot, file), "utf8") : undefined;
     const text = pin && (inventory.source ? readPatch(inventory.source, pin) : fs.readFileSync(path.join(inventory.patchesRoot, pin.patch))).toString("utf8");
     try {
-      withFixes(text, enabled ? fixes[name]?.[manifest.version] : undefined, spark => layerPatches(packageRoot, name, [
+      const spark = withFixes(text, enabled ? fixes[name]?.[manifest.version] : undefined);
+      layerPatches(packageRoot, name, [
         { text: spark, applied: kept(".spark-base.patch"), apply: enabled && !!spark, error: relative => `${own.file} conflicts with Spark's ${name} patch at ${relative}.` },
         { text: own.bytes.toString("utf8"), applied: kept(".spark-app.patch"), apply: true,
           error: relative => `${own.file} ${enabled && pin ? `conflicts with Spark's ${name} patch` : "cannot apply"} at ${relative}.` },
-      ], { dryRun: true }));
+      ], { dryRun: true });
     } catch (error) { issues.push(`${error.message}\n  Fix: ${redo}`); }
   }
   return issues;
@@ -335,17 +333,15 @@ function prepareNativePatches(root, installed = []) {
   const layerSpark = (packageRoot, name, version, text, enabled, own, error) => {
     const kept = path.join(packageRoot, ".spark-base.patch");
     const applied = fs.existsSync(kept) ? fs.readFileSync(kept, "utf8") : undefined;
-    return withFixes(text, enabled ? fixes[name]?.[version] : undefined, spark => {
-      const apply = enabled && spark !== undefined;
-      // Without Spark's patch, a package manager's patch stays the package manager's.
-      if (!apply && applied === undefined && text === undefined && own?.thirdParty) return;
-      layerApp(packageRoot, name, { text: spark, applied, apply, error }, own,
-        relative => `Cannot apply ${own.file} to ${relative}${apply ? " on top of Spark's patch" : ""}. Redo it with spark patch ${name}.`);
-      if (!apply) return void fs.rmSync(kept, { force: true });
-      fs.writeFileSync(kept, spark);
-      return spark;
-    }, () => warnOnce(own ? `${own.file} changes the same lines as Spark's fixes for ${name}@${version}, so Spark leaves its fixes out. Remove from ${own.file} what Spark fixes.`
-      : `Spark's fixes for ${name}@${version} don't fit the installed copy, perhaps because another patch changes it, so Spark leaves them out.`));
+    const spark = withFixes(text, enabled ? fixes[name]?.[version] : undefined);
+    const apply = enabled && spark !== undefined;
+    // Without Spark's patch, a package manager's patch stays the package manager's.
+    if (!apply && applied === undefined && text === undefined && own?.thirdParty) return;
+    layerApp(packageRoot, name, { text: spark, applied, apply, error }, own,
+      relative => `Cannot apply ${own.file} to ${relative}${apply ? " on top of Spark's patch" : ""}. Redo it with spark patch ${name}.`);
+    if (!apply) return void fs.rmSync(kept, { force: true });
+    fs.writeFileSync(kept, spark);
+    return spark;
   };
   const layered = new Set(), skipped = new Set();
   const queue = [appRequire, createRequire(sparkFile)].map(req => ({ req, optionalOnly: false }));
@@ -497,4 +493,18 @@ function patchExpoComputerName(expo) {
   fs.renameSync(temporary, file);
 }
 
-module.exports = { guardWindowsConfig, onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };
+// These ABI and platform adaptations are required only when building that platform.
+// Use the same conflict checks and hardlink-safe writes as app and optional patches.
+function applyRequiredPatch(root, name, version) {
+  const file = resolveManifest(createRequire(path.join(root, "package.json")), name);
+  if (!file || readManifest(file).version !== version) throw new Error(`Spark requires ${name}@${version} for this native build.`);
+  const folder = path.dirname(file);
+  const text = fs.readFileSync(path.join(__dirname, "required", `${name}@${version}.patch`), "utf8");
+  const receipt = path.join(folder, ".spark-required.patch");
+  const applied = fs.existsSync(receipt) ? fs.readFileSync(receipt, "utf8") : undefined;
+  layerPatches(folder, name, [{ text, applied, apply: true,
+    error: relative => `${name}@${version} source changed at ${relative}. Restore the pinned sources and retry.` }]);
+  if (text !== applied) fs.writeFileSync(receipt, text);
+}
+
+module.exports = { applyRequiredPatch, guardWindowsConfig, onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };

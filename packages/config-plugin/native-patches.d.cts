@@ -11,3 +11,5 @@ export function resolveManifest(req: NodeJS.Require, name: string): string;
 export function withoutReceipt(manifest: string): string;
 export function appPatchIssues(root: string): string[];
 export function onPatchWrite(listener: (() => void) | undefined): void;
+
+export function applyRequiredPatch(root: string, name: string, version: string): void;

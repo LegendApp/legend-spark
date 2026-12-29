@@ -80,7 +80,7 @@ Version-matched copy of the integration table for this Spark release. Import eac
 
 ## Library fixes
 
-Spark also carries fixes, mostly for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If it changes the same lines, as one with the same fix does, the app's patch wins: Spark leaves its fixes for that library out and says so.
+Spark also carries fixes, mostly for libraries that work without a patch, in `patches/fixes/<name>@<version>.patch`. They come with the installed Spark, not from the registry, and apply only to exactly that version, also when another library brings it along; other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If patches conflict, preparation stops. Rebase the app patch on Spark’s changes or explicitly disable Spark’s optional fixes for that package.
 
 | Library | What Spark fixes |
 | --- | --- |

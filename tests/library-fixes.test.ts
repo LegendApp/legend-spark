@@ -82,7 +82,7 @@ test("spark.patches turns fixes off and takes them out again", () => {
   expect(receipt(lib)).toBeUndefined();
 });
 
-test("an app's patch goes on top of the fixes, and wins where it changes the same lines", () => {
+test("an app's patch goes on top of the fixes, and conflicting changes stop preparation", () => {
   fixture();
   prepareNativePatches(root);
   write("patches/@scope+lib@1.0.0.patch", diff(fixed, fixed.replace("twelve", "app")));
@@ -93,12 +93,11 @@ test("an app's patch goes on top of the fixes, and wins where it changes the sam
   for (const [name, directory] of [["@scope+lib", lib], ["ported", "node_modules/ported"]]) {
     const base = name === "ported" ? ported : upstream, own = base.replace("one", "ONE").replace("two", "app");
     write(`patches/${name}@1.0.0.patch`, diff(base, own));
-    expect(appPatchIssues(root)).toEqual([]);
-    prepareNativePatches(root);
-    expect(native(directory)).toBe(own);
-    expect(warn).toHaveBeenLastCalledWith(expect.stringContaining(`patches/${name}@1.0.0.patch changes the same lines as Spark's fixes`));
-    prepareNativePatches(root);
-    expect(native(directory)).toBe(own);
+    const before = native(directory);
+    expect(appPatchIssues(root).length).toBeGreaterThan(0);
+    expect(() => prepareNativePatches(root)).toThrow(name);
+    expect(native(directory)).toBe(before);
+    rmSync(path.join(root, `patches/${name}@1.0.0.patch`));
   }
   rmSync(path.join(root, "patches"), { recursive: true });
   app({ dependencies: { "@legendapp/spark": "1.0.0", host: "1.0.0", ported: "1.0.0", "@scope/lib": "1.0.0" } });
@@ -106,16 +105,27 @@ test("an app's patch goes on top of the fixes, and wins where it changes the sam
   expect(native(lib)).toBe(fixed);
 });
 
-test("a package manager's patch with the same fix is left alone", () => {
+test("a conflicting package manager patch needs an explicit opt-out", () => {
   fixture();
   const own = fixed.replace("two", "app");
   write("patches/lib.patch", diff(upstream, own));
   app({ patchedDependencies: { "@scope/lib@1.0.0": "patches/lib.patch" } });
   write(`${lib}/Native.mm`, own);
+  expect(() => prepareNativePatches(root)).toThrow("@scope/lib");
+  expect(native(lib)).toBe(own);
+  app({ patchedDependencies: { "@scope/lib@1.0.0": "patches/lib.patch" }, spark: { patches: { "@scope/lib": false } } });
   prepareNativePatches(root);
   expect(native(lib)).toBe(own);
   expect(receipt(lib)).toBeUndefined();
   expect(appPatchIssues(root)).toEqual([]);
+});
+
+test("unexpected drift in an installed package stops preparation", () => {
+  fixture();
+  write(`${lib}/Native.mm`, "unrecognized source");
+  expect(() => prepareNativePatches(root)).toThrow("Native.mm");
+  expect(native(lib)).toBe("unrecognized source");
+  expect(receipt(lib)).toBeUndefined();
 });
 
 test("every bundled fix is named after its library and fits the installed copy", () => {
