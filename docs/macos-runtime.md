@@ -46,14 +46,14 @@ display, data and launch path. These are internal experiments, not supported API
 - `-SparkCacheParagraphs 1` retains the drawing graph of each nonselectable,
   unlimited-line paragraph until a props, state, layout or recycling update.
 - `-SparkMainThreadScroll 1` disables responsive scrolling across Fabric scroll
-  views. This is the control for both pacing experiments.
+  views. Use it alone as the main-thread control.
 - `-SparkPaceScrollViews 1` includes main-thread scrolling and paces precise
   vertical gestures in ordinary Fabric ScrollViews. It requires no list package.
   Add `-SparkKeepCoalescing 1` to isolate the queue. See [results](#ordinary-scrollviews).
-- For the Legend List experiment use `-SparkMainThreadScroll 1` and copy both
+- For [Legend List](#legend-list), copy both
   [adapter and list patches](experiments/pacing/) into an isolated app's patches
   directory with the exact versions in their names, use synchronous scrolling,
-  rebuild and add `-SparkPacedScroll 1`. Keep custom patches for these dependencies
+  rebuild and pass `-SparkPaceScrollViews 1`. Keep custom patches for these dependencies
   separate or merge them first. Remove both files and rebuild to retire the experiment.
 
 A native TextKit probe on an M4 drew a two-line string with emoji 10,000 times
@@ -76,7 +76,8 @@ cross-display performance still need dedicated runs before enabling defaults.
 ## Ordinary ScrollViews
 
 In a rebuilt app, pass `-SparkPaceScrollViews 1` to the executable. Omit it
-to restore AppKit behavior. The separate Legend List switch takes precedence.
+to restore AppKit behavior. The older `-SparkPacedScroll 1` spelling enables the same queue.
+Replace any older adapter patch before testing. Never run two wheel queues.
 The first event follows the usual responder chain. If a second delta arrives
 before AppKit proposes a clip position, Spark queues it until the proposal
 or a one-refresh timeout. A local monitor avoids overriding `scrollWheel:`,
@@ -125,3 +126,48 @@ responders, simultaneous windows and variable refresh. Recheck the cost at
 ordinary speeds and isolate whether disabling coalescing alone suffices.
 Retire the patch when stock scrolling matches the difficult timings without
 a process-wide policy change.
+
+## Legend List
+
+Spark owns the wheel queue and mouse coalescing. The optional synchronous
+adapter checks mounted rows, holds uncovered destinations and requests a
+refill around the observed position before coasting. Legend List handles
+that refill. The adapter can read the in-flight wheel and queued terminal
+event through optional native selectors. It falls back to AppKit's current
+event without Spark.
+
+Acknowledge a clip proposal **before** deciding whether coverage permits the
+move. Waiting until AppKit applied the move left 18 gaps over 25 ms in one
+single-message pass and 47 in the early-release test. The revised code
+acknowledges held proposals too and drains the queue asynchronously on the
+main queue. The release check runs first.
+
+### Matched Messages replay
+
+We compared the original adapter against Spark pacing in isolated arm64
+Release copies of Messages on an M4 at 60 Hz. Both used the same Hermes
+bundle, synchronous scrolling, ordinary React Native Text and Messages'
+RN macOS 0.83.0 runtime. The candidate relinked Spark's 0.83.2 scroll view
+and the reduced adapter while preserving Messages' unrelated header changes.
+The standalone adapter patch also compiled against the 0.2.3 source.
+This isolates the pacing change from a full runtime upgrade.
+
+Each item size ran twice in opposite app and timing orders. Each pass used
+eight settled three-second gestures at 12,000 points/s, both directions at
+the four timings above. The separate single-message stress pass advanced
+the terminal event by 5 ms.
+
+| Messages per item | Queue owner | Moving FPS | Gaps over 25 ms | Median onset | CPU |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1 | Original adapter | 59.17 | 2 | 45.20 ms | 32.19% |
+| 1 | Spark | 59.21 | 0 | 45.08 ms | 32.14% |
+| 6 | Original adapter | 59.23 | 0 | 45.25 ms | 32.11% |
+| 6 | Spark | 59.25 | 0 | 45.42 ms | 32.02% |
+| 1, early release | Original adapter | 59.12 | 1 | 45.57 ms | 32.30% |
+| 1, early release | Spark | 59.17 | 0 | 45.54 ms | 31.99% |
+
+Neither variant showed blank or low-ink samples during input or deceleration.
+Neither paused across the early release. Treat these as comparable results,
+with no demonstrated speed advantage. Keep the switch opt-in pending physical
+trackpad, cancellation and variable-refresh tests. For an upstream proposal,
+separate AppKit input handling from the adapter's coverage decisions.

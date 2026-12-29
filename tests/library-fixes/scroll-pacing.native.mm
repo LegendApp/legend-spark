@@ -66,28 +66,38 @@ int main() {
   // Hold the second movement and end until the clip responds or times out.
   Input *a = send(NSEventPhaseBegan), *b = send(NSEventPhaseChanged), *c = send(NSEventPhaseEnded);
   assert(!enabled && view.seen.count == 1);
+  assert([view sparkScrollWheelForClip] == a && ![view sparkQueuedScrollEnd]);
   [view scrollClipView:view.contentView toPoint:NSZeroPoint];
   wait(.06);
   assert((enabled && [view.seen isEqual:@[a,b,c]]));
+  Input *last = send(NSEventPhaseBegan);
+  Input *cancel = send(NSEventPhaseCancelled);
+  assert([view sparkScrollWheelForClip] == last && [view sparkQueuedScrollEnd] == cancel);
+  // A list can acknowledge the proposal while it waits for row coverage.
+  [view sparkAcknowledgeScrollWheel];
+  assert(![view sparkScrollWheelForClip] && [view sparkQueuedScrollEnd] == cancel);
+  wait(.06);
+  assert(enabled && ![view sparkQueuedScrollEnd] && view.seen.lastObject == cancel);
+  [view.seen removeAllObjects];
   send(NSEventPhaseBegan);
   send(NSEventPhaseChanged);
   send(NSEventPhaseCancelled);
   wait(.08);
-  assert(enabled && view.seen.count == 6);
+  assert(enabled && view.seen.count == 3);
   send(NSEventPhaseBegan);
   wait(.18);
   assert(enabled && !sparkWheelOwner);
   send(NSEventPhaseBegan);
   send(NSEventPhaseChanged);
   [NSNotificationCenter.defaultCenter postNotificationName:NSWindowDidResignKeyNotification object:view.window];
-  assert(enabled && view.seen.count == 9);
+  assert(enabled && view.seen.count == 6);
   // Detaching must preserve an existing process policy.
   enabled = NO;
   send(NSEventPhaseBegan);
   send(NSEventPhaseChanged);
   [view viewWillMoveToWindow:nil];
   wait(.06);
-  assert(!enabled && !sparkWheelOwner && view.seen.count == 11);
+  assert(!enabled && !sparkWheelOwner && view.seen.count == 8);
   puts("Wheel pacing passed");
  }
 }

@@ -293,25 +293,25 @@ index fc31be4..fa45e24 100644
    _bridge = nil;
    _timingDelegate = nil;
 diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
-index 8c14f01..bb5be37 100644
+index 8c14f01..0dd2c3c 100644
 --- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
 +++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
-@@ -17,2 +17,8 @@
+@@ -17,2 +17,8 @@ @implementation RCTEnhancedScrollView {
    BOOL _isSetContentOffsetDisabled;
 +#if TARGET_OS_OSX
 +  NSMutableArray<NSEvent *> *_sparkQueue;
 +  NSTimer *_sparkExpiry;
-+  BOOL _sparkPending;
++  NSEvent *_sparkPending;
 +  BOOL _sparkRestoreCoalescing;
 +#endif
  }
-@@ -30,2 +36,137 @@
+@@ -30,2 +36,159 @@ + (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key
  
 +#if TARGET_OS_OSX
 +static BOOL SparkPacesScrollViews()
 +{
-+  static const BOOL enabled = [NSUserDefaults.standardUserDefaults boolForKey:@"SparkPaceScrollViews"] &&
-+      ![NSUserDefaults.standardUserDefaults boolForKey:@"SparkPacedScroll"];
++  static const BOOL enabled = [NSUserDefaults.standardUserDefaults boolForKey:@"SparkPaceScrollViews"] ||
++      [NSUserDefaults.standardUserDefaults boolForKey:@"SparkPacedScroll"];
 +  return enabled;
 +}
 +
@@ -325,6 +325,20 @@ index 8c14f01..bb5be37 100644
 +  return [super isCompatibleWithResponsiveScrolling];
 +}
 +
++// A synchronous scroller may need the event that caused this proposal.
++// NSApp.currentEvent can already be the next queued wheel.
++- (NSEvent *)sparkScrollWheelForClip
++{
++  return _sparkQueue ? _sparkPending : NSApp.currentEvent;
++}
++
++- (NSEvent *)sparkQueuedScrollEnd
++{
++  NSEvent *last = _sparkQueue.firstObject;
++  return _sparkQueue.count == 1 &&
++      (last.phase & (NSEventPhaseEnded | NSEventPhaseCancelled)) ? last : nil;
++}
++
 +- (void)sparkFinishWheel
 +{
 +  if (!_sparkQueue) return;
@@ -335,7 +349,7 @@ index 8c14f01..bb5be37 100644
 +  if (_sparkRestoreCoalescing) NSEvent.mouseCoalescingEnabled = YES;
 +  NSArray<NSEvent *> *remaining = _sparkQueue;
 +  _sparkQueue = nil;
-+  _sparkPending = NO;
++  _sparkPending = nil;
 +  for (NSEvent *event in remaining) [self scrollWheel:event];
 +}
 +
@@ -356,9 +370,9 @@ index 8c14f01..bb5be37 100644
 +  if (!first) return;
 +  // At an edge, AppKit might never move the clip. Bound the wait to one refresh.
 +  int64_t delay = deadline ? NSEC_PER_SEC / (self.window.screen.maximumFramesPerSecond ?: 60) : 0;
-+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay), dispatch_get_main_queue(), ^{
++  dispatch_block_t flush = ^{
 +    if (self->_sparkQueue.firstObject != first) return;
-+    self->_sparkPending = NO;
++    self->_sparkPending = nil;
 +    while (self->_sparkQueue.count) {
 +      NSEvent *event = self->_sparkQueue.firstObject;
 +      if (event.momentumPhase || (event.phase & (NSEventPhaseEnded | NSEventPhaseCancelled))) {
@@ -367,19 +381,27 @@ index 8c14f01..bb5be37 100644
 +        return;
 +      }
 +      [self->_sparkQueue removeObjectAtIndex:0];
-+      if (event.scrollingDeltaY) self->_sparkPending = YES;
++      if (event.scrollingDeltaY) self->_sparkPending = event;
 +      [self scrollWheel:event];
 +    }
-+  });
++  };
++  if (deadline) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay), dispatch_get_main_queue(), flush);
++  else dispatch_async(dispatch_get_main_queue(), flush);
++}
++
++// Coverage checks can hold a proposal before AppKit ever applies it.
++- (void)sparkAcknowledgeScrollWheel
++{
++  if (_sparkPending) {
++    _sparkPending = nil;
++    [self sparkScheduleWheel:NO];
++  }
 +}
 +
 +- (void)scrollClipView:(NSClipView *)clip toPoint:(NSPoint)point
 +{
++  if (clip == self.contentView) [self sparkAcknowledgeScrollWheel];
 +  [super scrollClipView:clip toPoint:point];
-+  if (_sparkPending && clip == self.contentView) {
-+    _sparkPending = NO;
-+    [self sparkScheduleWheel:NO];
-+  }
 +}
 +
 +- (NSEvent *)sparkPaceWheel:(NSEvent *)event
@@ -415,7 +437,7 @@ index 8c14f01..bb5be37 100644
 +    } else if (ending) {
 +      [self sparkFinishWheel];
 +    } else if (event.scrollingDeltaY) {
-+      _sparkPending = YES;
++      _sparkPending = event;
 +    }
 +  }
 +  return event;
@@ -443,7 +465,7 @@ index 8c14f01..bb5be37 100644
 +#endif
 +
  - (instancetype)initWithFrame:(CGRect)frame
-@@ -33,2 +174,5 @@
+@@ -33,2 +196,5 @@ - (instancetype)initWithFrame:(CGRect)frame
    if (self = [super initWithFrame:frame]) {
 +#if TARGET_OS_OSX
 +    if (SparkPacesScrollViews()) SparkInstallWheelMonitor();
