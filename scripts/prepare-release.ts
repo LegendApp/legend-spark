@@ -4,7 +4,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync 
 import path from "node:path";
 import { run } from "../packages/cli/src/commands.ts";
 import { readRuntime } from "../packages/cli/src/local.ts";
-import { assertNoHomeFolder } from "../packages/cli/src/private-paths.ts";
+import { assertNoHomeFolder } from "./private-paths.ts";
 import { readJson, VERSION, writeJson } from "../packages/cli/src/project.ts";
 import { releaseBase, validateRelease, type ReleaseAsset, type ReleaseManifest } from "../packages/cli/src/release.ts";
 import { packSpark } from "./pack-spark.ts";

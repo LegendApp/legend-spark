@@ -4,7 +4,7 @@
 
 - patches: Spark fixes the exact versions it uses of React Native macOS, Worklets, Lottie and Enriched Markdown. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).
 - cli: Every macOS build checks Spark's edits of React Native macOS and Expo by the files' contents, so a reinstall can't drop them. A change in any patched file rebuilds the app.
-- [Behavior change] cli: `spark package` stops before signing if a file in the app names your home folder, except where `CI` is set. Release and Runner builds use relative source paths, and Spark's own archives no longer contain any of the packager's folders.
+- cli: Release and Runner builds use relative source paths. Spark checks its own distribution archives for local paths.
 - [Behavior change] app: Windows asks the quit guards before a sign-out or shutdown, and waits up to ten minutes for a close or quit guard. An app whose hidden main window has no visible window left quits with its last window.
 - app: Files on Windows network paths open. An open request that can't be read is skipped and logged instead of blocking the others.
 - files: `listEntries`, `stat` identities, `trash({ expectedIdentity })` and recursive watches of missing folders work on Windows. There a recursive watch no longer reports changes beside its folder, paths may be longer than 260 characters, junctions are links, locked files can be described, and a file in use rejects with `E_BUSY`.

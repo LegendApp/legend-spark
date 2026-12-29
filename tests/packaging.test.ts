@@ -203,14 +203,11 @@ function harness(arch: "arm64" | "x64" = "arm64", binaryArch = arch === "x64" ? 
   return { root, source, map, state, dependencies, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
-test("an app that names the builder's home folder is not signed, except on a build service", async () => {
+test("a bundled resource containing a local path does not block app packaging", async () => {
   const h = harness();
   try {
     writeFileSync(path.join(h.source, "Contents/Resources/library.txt"), `${os.homedir()}/project/library.cpp`);
     vi.stubEnv("CI", "");
-    await expect(packageApp(h.root, { waitMs: 0 }, h.dependencies)).rejects.toThrow("Contents/Resources/library.txt");
-    expect(h.state.calls.some(args => args[0] === "codesign" || args[1] === "notarytool")).toBe(false);
-    vi.stubEnv("CI", "true");
     expect((await packageApp(h.root, { waitMs: 0 }, h.dependencies)).pending).toBe(true);
   } finally { vi.unstubAllEnvs(); h.cleanup(); }
 });

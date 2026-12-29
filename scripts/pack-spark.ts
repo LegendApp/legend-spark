@@ -3,7 +3,7 @@ import { validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
 // @ts-ignore JavaScript build utility shared with the Node launcher.
 import { buildCLI } from "./build-node.mjs";
-import { assertNoHomeFolder } from "../packages/cli/src/private-paths.ts";
+import { assertNoHomeFolder } from "./private-paths.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { macOSSourcePathSettings } from "../packages/cli/src/macos-release.ts";
-import { assertNoHomeFolder, filesNamingHome } from "../packages/cli/src/private-paths.ts";
+import { assertNoHomeFolder, filesNamingHome } from "../scripts/private-paths.ts";
 
 const home = "/Users/sam";
 let root: string;

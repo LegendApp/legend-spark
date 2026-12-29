@@ -8,7 +8,6 @@ import { build } from "./build.ts";
 import { credentials, notaryAuth, type Runner, type SigningCredentials } from "./credentials.ts";
 import { run } from "./commands.ts";
 import { releaseAppExpectation, signApp, signingOrder, validateApp } from "./signing.ts";
-import { assertNoHomeFolder } from "./private-paths.ts";
 import { digest, readAppConfig, readJson, stateFile, writeJson } from "./project.ts";
 
 function stageSourceMap(target: string, legacy: string, build: string, expectedHash: string, previousHash = expectedHash): string {
@@ -108,8 +107,6 @@ async function packageUnlocked(root: string, options: { force?: boolean; submiss
     const mapHash = releaseArtifacts && stageSourceMap(stagedMap, legacyMap, buildMap, releaseArtifacts.mapHash);
     // The Runner is a Debug build, whose debug information lists every object file of the machine that built it.
     if (options.runner) for (const file of signingOrder(app)) if (statSync(file).isFile()) await execute(root, ["strip", "-S", file], { capture: true });
-    // A build service's account is nobody's, and prebuilt libraries often come from the same one.
-    if (!process.env.CI) assertNoHomeFolder(app);
     await signApp(root, app, identity, entitlements, byPath, execute);
     await validateApp(root, app, identity, expected, false, execute);
     console.log("✓ Release app signed and verified");
