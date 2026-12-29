@@ -19,9 +19,7 @@ A merged PR alone does not establish availability on a stable branch.
 | Clipping | New RN macOS follow-up to [#2748](https://github.com/microsoft/react-native-macos/pull/2748). Remove the remaining synthesized property on RCTUIView so AppKit receives the request. | Toggle overflow, exercise shadow containers, clipped rounded children, outlying glyphs, transforms and recycling. Count offscreen draws separately from frame gaps. |
 | Timers | New RN macOS fix for the inverted hidden check and missing hide and unhide observers. | Visible and hidden startup, hide and show repeatedly, deactivate without hiding, reload and invalidate. Check intervals, animation frames and idle CPU. |
 | Clear backgrounds | Port [RN core #59207](https://github.com/react/react-native/pull/59207) to RN macOS. Compare native color identity to avoid resolving dynamic colors against one appearance. | Compare pixels for plain, nested, opaque, translucent, dynamic and selected text, inline attachments and truncation in both appearances. |
-| Dimensions | Request a stable backport of [#3142](https://github.com/microsoft/react-native-macos/pull/3142) and follow [#3244](https://github.com/microsoft/react-native-macos/pull/3244). Spark also refreshes on key-window changes and removes the observers on invalidation. | Resize, switch windows, open alerts, panels and sheets, hide and restore. Compare content bounds and initial dimensions. Retain the host's initial size only while the early path needs it. |
-| Early attachment | Discuss a host-controlled preparation API with RN macOS if additional apps benefit. Keep module selection and window policy in Spark. | Verify single attachment, cancelled starts, close before bundle load, reload, failed bundles, restored windows and multiple roots. Measure first window and first content separately on warm and fresh launches. |
-| Paragraph cache | Recheck after [RN core #59155](https://github.com/react/react-native/pull/59155) and [#60891](https://github.com/react/react-native/pull/60891). Propose only with incremental savings. | Exercise font, scale, content, appearance and size changes, recycling and long transcripts. Compare retained memory. |
+| Dimensions | Request a stable backport of [#3142](https://github.com/microsoft/react-native-macos/pull/3142) and follow [#3244](https://github.com/microsoft/react-native-macos/pull/3244). Spark also refreshes on key-window changes and removes the observers on invalidation. | Resize, switch windows, open alerts, panels and sheets, hide and restore. Compare content bounds and initial dimensions. |
 | Responsive scrolling | Discuss per-view control with RN macOS. Evaluate wheel sequencing separately from Legend List’s release refill. | Test 60 and 120 Hz, interrupted gestures, cancellation, momentum, reversals, nested lists, lost focus and restoration of process-wide mouse coalescing. |
 | Fabric commits | Reproduce lost layout events after a commit retry in RN core. Evaluate deferred setNativeProps mounting separately. | Run the competing commit test, check duplicate events and verify layout effects before presentation. |
 
@@ -50,47 +48,13 @@ A synchronous measurement on mount can cover the initial viewport. Later
 resizes and changes in child content still need event delivery. Verify this
 case when updating the renderer before removing the fix.
 
-## Opt-in comparisons
-
-Pass arguments directly to a rebuilt standalone macOS executable. Omit all
-arguments for the control. Run each pair in both orders, with the same bundle,
-display, data and launch path. These are internal experiments, not supported API.
-
-- `-SparkEarlyStart 1` prepares the root while the window is created. Use a fixed
-  initial size. Debug, threaded runtimes, test driver, safe mode, windowless,
-  autosave and frame restoration use ordinary startup.
-- `-SparkCacheParagraphs 1` retains the drawing graph of each nonselectable,
-  unlimited-line paragraph until a props, state, layout or recycling update.
+## Text drawing measurements
 
 A native TextKit probe on an M4 drew a two-line string with emoji 10,000 times
 into a bitmap, then repeated in reverse order. Stock clear attributes took
 212 and 202 ms, omitting the attribute took 79 and 79 ms, and skipping the
 drawing call took 75 and 75 ms. The bitmaps matched. This isolates repeated
 drawing on one layout graph. It does not measure application scroll performance.
-
-### Standalone app measurements
-
-The Kitchen Sink arm64 Release binary with a Hermes test bundle rendered 300
-48-point text rows in a 1000 × 668 viewport. A JS animation callback scrolled
-from 0 to 7200 points, back and down again over 4.8 seconds. Each launch enabled
-one switch. CPU time includes startup. Compare within each host.
-
-| Process CPU seconds | Control | Early start | Paragraph cache | Scroll preparation |
-| --- | ---: | ---: | ---: | ---: |
-| Big, left to right | 2.44 | 2.42 | 1.70 | 2.40 |
-| Dev, right to left | 2.87 | 3.03 | 2.62 | 3.29 |
-
-The first launch on each host included extra startup work. A reverse pass on Big
-overlapped a build and was discarded. All runs delivered 287–289 JS frame
-callbacks. These counts cannot establish display smoothness or blank areas.
-Paragraph reuse saved CPU on both hosts. Scroll preparation showed no
-consistent gain and was removed. Test on real wheel input before revisiting it.
-
-With frame restoration off, a separate warmup on Dev followed by control,
-early start, early start and control took 229, 193, 200 and 221 ms respectively
-from process launch to JS receiving the first list layout. This does not measure
-first visible content or a cold launch. Both remaining switches default to off.
-These measurements used the existing native binary before the retry fix.
 
 ## Verification on the 0.83.2 pin
 

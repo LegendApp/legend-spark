@@ -8,35 +8,17 @@ diff --git a/React/Fabric/Surface/RCTFabricSurface.mm b/React/Fabric/Surface/RCT
 +  BOOL _surfaceViewAttached;
 
    // Can be accessed from the main thread only.
-@@ -92,39 +94,87 @@
- #pragma mark - Life-cycle management
-
--- (void)start
-+// Call only on the main queue while holding _surfaceMutex.
-+- (void)_attachSurfaceView
+@@ -94,20 +96,33 @@
+ - (void)start
  {
-+  if (!_surfaceViewAttached) {
-+    [_surfacePresenter.mountingManager attachSurfaceToView:self.view surfaceId:_surfaceHandler->getSurfaceId()];
-+    _surfaceViewAttached = YES;
-+  }
-+}
-+
-+#if TARGET_OS_OSX
-+- (void)prepareViewForStart
-+{
-+  RCTAssertMainQueue();
-   std::lock_guard<std::mutex> lock(_surfaceMutex);
-+  if (_surfaceHandler->getStatus() == SurfaceHandler::Status::Registered) {
-+    [self _attachSurfaceView];
-+  }
-+}
-+#endif
-
+-  std::lock_guard<std::mutex> lock(_surfaceMutex);
+-
 -  if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Registered) {
 -    return;
-+- (void)start
-+{
-+  bool attached;
+-  }
+-
+-  // We need to register a root view component here synchronously because right after
+-  // we start a surface, it can initiate an update that can query the root component.
 +  NSUInteger generation;
 +  {
 +    std::lock_guard<std::mutex> lock(_surfaceMutex);
@@ -44,17 +26,20 @@ diff --git a/React/Fabric/Surface/RCTFabricSurface.mm b/React/Fabric/Surface/RCT
 +      return;
 +    }
 +    generation = ++_surfaceLifecycleGeneration;
-+    attached = _surfaceViewAttached;
-   }
-
--  // We need to register a root view component here synchronously because right after
--  // we start a surface, it can initiate an update that can query the root component.
--  RCTExecuteOnMainQueue(^{
++  }
++
+   RCTExecuteOnMainQueue(^{
 -    [self->_surfacePresenter.mountingManager attachSurfaceToView:self.view
 -                                                       surfaceId:self->_surfaceHandler->getSurfaceId()];
-+  // The buffered runtime still initiates start after the bundle has loaded.
-+  // Only an unattached view needs a turn on the main queue.
-+  dispatch_block_t start = ^{
++    std::lock_guard<std::mutex> lock(self->_surfaceMutex);
++    if (generation != self->_surfaceLifecycleGeneration) {
++      return;
++    }
++    if (!self->_surfaceViewAttached) {
++      [self->_surfacePresenter.mountingManager attachSurfaceToView:self.view
++                                                         surfaceId:self->_surfaceHandler->getSurfaceId()];
++      self->_surfaceViewAttached = YES;
++    }
      dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INTERACTIVE, 0), ^{
 +      std::lock_guard<std::mutex> lock(self->_surfaceMutex);
 +      if (generation != self->_surfaceLifecycleGeneration ||
@@ -62,34 +47,24 @@ diff --git a/React/Fabric/Surface/RCTFabricSurface.mm b/React/Fabric/Surface/RCT
 +        return;
 +      }
        self->_surfaceHandler->start();
--      [self _propagateStageChange];
--
 +      // Stop must not destroy the shadow tree before the animation driver uses it.
-       [self->_surfacePresenter setupAnimationDriverWithSurfaceHandler:*self->_surfaceHandler];
-+      [self _propagateStageChange];
++      [self->_surfacePresenter setupAnimationDriverWithSurfaceHandler:*self->_surfaceHandler];
+       [self _propagateStageChange];
+-
+-      [self->_surfacePresenter setupAnimationDriverWithSurfaceHandler:*self->_surfaceHandler];
      });
--  });
-+  };
-+  if (attached) {
-+    start();
-+  } else {
-+    RCTExecuteOnMainQueue(^{
-+      std::lock_guard<std::mutex> lock(self->_surfaceMutex);
-+      if (generation != self->_surfaceLifecycleGeneration) {
-+        return;
-+      }
-+      [self _attachSurfaceView];
-+      start();
-+    });
-+  }
- }
-
+   });
+@@ -116,15 +131,23 @@
  - (void)stop
  {
 -  std::lock_guard<std::mutex> lock(_surfaceMutex);
 -
 -  if (_surfaceHandler->getStatus() != SurfaceHandler::Status::Running) {
 -    return;
+-  }
+-
+-  _surfaceHandler->stop();
+-  [self _propagateStageChange];
 +  NSUInteger generation;
 +  {
 +    std::lock_guard<std::mutex> lock(_surfaceMutex);
@@ -99,11 +74,8 @@ diff --git a/React/Fabric/Surface/RCTFabricSurface.mm b/React/Fabric/Surface/RCT
 +      _surfaceHandler->stop();
 +      [self _propagateStageChange];
 +    }
-   }
++  }
 
--  _surfaceHandler->stop();
--  [self _propagateStageChange];
--
    RCTExecuteOnMainQueue(^{
 -    [self->_surfacePresenter.mountingManager detachSurfaceFromView:self.view
 +    std::lock_guard<std::mutex> lock(self->_surfaceMutex);

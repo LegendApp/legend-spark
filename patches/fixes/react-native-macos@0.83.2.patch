@@ -194,7 +194,7 @@ index 0bb5a4d..646ca7c 100644
  static NSDictionary *RCTExportedDimensions(CGFloat fontScale)
  {
    RCTAssertMainQueue();
-@@ -203,14 +257,19 @@ static BOOL RCTIsIPhoneNotched()
+@@ -203,14 +257,14 @@ static BOOL RCTIsIPhoneNotched()
  #else // [macOS
    NSScreen *mainScreen = NSScreen.mainScreen;
    CGSize screenSize = mainScreen.frame.size;
@@ -208,15 +208,10 @@ index 0bb5a4d..646ca7c 100644
  #else // [macOS
 -  CGSize windowSize = mainWindow ? mainWindow.frame.size : screenSize; //[macOS]
 +  CGSize windowSize = mainWindow ? [mainWindow contentRectForFrameRect:mainWindow.frame].size : screenSize;
-+  if (!mainWindow) {
-+    NSValue *initial = NSThread.currentThread.threadDictionary[@"SparkInitialWindowSize"];
-+    NSSize size = initial ? initial.sizeValue : NSZeroSize;
-+    if (size.width > 0 && size.height > 0) windowSize = size;
-+  }
  #endif // macOS]
  
  
-@@ -336,12 +395,34 @@ - (void)interfaceFrameDidChange
+@@ -336,12 +390,34 @@ - (void)interfaceFrameDidChange
    });
  }
  
@@ -304,85 +299,6 @@ index aa79196..275ee35 100644
  }
  #endif // macOS]
  
-diff --git a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm b/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
-index 098cb95..24fabc4 100644
---- a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
-+++ b/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
-@@ -58,6 +58,9 @@ static void RCTCancelTouchesForView(RCTPlatformView *view)
- // ParagraphTextView is an auxiliary view we set as contentView so the drawing
- // can happen on top of the layers manipulated by RCTViewComponentView (the parent view)
- @interface RCTParagraphTextView : RCTUIView // [macOS]
-+#if TARGET_OS_OSX
-+@property (nonatomic, strong) NSTextStorage *drawingStorage;
-+#endif
- 
- @property (nonatomic) ParagraphShadowNode::ConcreteState::Shared state;
- @property (nonatomic) ParagraphAttributes paragraphAttributes;
-@@ -159,6 +162,9 @@ - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &
-   const auto &newParagraphProps = static_cast<const ParagraphProps &>(*props);
- 
-   _paragraphAttributes = newParagraphProps.paragraphAttributes;
-+#if TARGET_OS_OSX
-+  _textView.drawingStorage = nil;
-+#endif
-   _textView.paragraphAttributes = _paragraphAttributes;
- 
-   if (newParagraphProps.isSelectable != oldParagraphProps.isSelectable) {
-@@ -177,6 +183,9 @@ - (void)updateProps:(const Props::Shared &)props oldProps:(const Props::Shared &
- 
- - (void)updateState:(const State::Shared &)state oldState:(const State::Shared &)oldState
- {
-+#if TARGET_OS_OSX
-+  _textView.drawingStorage = nil;
-+#endif
-   _textView.state = std::static_pointer_cast<const ParagraphShadowNode::ConcreteState>(state);
-   [_textView setNeedsDisplay];
-   [self setNeedsLayout];
-@@ -192,6 +201,9 @@ - (void)updateLayoutMetrics:(const LayoutMetrics &)layoutMetrics
-   // Using stored `_layoutMetrics` as `oldLayoutMetrics` here to avoid
-   // re-applying individual sub-values which weren't changed.
-   [super updateLayoutMetrics:layoutMetrics oldLayoutMetrics:_layoutMetrics];
-+#if TARGET_OS_OSX
-+  _textView.drawingStorage = nil;
-+#endif
-   _textView.layoutMetrics = _layoutMetrics;
-   [_textView setNeedsDisplay];
-   [self setNeedsLayout];
-@@ -207,6 +219,9 @@ - (void)prepareForRecycle
-   if (_selectableTextView) {
-     [self _disableSelection];
-   }
-+#if TARGET_OS_OSX
-+  _textView.drawingStorage = nil;
-+#endif
-   _textView.state = nullptr;
-   _accessibilityProvider = nil;
- }
-@@ -657,6 +672,14 @@ - (void)copy:(id)sender
- 
- #pragma mark - RCTParagraphTextView Implementation
- 
-+#if TARGET_OS_OSX
-+static BOOL SparkCacheParagraphs(void)
-+{
-+  static const BOOL enabled = [NSUserDefaults.standardUserDefaults boolForKey:@"SparkCacheParagraphs"];
-+  return enabled;
-+}
-+#endif
-+
- @implementation RCTParagraphTextView {
-   CAShapeLayer *_highlightLayer;
- }
-@@ -686,6 +709,9 @@ - (void)drawRect:(CGRect)rect
-   [nativeTextLayoutManager drawAttributedString:stateData.attributedString
-                             paragraphAttributes:_paragraphAttributes
-                                           frame:frame
-+#if TARGET_OS_OSX
-+                                  cachedStorage:_paragraphAttributes.maximumNumberOfLines == 0 && SparkCacheParagraphs() ? &_drawingStorage : nullptr
-+#endif
-                               drawHighlightPath:^(UIBezierPath *highlightPath) {
-                                 if (highlightPath) {
-                                   if (!self->_highlightLayer) {
 diff --git a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm b/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
 index 8b31ab9..b1c6ecf 100644
 --- a/React/Fabric/Mounting/ComponentViews/TextInput/RCTTextInputComponentView.mm
@@ -633,22 +549,6 @@ index 2d83643..79d3685 100644
  }
  
  - (BOOL)canPreventGestureRecognizer:(__unused UIGestureRecognizer *)preventedGestureRecognizer
-diff --git a/React/Fabric/Surface/RCTFabricSurface.h b/React/Fabric/Surface/RCTFabricSurface.h
-index 1958c01..c50a20c 100644
---- a/React/Fabric/Surface/RCTFabricSurface.h
-+++ b/React/Fabric/Surface/RCTFabricSurface.h
-@@ -38,6 +38,11 @@ NS_ASSUME_NONNULL_BEGIN
-                               moduleName:(NSString *)moduleName
-                        initialProperties:(NSDictionary *)initialProperties;
- 
-+#if TARGET_OS_OSX
-+// Optionally attach the view on the main thread while the bundle is loading.
-+- (void)prepareViewForStart;
-+#endif
-+
- #pragma mark - Surface presenter
- 
- /**
 diff --git a/ReactApple/Libraries/RCTUIKit/RCTUIView.m b/ReactApple/Libraries/RCTUIKit/RCTUIView.m
 index 8a93312..c79da1f 100644
 --- a/ReactApple/Libraries/RCTUIKit/RCTUIView.m
@@ -823,71 +723,11 @@ index 8c98d08..b339ae7 100644
      attributes[NSBackgroundColorAttributeName] = RCTEffectiveBackgroundColorFromTextAttributes(textAttributes);
    }
  
-diff --git a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.h b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.h
-index 40f44f7..fc5f64e 100644
---- a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.h
-+++ b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.h
-@@ -42,6 +42,14 @@ using RCTTextLayoutFragmentEnumerationBlock =
-                        frame:(CGRect)frame
-            drawHighlightPath:(void (^_Nullable)(UIBezierPath *highlightPath))block;
- 
-+#if TARGET_OS_OSX
-+- (void)drawAttributedString:(facebook::react::AttributedString)attributedString
-+         paragraphAttributes:(facebook::react::ParagraphAttributes)paragraphAttributes
-+                       frame:(CGRect)frame
-+               cachedStorage:(NSTextStorage * __strong _Nullable * _Nullable)cachedStorage
-+           drawHighlightPath:(void (^_Nullable)(UIBezierPath *highlightPath))block;
-+#endif
-+
- - (facebook::react::LinesMeasurements)getLinesForAttributedString:(facebook::react::AttributedString)attributedString
-                                               paragraphAttributes:
-                                                   (facebook::react::ParagraphAttributes)paragraphAttributes
-diff --git a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
-index b1b359a..9e23b3b 100644
---- a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
-+++ b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTTextLayoutManager.mm
-@@ -71,10 +71,36 @@ - (void)drawAttributedString:(AttributedString)attributedString
-                        frame:(CGRect)frame
-            drawHighlightPath:(void (^_Nullable)(UIBezierPath *highlightPath))block
- {
-+#if TARGET_OS_OSX
-+  [self drawAttributedString:attributedString
-+         paragraphAttributes:paragraphAttributes
-+                       frame:frame
-+               cachedStorage:nullptr
-+           drawHighlightPath:block];
-+}
-+
-+- (void)drawAttributedString:(AttributedString)attributedString
-+         paragraphAttributes:(ParagraphAttributes)paragraphAttributes
-+                       frame:(CGRect)frame
-+               cachedStorage:(NSTextStorage * __strong _Nullable * _Nullable)cachedStorage
-+           drawHighlightPath:(void (^_Nullable)(UIBezierPath *highlightPath))block
-+{
-+  NSTextStorage *textStorage = cachedStorage ? *cachedStorage : nil;
-+  if (!textStorage) {
-+    textStorage = [self
-+        _textStorageAndLayoutManagerWithAttributesString:[self _nsAttributedStringFromAttributedString:attributedString]
-+                                     paragraphAttributes:paragraphAttributes
-+                                                    size:frame.size];
-+    if (cachedStorage) {
-+      *cachedStorage = textStorage;
-+    }
-+  }
-+#else
-   NSTextStorage *textStorage = [self
-       _textStorageAndLayoutManagerWithAttributesString:[self _nsAttributedStringFromAttributedString:attributedString]
-                                    paragraphAttributes:paragraphAttributes
-                                                   size:frame.size];
-+#endif
-   NSLayoutManager *layoutManager = textStorage.layoutManagers.firstObject;
-   NSTextContainer *textContainer = layoutManager.textContainers.firstObject;
- 
 diff --git a/ReactCommon/react/renderer/uimanager/UIManager.cpp b/ReactCommon/react/renderer/uimanager/UIManager.cpp
 index 1a3b9c5..4088cf2 100644
 --- a/ReactCommon/react/renderer/uimanager/UIManager.cpp
 +++ b/ReactCommon/react/renderer/uimanager/UIManager.cpp
-@@ -478,7 +478,11 @@ void UIManager::setNativeProps_DEPRECATED(
+@@ -478,6 +478,10 @@ void UIManager::setNativeProps_DEPRECATED(
  
                return std::static_pointer_cast<RootShadowNode>(rootNode);
              },
@@ -899,47 +739,3 @@ index 1a3b9c5..4088cf2 100644
 +            {.mountSynchronously = false});
        });
  }
- 
-diff --git a/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTHost.mm b/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTHost.mm
-index 4dfd8e9..7d2cb14 100644
---- a/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTHost.mm
-+++ b/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTHost.mm
-@@ -393,6 +393,18 @@ - (RCTFabricSurface *)createSurfaceWithModuleName:(NSString *)moduleName
-                                                                initialProperties:properties];
-   surface.surfaceHandler.setDisplayMode(displayMode);
-   [self _attachSurface:surface];
-+#if TARGET_OS_OSX
-+  if (NSThread.isMainThread && NSThread.currentThread.threadDictionary[@"SparkInitialWindowSize"]) {
-+    // A root without a window cannot propagate its frame through layout yet.
-+    // Supply the configured size before the buffered executor can start it.
-+    if (!NSApp.keyWindow) {
-+      NSValue *initial = NSThread.currentThread.threadDictionary[@"SparkInitialWindowSize"];
-+      NSSize size = initial ? initial.sizeValue : NSZeroSize;
-+      if (size.width > 0 && size.height > 0) [surface setSize:size];
-+    }
-+    [surface prepareViewForStart];
-+  }
-+#endif
- 
-   __weak RCTFabricSurface *weakSurface = surface;
-   // Use the BufferedRuntimeExecutor to start the surface after the main JS bundle was fully executed.
-diff --git a/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTInstance.mm b/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTInstance.mm
-index b63313e..3b1b6ad 100644
---- a/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTInstance.mm
-+++ b/ReactCommon/react/runtime/platform/ios/ReactCommon/RCTInstance.mm
-@@ -374,6 +374,15 @@ - (void)_start
-   // Initialize RCTModuleRegistry so that TurboModules can require other TurboModules.
-   [_bridgeModuleDecorator.moduleRegistry setTurboModuleRegistry:_turboModuleManager];
- 
-+#if TARGET_OS_OSX
-+  // A macOS host can create the first surface before the window. Resolve only
-+  // its requested main-thread modules here so the JS thread can run in parallel.
-+  if (NSThread.isMainThread && NSThread.currentThread.threadDictionary[@"SparkInitialWindowSize"]) {
-+    for (NSString *name in @[@"NativeMenu", @"PlatformConstants", @"DeviceInfo", @"NativeDesktopApp"]) {
-+      [self->_bridgeModuleDecorator.moduleRegistry moduleForName:name.UTF8String];
-+    }
-+  }
-+#endif
-   if (ReactNativeFeatureFlags::enableEagerMainQueueModulesOnIOS()) {
-     /**
-      * Some native modules need to capture uikit objects on the main thread.
