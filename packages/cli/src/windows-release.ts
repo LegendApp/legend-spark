@@ -10,20 +10,6 @@ import { windowsIconFile } from "./project.ts";
 
 export const windowsBundle = "index.windows.bundle";
 
-/**
- * Compiled code names its source files, in assertions and logs, and would tell who built the app and where. Folders of the
- * app, its workspace and NuGet's packages become relative, and debug files are named without their folder.
- */
-export function windowsSourcePathEnvironment(root: string, env: Partial<NodeJS.ProcessEnv> = process.env, home = os.homedir()) {
-  const folders = [root, env.NUGET_PACKAGES ?? path.win32.join(home, ".nuget\\packages"), home];
-  // A backslash before a quote would escape it.
-  const trims = [...new Set(folders)].map(folder => `"/d1trimfile:${folder.replace(/\\+$/, "")}\\\\"`);
-  return {
-    _CL_: [env._CL_, "/FS", ...trims].filter(Boolean).join(" "),
-    _LINK_: [env._LINK_, "/PDBALTPATH:%_PDB%"].filter(Boolean).join(" "),
-  };
-}
-
 /** The app's name as Windows allows it for a file. */
 export function windowsFileName(name: string) {
   const file = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "-").replace(/[. ]+$/, "").trim();

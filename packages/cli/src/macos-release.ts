@@ -18,7 +18,8 @@ export const macOSReleaseSettings = [
  * Compiled code names its source files, in assertions and logs, and would tell who built the app and where. Folders of the
  * app become relative. Of the prefixes that match, the last applies, so a project's own flags go after these.
  */
-export function macOSSourcePathSettings(root: string, home = os.homedir()) {
+export function macOSSourcePathSettings(root: string, mode: string, home = os.homedir()) {
+  if (mode !== "go" || !process.env.SPARK_RELEASE_REVISION) return [];
   const flags = [home, root].map(folder => `"-fmacro-prefix-map=${folder}/="`).join(" ");
   return [`OTHER_CFLAGS=${flags} $(inherited)`, `OTHER_CPLUSPLUSFLAGS=${flags} $(inherited)`, "SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES"];
 }

@@ -4,7 +4,7 @@ import { applyRequiredPatch } from "@legendapp/spark-desktop-config/native-patch
 import { copyHelpers } from "./helpers.ts";
 import { registerWindowsAssociations } from "./windows-associations.ts";
 import { checkExpoDesktopNode } from "./expo-node.ts";
-import { compileWindowsBundle, completeWindowsApp, copyWindowsProduct, replaceWindowsBuild, visualRuntimeFolder, windowsBundle, windowsExecutable, windowsFileName, windowsSourcePathEnvironment, writeWindowsResources } from "./windows-release.ts";
+import { compileWindowsBundle, completeWindowsApp, copyWindowsProduct, replaceWindowsBuild, visualRuntimeFolder, windowsBundle, windowsExecutable, windowsFileName, writeWindowsResources } from "./windows-release.ts";
 import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
 import { lstatSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -92,7 +92,7 @@ async function compileWindows(root: string, mode: "go" | "dev" | "release", chos
   // falling back to x86 and exhausting address space while loading large PCHs.
   const properties = ["PreferredToolArchitecture=x64", ...(release ? windowsReleaseSettings : [])].join(",");
   await run(root, nodeCommand(root, "react-native", "react-native", ["run-windows", ...(release ? ["--release"] : []), "--arch", target, "--msbuildprops", properties, "--no-packager", "--no-launch", "--no-deploy", "--no-telemetry", "--logging", "--buildLogDirectory", stateFile(root, "logs/msbuild")]), {
-    capture: true, ...(release ? { env: windowsSourcePathEnvironment(root), label: `Building release runtime (${configuration}, ${runtime.arch})` } : {}),
+    capture: true, ...(release ? { env: { _CL_: [process.env._CL_, "/FS"].filter(Boolean).join(" ") }, label: `Building release runtime (${configuration}, ${runtime.arch})` } : {}),
   });
   const packages = chosen?.included ?? nativePackages(root);
   if (runtimeFor(root, packages, mode).fingerprint !== runtime.fingerprint) throw new Error("Native inputs changed during the build. Retry; no Windows runtime was registered.");

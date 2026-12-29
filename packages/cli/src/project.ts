@@ -4,7 +4,7 @@ import { assertEnrichedHtmlPins } from "./enriched-html-pins.ts";
 import { nativeWindowOptions } from "@legendapp/spark-window-options";
 import { appPatchEntries, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName } from "@legendapp/spark-desktop-config/native-patches.cjs";
 import { macOSEditedFiles } from "@legendapp/spark-desktop-config/macos-dependencies.cjs";
-import { macOSReleaseSettings } from "./macos-release.ts";
+import { macOSReleaseSettings, macOSSourcePathSettings } from "./macos-release.ts";
 import { projectPlatform, architecture, type DesktopPlatform } from "./platform.ts";
 import { resolveHelpers } from "./helpers.ts";
 import { readConfig as readAppConfig, prepareConfig, writeUpdates, statePath, isUniversal, isExpoProject } from "@legendapp/spark-desktop-config/config.cjs";
@@ -482,9 +482,8 @@ export function runtimeFor(
         ...(platform === "macos" && mode === "dev" ? { developmentIdentity: localSigningIdentity(root, mode) } : {}),
         // sourceMap: Release bundles keep line info in main.jsbundle.map beside the app.
         ...(platform === "macos" && mode === "release" ? { releaseSettings: macOSReleaseSettings, sourceMap: true } : {}),
-        ...(platform === "windows" && mode === "release" ? { releaseSettings: windowsReleaseSettings, icon: hashFiles(root, [windowsIconFile(root, config.expo)].flatMap(file => file ? [path.relative(root, file)] : [])) } : {}),
-        // Apps that are published don't name the folders of whoever built them.
-        ...(platform === "macos" && (mode === "release" || mode === "go") ? { sourcePaths: "relative" } : {}),
+        ...(platform === "windows" && mode === "release" ? { releaseSettings: windowsReleaseSettings, outputDirectory: "SparkApp", icon: hashFiles(root, [windowsIconFile(root, config.expo)].flatMap(file => file ? [path.relative(root, file)] : [])) } : {}),
+        ...(platform === "macos" && macOSSourcePathSettings(root, mode).length ? { sourcePaths: "relative" } : {}),
         modules,
         patched: patchedContents(root, installed, platform),
         pins,

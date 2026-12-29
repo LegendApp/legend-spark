@@ -412,7 +412,7 @@ async function buildUnlocked(
       "ONLY_ACTIVE_ARCH=YES",
       "CODE_SIGNING_ALLOWED=NO",
       ...(mode === "release" ? macOSReleaseSettings : []),
-      ...(mode === "release" || mode === "go" ? macOSSourcePathSettings(root) : []),
+      ...macOSSourcePathSettings(root, mode),
       "-jobs",
       /^\d+$/.test(process.env.SPARK_XCODEBUILD_JOBS ?? "") ? process.env.SPARK_XCODEBUILD_JOBS! : "8",
       "build",

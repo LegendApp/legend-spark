@@ -5,7 +5,7 @@ import path from "node:path";
 import { packageApp } from "../packages/cli/src/package.ts";
 import { runtimeFor, VERSION, writeJson, type Runtime } from "../packages/cli/src/project.ts";
 import { readRuntime } from "../packages/cli/src/local.ts";
-import { completeWindowsApp, copyWindowsProduct, readWindowsBinary, replaceWindowsBuild, windowsFileName, windowsIcon, windowsResources, windowsSourcePathEnvironment, windowsVersion } from "../packages/cli/src/windows-release.ts";
+import { completeWindowsApp, copyWindowsProduct, readWindowsBinary, replaceWindowsBuild, windowsFileName, windowsIcon, windowsResources, windowsVersion } from "../packages/cli/src/windows-release.ts";
 import { windowsIconFile } from "../packages/cli/src/project.ts";
 const { toExpo } = require("../packages/config-plugin/config.cjs");
 
@@ -40,13 +40,6 @@ const config = {
   helpers: { notes: { "windows-arm64": { directory: "tools", executable: "bin/notes.exe" } }, simple: "tools/simple.exe" },
   windows: { publisher: "Example Company" },
 };
-
-test("compiled code names no folder of whoever builds it", () => {
-  expect(windowsSourcePathEnvironment("D:\\work\\my app\\", { _CL_: "/W4" }, "C:\\Users\\sam")).toEqual({
-    _CL_: '/W4 /FS "/d1trimfile:D:\\work\\my app\\\\" "/d1trimfile:C:\\Users\\sam\\.nuget\\packages\\\\" "/d1trimfile:C:\\Users\\sam\\\\"',
-    _LINK_: "/PDBALTPATH:%_PDB%",
-  });
-});
 
 test("names and versions fit what Windows allows", () => {
   expect(windowsFileName("AC/DC: Live?")).toBe("AC-DC- Live-");

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -43,9 +43,20 @@ test("Windows home folders are found with single, doubled and forward slashes, i
   expect(filesNamingHome(root, "C:\\Users\\sam")).toHaveLength(4);
 });
 
-test.skipIf(process.platform !== "darwin")("compiled code names its sources relative to the app, or to the home folder", () => {
+afterEach(() => { vi.unstubAllEnvs(); });
+
+test("only Spark's distribution Runner remaps source paths", () => {
+  vi.stubEnv("SPARK_RELEASE_REVISION", undefined);
+  expect(macOSSourcePathSettings(root, "go")).toEqual([]);
+  vi.stubEnv("SPARK_RELEASE_REVISION", "a".repeat(40));
+  for (const mode of ["release", "preview", "dev"]) expect(macOSSourcePathSettings(root, mode)).toEqual([]);
+  expect(macOSSourcePathSettings(root, "go")).toContain("SWIFT_UPCOMING_FEATURE_CONCISE_MAGIC_FILE=YES");
+});
+
+test.skipIf(process.platform !== "darwin")("distributed Runner names its sources relative to the app or home folder", () => {
+  vi.stubEnv("SPARK_RELEASE_REVISION", "a".repeat(40));
   const app = path.join(root, "my app"), elsewhere = path.join(root, "store");
-  const flags = macOSSourcePathSettings(app, root)[0]!.replace(/^OTHER_CFLAGS=| \$\(inherited\)$/g, "").split(/(?<=")\s+(?=")/).map(flag => flag.slice(1, -1));
+  const flags = macOSSourcePathSettings(app, "go", root)[0]!.replace(/^OTHER_CFLAGS=| \$\(inherited\)$/g, "").split(/(?<=")\s+(?=")/).map(flag => flag.slice(1, -1));
   for (const [folder, expected] of [[app, "a.c"], [elsewhere, "store/a.c"]] as const) {
     mkdirSync(folder);
     writeFileSync(path.join(folder, "a.c"), "#include <stdio.h>\nint main(void) { puts(__FILE__); }\n");
