@@ -2,7 +2,7 @@ const { readFileSync } = require("node:fs");
 const { CodeGenerator, withAppDelegate, withInfoPlist } = require("@expo/config-plugins");
 
 const tag = "spark-scene-delegate";
-const startup = /\n#if os\(iOS\) \|\| os\(tvOS\)\n {4}window = UIWindow\(frame: UIScreen\.main\.bounds\)\n {4}factory\.startReactNative\([^)]*\)\n#endif\n/;
+const startup = /\n#if os\(iOS\) \|\| os\(tvOS\)\n {4}window = UIWindow\(frame: UIScreen\.main\.bounds\)\n {4}factory\.startReactNative\(\n {6}withModuleName: "main",\n {6}in: window,\n {6}launchOptions: launchOptions\)\n#endif\n/;
 
 function addSceneDelegate(contents) {
   const added = contents.includes(`@generated begin ${tag} -`);

@@ -34,3 +34,10 @@ test("an app's own scene setup is left alone, and an unknown app delegate says w
   writeFileSync(file("AppDelegate.swift"), source.replace("factory.startReactNative(", "start("));
   await expect(prebuild()).rejects.toThrow("UIApplicationSceneManifest");
 });
+
+test("custom startup arguments survive a rejected scene migration", async () => {
+  const custom = readFileSync(file("AppDelegate.swift"), "utf8").replace('withModuleName: "main"', 'withModuleName: "custom"');
+  writeFileSync(file("AppDelegate.swift"), custom);
+  await expect(prebuild()).rejects.toThrow("UIApplicationSceneManifest");
+  expect(readFileSync(file("AppDelegate.swift"), "utf8")).toBe(custom);
+});
