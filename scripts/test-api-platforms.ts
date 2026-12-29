@@ -93,6 +93,7 @@ await prepareWindows(windowsRoot, "dev");
     if (!loaded(file)) throw new Error(`Windows did not select ${file}`);
     if (loaded(file.replace(".windows.", ".")) !== wrapped.includes(file)) throw new Error(`Windows loads the wrong version beside ${file}`);
   }
+  if (!sources.some(source => source.endsWith("react-native-windows/Libraries/TurboModule/TurboModuleRegistry.js"))) throw new Error("Missing React Native Windows registry");
   for (const name of ["Pressable", "ScrollView", "Text", "TextInput"]) {
     if (!sources.some(source => source.endsWith(`react-native-windows/Libraries/${name === "Text" ? "" : "Components/"}${name}/${name}.windows.js`))) throw new Error(`Missing React Native Windows ${name}`);
   }

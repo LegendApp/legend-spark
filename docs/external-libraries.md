@@ -124,7 +124,7 @@ Spark also carries fixes, mostly for libraries that work without a patch, in `pa
 
 ### React Native on Windows
 
-Spark patches the original components in `react-native-windows@0.83.2`. Keep importing them from `react-native`. To skip these component fixes, set `"spark": { "patches": { "react-native-windows": false } }` in the app’s `package.json` and rerun native preparation.
+Spark patches the original components and native module registry in `react-native-windows@0.83.2`. Keep importing them from `react-native`. To skip these fixes, set `"spark": { "patches": { "react-native-windows": false } }` in the app’s `package.json` and rerun native preparation.
 
 | Component | What Spark fixes |
 | --- | --- |
@@ -132,6 +132,7 @@ Spark patches the original components in `react-native-windows@0.83.2`. Keep imp
 | `Pressable` | Narrator can press it, change its state, and call it by the text inside. It takes the keyboard when the mouse goes down, not after `onPress`. |
 | `ScrollView` | Hidden scroll bars stay hidden, and a bar appears when the content grows. |
 | `TextInput` | Quickly typed letters aren't lost, line ends are `\n`, Enter submits the whole text, and right padding is kept. |
+| `TurboModuleRegistry` | Native promise rejections carry an error message, stack and native details. |
 
 Spark also repairs React Native Windows itself while the app runs: drags that leave the window, text fields that ended the app, and fonts for Chinese, Japanese and Korean. Those repairs are for 64-bit apps with exactly version 0.83.2. With any other, Spark leaves them out and logs a warning.
 

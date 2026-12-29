@@ -52,11 +52,7 @@ function withWindowsModules(config, root) {
       return resolve({ ...context, originModulePath: __filename }, name);
     }
     if (name.startsWith(REACT_NATIVE_WINDOWS)) return resolve({ ...context, originModulePath: path.join(root, "package.json") }, name.slice("@legendapp/spark/".length));
-    const resolved = resolve(context, name);
-    const original = platform === "windows" && /[\\/]react-native-windows[\\/]Libraries[\\/](.+)$/.exec(resolved?.filePath)?.[1].replaceAll("\\", "/");
-    return original === "TurboModule/TurboModuleRegistry.js"
-      ? { type: "sourceFile", filePath: path.join(__dirname, "windows-turbo-modules.cjs") }
-      : resolved;
+    return resolve(context, name);
   } } };
 }
 function withDesktop(config, options = {}) {

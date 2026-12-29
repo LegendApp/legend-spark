@@ -2,15 +2,26 @@ import { expect, test, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { applyPatch, parsePatch, reversePatch } from "diff";
 
-const source = path.resolve("packages/cli/src/windows-turbo-modules.cjs");
+// Run the real registry whether native preparation has already patched this install or not.
+const require = createRequire(import.meta.url);
+const file = "Libraries/TurboModule/TurboModuleRegistry.js";
+const source = readFileSync(path.resolve("node_modules/react-native-windows", file), "utf8");
+const patch = parsePatch(readFileSync("patches/fixes/react-native-windows@0.83.2.patch", "utf8")).find(p => p.newFileName === `b/${file}`)!;
+const original = applyPatch(source, reversePatch(patch)) || source;
+const patched = applyPatch(original, patch);
+if (!patched) throw new Error("Cannot patch the installed React Native Windows registry");
+const { code } = require("@babel/core").transformSync(patched, {
+  babelrc: false, configFile: false, presets: [require.resolve("@react-native/babel-preset")],
+});
 const modules: Record<string, object> = {};
-const registry = {
-  get: (name: string) => modules[name] ?? null,
-  getEnforcing: (name: string) => { if (!modules[name]) throw new Error(`'${name}' could not be found`); return modules[name]; },
-};
+const legacy: Record<string, object> = {};
 const api: Record<"get" | "getEnforcing", (name: string) => any> = {} as any;
-new Function("require", "exports", readFileSync(source, "utf8"))(() => registry, api);
+new Function("require", "exports", "global", code)(
+  (name: string) => name === "../BatchedBridge/NativeModules" ? { default: legacy } : require(name),
+  api, { __turboModuleProxy: (name: string) => modules[name] },
+);
 
 // As React Native makes it: an empty object, whose prototype gives a new function for every read.
 function add(name: string, members: Record<string, unknown>) {
@@ -61,14 +72,22 @@ test("modules stay the same object, and everything but rejections stays as it wa
   expect(() => api.getEnforcing("Nowhere")).toThrow("could not be found");
 });
 
-test("Metro uses it in place of React Native Windows' registry, on Windows only", () => {
-  const { withDesktop } = createRequire(import.meta.url)("../packages/cli/src/metro.cjs");
+test("legacy modules also preserve native error details", async () => {
+  add("Legacy", { read: () => Promise.reject({ message: "Missing", code: "ENOENT" }) });
+  legacy.Legacy = modules.Legacy;
+  delete modules.Legacy;
+  await expect(api.get("Legacy").read()).rejects.toThrow("Missing");
+  await expect(api.getEnforcing("Legacy").read()).rejects.toMatchObject({ code: "ENOENT" });
+});
+
+test("Metro keeps the original registry on every platform", () => {
+  const { withDesktop } = require("../packages/cli/src/metro.cjs");
   const root = path.resolve("tests/fixtures"), original = { type: "sourceFile", filePath: "/app/node_modules/react-native-windows/Libraries/TurboModule/TurboModuleRegistry.js" };
   const upstream = vi.fn((_context: unknown, name: string) => name.endsWith("TurboModuleRegistry") ? original : { type: "sourceFile", filePath: `/app/${name}` });
   const { resolver } = withDesktop({ projectRoot: root }, { runtimes: false });
   const resolve = (name: string, platform: string) => resolver.resolveRequest({ originModulePath: "/app/index.js", resolveRequest: upstream }, name, platform);
   expect(resolve("../TurboModule/TurboModuleRegistry", "macos")).toBe(original);
-  expect(resolve("../TurboModule/TurboModuleRegistry", "windows").filePath).toBe(source);
+  expect(resolve("../TurboModule/TurboModuleRegistry", "windows")).toBe(original);
   expect(resolve("@legendapp/spark/react-native-windows/Libraries/TurboModule/TurboModuleRegistry", "windows")).toBe(original);
   expect(resolve("./App", "windows").filePath).toBe("/app/./App");
 });
