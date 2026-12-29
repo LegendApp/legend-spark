@@ -2,11 +2,9 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { artifactHash, byteHash, releaseMapName } from "../packages/cli/src/artifacts.ts";
 import { packageApp } from "../packages/cli/src/package.ts";
 import { runtimeFor, VERSION, writeJson, type Runtime } from "../packages/cli/src/project.ts";
 import { readRuntime } from "../packages/cli/src/local.ts";
-import { commandFile, installerFacts, installerScript } from "../packages/cli/src/windows-installer.ts";
 import { completeWindowsApp, copyWindowsProduct, readWindowsBinary, replaceWindowsBuild, windowsFileName, windowsIcon, windowsResources, windowsSourcePathEnvironment, windowsVersion } from "../packages/cli/src/windows-release.ts";
 import { windowsIconFile } from "../packages/cli/src/project.ts";
 const { toExpo } = require("../packages/config-plugin/config.cjs");
@@ -40,7 +38,7 @@ const config = {
   name: 'Köln {Notes}, "100%"', version: "1.4.0-beta.2", projectId: "com.example.notes", platforms: ["windows"], scheme: "example-notes",
   documentTypes: [{ name: "Text", contentTypes: ["public.plain-text"] }, { name: "Example's Note", contentTypes: ["com.example.note"], extensions: ["ExNote"] }],
   helpers: { notes: { "windows-arm64": { directory: "tools", executable: "bin/notes.exe" } }, simple: "tools/simple.exe" },
-  windows: { publisher: "Example Company", installer: { languages: ["en", "pt-BR"], commandLineTools: ["notes", "simple"] } },
+  windows: { publisher: "Example Company" },
 };
 
 test("compiled code names no folder of whoever builds it", () => {
@@ -140,78 +138,11 @@ test("a changed icon makes a new Windows release, not a new development build", 
   expect(after[1]).not.toBe(before[1]);
 });
 
-test("the installer says what the configuration says", () => {
-  const facts = installerFacts(toExpo(config).expo, "arm64");
-  expect(facts).toMatchObject({
-    program: "Köln {Notes}, -100%-.exe", publisher: "Example Company", schemes: ["example-notes"], opensAnyFile: false,
-    fileTypes: [{ name: "Text", extensions: ["txt"] }, { name: "Example's Note", extensions: ["exnote"] }],
-    commands: [{ name: "notes", program: "Helpers\\notes.helper\\bin\\notes.exe" }, { name: "simple", program: "Helpers\\simple.exe" }],
-  });
-  const script = installerScript(facts, { arch: "arm64", icon: true });
-  for (const line of [
-    "AppId=com.example.notes", 'AppName=Köln {{Notes}, ""100%""', "VersionInfoVersion=1.4.0.0", "ArchitecturesAllowed=arm64", "AppPublisher=Example Company",
-    'Name: "ptBR"; MessagesFile: "compiler:Languages\\BrazilianPortuguese.isl"', 'Source: "bin\\notes.cmd"; DestDir: "{app}\\bin"; Flags: ignoreversion',
-    'Root: "HKCU"; Subkey: "Software\\Classes\\.exnote\\OpenWithProgids"; ValueType: "string"; ValueName: "com.example.notes.2"; ValueData: ""; Flags: uninsdeletevalue uninsdeletekeyifempty',
-    'Root: "HKCU"; Subkey: "Software\\Classes\\example-notes"; ValueType: "string"; ValueName: "URL Protocol"; ValueData: ""',
-    "  CredentialPrefix = 'Spark/17:com.example.notes/';", "  HasCommands = True;",
-  ]) expect(script).toContain(`${line}\n`);
-  const protocol = script.split("\n").filter(line => line.includes("Software\\Classes\\example-notes"));
-  expect(protocol.some(line => line.includes("SparkOwner"))).toBe(true);
-  expect(protocol.every(line => !line.includes("uninsdelete"))).toBe(true);
-  expect(script).toContain('{cm:LaunchProgram,Köln {{Notes%7d%2c ""100%25""}');
-  // Windows would offer the app for every file without this list.
-  expect(script).toContain("SupportedTypes");
-  expect(installerScript(facts, { arch: "x64", icon: false })).toContain("ArchitecturesAllowed=x64compatible\n");
-  expect(commandFile("Helpers\\simple.exe")).toBe('@"%~dp0..\\app\\Helpers\\simple.exe" %*\r\n');
-
-  const any = installerFacts(toExpo({ ...config, documentTypes: [{ name: "Any", contentTypes: ["public.data"] }] }).expo, "arm64");
-  expect(any).toMatchObject({ opensAnyFile: true, fileTypes: [] });
-  expect(installerScript(any, { arch: "arm64", icon: false })).not.toContain("SupportedTypes");
+test("Windows installer settings are unavailable", () => {
+  expect(() => toExpo({ ...config, windows: { installer: {} } })).toThrow(/installer/);
 });
 
-test("installer settings fail before a build", () => {
-  const facts = (windows: object, more: object = {}) => installerFacts(toExpo({ ...config, ...more, windows }).expo, "x64");
-  expect(() => facts({ installer: { languages: ["xx"] } })).toThrow('don\'t speak "xx"');
-  expect(() => facts({ installer: { commandLineTools: ["notes"] } })).toThrow("no helper for windows-x64");
-  expect(() => facts({ installer: { commandLineTools: ["unknown"] } })).toThrow("not in helpers");
-  expect(() => facts({ icons: "typo" })).toThrow("Unknown windows field");
-  expect(() => facts({}, { documentTypes: [{ name: "Odd", contentTypes: ["com.example.odd"] }] })).toThrow("Add extensions");
-  expect(() => facts({}, { documentTypes: [{ name: "Odd", contentTypes: ["com.example.odd"], extensions: [".odd"] }] })).toThrow("without a dot");
-  expect(facts({}).languages).toEqual(["en"]);
-});
-
-test("packaging writes one unsigned installer, keeps the map private and reuses finished work", async () => {
-  writeJson(path.join(root, "package.json"), { name: "app", dependencies: {} });
-  writeJson(path.join(root, "app.json"), { expo: { name: "Notes", slug: "notes", version: "1.0.0", platforms: ["windows"], extra: { spark: { projectId: "notes" } } } });
-  const app = path.join(root, ".spark/products/windows-arm64/release/Notes"), map = path.join(path.dirname(app), releaseMapName);
-  binary(path.join(app, "Notes.exe"));
-  writeFileSync(map, "{}");
-  const runtime: Runtime = { schema: 1, framework: VERSION, platform: "windows", arch: "arm64", mode: "release", fingerprint: "a", modules: {} };
-  let made = 0;
-  const log = vi.spyOn(console, "log").mockImplementation(() => {});
-  const dependencies = {
-    run: async () => "", credentials: async () => { throw new Error("Windows needs no credentials"); }, wait: async () => {},
-    build: async () => ({ app, runtime, releaseArtifacts: { appHash: artifactHash(app), mapHash: byteHash(readFileSync(map)) } }),
-    makeInstaller: async (_root: string, _app: string, folder: string, name: string) => {
-      made++;
-      mkdirSync(folder, { recursive: true });
-      writeFileSync(path.join(folder, `${name}.exe`), "installer");
-      return path.join(folder, `${name}.exe`);
-    },
-  };
-  const output = path.join(root, "dist/notes-1.0.0-arm64-setup.exe");
-  try {
-    for (let run = 0; run < 2; run++) expect(await packageApp(root, {}, dependencies)).toEqual({ pending: false, output });
-    expect(made).toBe(1);
-    expect(log.mock.calls.flat().join("\n")).toContain("not signed");
-    expect(readdirSync(path.join(root, "dist"))).toEqual(["notes-1.0.0-arm64-setup.exe"]);
-    // Something else at the output is made again, and so is a changed app.
-    writeFileSync(output, "changed");
-    await packageApp(root, {}, dependencies);
-    expect(readFileSync(output, "utf8")).toBe("installer");
-    writeFileSync(path.join(app, "notes.txt"), os.homedir());
-    await expect(packageApp(root, {}, dependencies)).rejects.toThrow("home folder");
-    expect(made).toBe(2);
-    await expect(packageApp(root, { submissionId: "12345678-1234-1234-1234-123456789abc" }, dependencies)).rejects.toThrow("aren't notarized");
-  } finally { log.mockRestore(); }
+test("Windows packaging stops before building or requesting macOS credentials", async () => {
+  writeJson(path.join(root, "desktop.config.json"), config);
+  await expect(packageApp(root)).rejects.toThrow("Windows installers are unavailable");
 });

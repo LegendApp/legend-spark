@@ -57,8 +57,7 @@ See [App entry](runtimes.md#app-entry) and [Expo native modules](runtimes.md#exp
 macOS Release builds also omit unused `react-native-worklets` automatically. Add it to `include` to keep it
 for native code that Spark cannot detect. See [Worklets](runtimes.md#worklets).
 
-`windows` holds what only Windows release builds need: `icon`, `publisher` and the `installer`'s `languages` and
-`commandLineTools`. See [Windows installers](packaging.md#windows-installers).
+Windows release builds use `windows.icon` and `windows.publisher`. See [Windows builds](packaging.md#windows-builds).
 
 `macos.lifecycle.mainWindow.glass` uses the plain React content view before macOS 26;
 on macOS 26 and later it wraps content in the public `NSGlassEffectView`. Similarly,

@@ -587,7 +587,7 @@
     "windows": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Release builds and installers for Windows (docs/packaging.md#windows-installers).",
+      "description": "Windows release builds.",
       "properties": {
         "icon": {
           "type": "string",
@@ -597,31 +597,7 @@
         "publisher": {
           "type": "string",
           "minLength": 1,
-          "description": "Who makes the app, as Windows' list of installed apps shows it."
-        },
-        "installer": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "languages": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "description": "Languages the installer speaks, such as en, de or pt-BR. Windows' language selects one; the first is the fallback. Default: English."
-            },
-            "commandLineTools": {
-              "type": "array",
-              "uniqueItems": true,
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "description": "Names from helpers that the installer makes available as commands in new terminals."
-            }
-          }
+          "description": "Company name in the executable’s version information."
         }
       }
     }

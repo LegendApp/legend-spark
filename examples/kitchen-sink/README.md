@@ -140,8 +140,8 @@ without one), so the app never contacts Metro, and ad-hoc signs the result under
 `.spark/products/`. `spark package` signs a staging copy with the Developer ID
 identity chosen by `spark credentials` or the `SPARK_DEVELOPER_ID_APPLICATION` /
 `SPARK_TEAM_ID` variables, then notarizes it; see
-[packaging](../../docs/packaging.md). On Windows, the same commands make a
-standalone release and an unsigned installer.
+[packaging](../../docs/packaging.md). On Windows, `spark build` makes a
+standalone release.
 
 Known limitation: in this workspace checkout `bun run build` fails. The production
 analysis matches native packages by absolute or `node_modules/<name>/` source paths,

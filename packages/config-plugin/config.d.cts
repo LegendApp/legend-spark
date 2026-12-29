@@ -36,18 +36,12 @@ export interface MacOSConfiguration {
 export interface SigningConfiguration {
   macos?: { identity?: string; teamId?: string; entitlementsByPath?: Record<string, Record<string, JsonValue>> };
 }
-/** Release builds and installers for Windows (docs/packaging.md#windows-installers). */
+/** Windows release builds. */
 export interface WindowsConfiguration {
   /** A PNG or ICO file, relative to the project. Default: `expo.icon`. */
   icon?: string;
-  /** Who makes the app, as Windows' list of installed apps shows it. */
+  /** Company name in the executable’s version information. */
   publisher?: string;
-  installer?: {
-    /** Languages the installer speaks, such as `["en", "de", "pt-BR"]`. Windows' language selects one; the first is the fallback. Default: English. */
-    languages?: string[];
-    /** Names from `helpers` that the installer makes available as commands in new terminals. */
-    commandLineTools?: string[];
-  };
 }
 export type CustomizeProvider = { kind: 'cli'; tool: 'codex' | 'claude'; model?: string } | { kind: 'local' | 'remote'; endpoint: string; model: string };
 export interface CustomizeConfiguration {

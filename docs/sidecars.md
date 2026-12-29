@@ -131,9 +131,9 @@ Do not grant a helper the app's entitlements implicitly. Configure library load
 paths relative to the executable/bundle when building the helper.
 Whole-app distribution carries the matching helper version with it.
 
-Windows development and release builds include helper bundles, and an
-[installer](packaging.md#windows-installers) can offer them as commands. Signing
-and whole-app updates are still missing on Windows.
+Windows development and release products include helper bundles. Windows production
+packaging, signing, and whole-app updates remain a separate framework gap; this
+feature does not claim to implement that pipeline.
 
 ## Example and verification
 

@@ -57,7 +57,7 @@ Follow pending-migration guidance; never stamp `.spark/version` to bypass it.
 
 `spark build` creates a standalone macOS `.app` with bundled JavaScript; `spark open` opens the last standalone build. `spark build --dev` creates the custom Debug runtime. `spark build --preview` uses production module selection in Debug. `spark build --platform ios --device <name or ID>` builds and installs an iOS Release app.
 
-Native macOS builds need full Xcode (license/first-launch setup and selected developer directory) and CocoaPods on PATH. Command Line Tools alone are insufficient. `spark package` prepares signing/notarization credentials on first use, then signs, notarizes, and creates the distribution archive. Follow the packaging guide for credentials, CI, and pending submissions. On Windows, `spark build` makes a standalone release and `spark package` an installer for the current user, both on the Windows PC itself. Installers are not signed; say so when you hand one over.
+Native macOS builds need full Xcode (license/first-launch setup and selected developer directory) and CocoaPods on PATH. Command Line Tools alone are insufficient. `spark package` prepares signing/notarization credentials on first use, then signs, notarizes, and creates the distribution archive. Follow the packaging guide for credentials, CI, and pending submissions. On Windows, `spark build` makes a standalone release. Distribution packaging requires macOS.
 
 ## Diagnose and upgrade
 

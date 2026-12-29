@@ -7,7 +7,7 @@ import { examples, type Example } from "./examples.ts";
 import { prepareGoProfile } from "./go-profile.ts";
 import { mirrorRunner, preservedBuildState, releaseRunnerRoot, releaseRunnerStaging, rewritePathRecords, syncTree } from "./release-runner-root.ts";
 import { exportSDK, importSDK } from "./sdk-transfer.ts";
-import { hostPlatform, projectPlatform, type AppPlatform } from "./platform.ts";
+import { hostPlatform, type AppPlatform } from "./platform.ts";
 import path from "node:path";
 import { cliArguments } from "./cli-arguments.ts";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -84,7 +84,7 @@ async function main() {
   spark dev           Develop with Fast Refresh
   spark build         Build a standalone desktop or iOS app
   spark prebuild      Generate a native project (macOS also installs Pods; no app build)
-  spark package       Sign and notarize a macOS archive, or make a Windows installer
+  spark package       Sign and notarize a distribution archive
   spark doctor        Check dependency pins, app patches, and native tooling (exits 1 on issues)
   spark migrate       Apply installed-version migrations (--project <dir>, --dry-run; --init stamps a newly generated project)
   spark upgrade       Update Spark on its current release channel (--dry-run previews changes)
@@ -95,7 +95,7 @@ async function main() {
 Inside an app: npm run dev, npm run build, npm run package (or pnpm, yarn, bun)
 
 Advanced: updates init <feedURL>, credentials, doctor, analyze, open [app], build --dev, build --preview
-Windows: run these on Windows. SPARK_WINDOWS_ARCH=x64|arm64 selects another processor. Installers are not signed yet; there are no preview builds.
+Windows: dev and build. Run on Windows with SPARK_WINDOWS_ARCH=x64|arm64. Packaging requires macOS.
 SDK transfer: sdk export <directory> [--runtime <Spark Runner directory>], sdk import <directory>
 SDK maintainers: sdk pack, sdk package-runner, sdk build-runner [--platform windows], sdk register <runtime directory>
 Targets: dev/build/prebuild --platform macos|windows|ios|android|web
@@ -255,9 +255,8 @@ Overrides: --project <directory>, --port <number>, dev --runner-binary <runtime 
       console.log("Signing credentials configured. Run spark package to prepare a distribution archive.");
       break;
     case "package": {
-      const root = project(), windows = projectPlatform(root) === "windows";
-      if (process.platform !== (windows ? "win32" : "darwin")) throw new Error(windows ? "Windows packaging requires Windows." : "macOS packaging requires macOS.");
-      const result = await packageApp(root, { force: !!values.force, submissionId: values["submission-id"] as string | undefined });
+      if (process.platform !== "darwin") throw new Error("macOS packaging requires macOS.");
+      const result = await packageApp(project(), { force: !!values.force, submissionId: values["submission-id"] as string | undefined });
       if (result.pending) process.exitCode = 2;
       break;
     }

@@ -2,7 +2,7 @@
 
 This document explains the current Legend Spark source, its ownership boundaries, and the constraints that changes must preserve. Start with [README.md](README.md) for setup and application usage. Feature guides under [docs](docs) contain API details and dated validation evidence.
 
-The implementation is a local macOS 14+ prototype with Apple Silicon and Intel build targets (Intel native acceptance pending) with an integrated Windows x64/ARM64 adapter (preview). Windows prebuilt and custom builds use the shared framework flow, but native Windows acceptance remains pending. Windows release builds and unsigned installers are described in the [packaging guide](docs/packaging.md#windows-installers). Windows SDK ports are implemented in source and await native compilation and acceptance. Treat original plans and older prototype reports as historical context when a newer implementation or validation report supersedes them.
+The implementation is a local macOS 14+ prototype with Apple Silicon and Intel build targets (Intel native acceptance pending) with an integrated Windows x64/ARM64 adapter (preview). Windows prebuilt and custom builds use the shared framework flow, but native Windows acceptance remains pending. Windows release builds are described in the [packaging guide](docs/packaging.md#windows-builds). Windows SDK ports are implemented in source and await native compilation and acceptance. Treat original plans and older prototype reports as historical context when a newer implementation or validation report supersedes them.
 
 ## Purpose and system boundaries
 
@@ -147,7 +147,7 @@ Build outputs are copied to an app-local product directory, checked for required
 
 For Windows, `build.ts` retains the shared build lock, result records, and prebuilt registration, then dispatches to `windows.ts`. The config plugin’s Windows branch injects `desktop-host/windows/runtime.inc` into the upstream Win32 host, embedding the same runtime metadata as the build record. RNW owns autolinking, codegen, restore, and MSBuild invocation. Windows tool commands execute the package’s JS entrypoint through Node rather than treating `.cmd` shims as executable JavaScript.
 
-Windows builds support `go`, `dev` and `release`; [windows-release.ts](packages/cli/src/windows-release.ts) turns what MSBuild made into a folder that runs on any PC, and [windows-installer.ts](packages/cli/src/windows-installer.ts) packs that folder. The adapter removes the packaging project from the development solution and configures the executable for unpackaged Windows App SDK use. It copies the entire output directory into independent prebuilt/dev product directories and writes the shared metadata and build record only after a successful build. Preserving DLLs is required; an executable alone is not a complete runtime. This does not establish clean-machine distribution.
+Windows builds support `go`, `dev` and `release`; [windows-release.ts](packages/cli/src/windows-release.ts) turns what MSBuild made into a folder that runs on any PC. The adapter removes the packaging project from the development solution and configures the executable for unpackaged Windows App SDK use. It copies the entire output directory into independent prebuilt/dev product directories and writes the shared metadata and build record only after a successful build. Preserving DLLs is required; an executable alone is not a complete runtime. This does not establish clean-machine distribution.
 
 ## Production module selection
 
@@ -255,7 +255,7 @@ Remaining work includes:
 | SDK and external libraries | Native compilation and acceptance of implemented APIs, including WebView, SQLite, Nitro, and Runtimes |
 | Runtime distribution | Dependency-complete downloadable clients and clean-machine launch without a compiler/IDE |
 | Production | Windows Metro reachability, reduced native graphs, embedded bundles, and standalone launch without Metro |
-| Packaging | Signing and updates; [installers](docs/packaging.md#windows-installers) exist |
+| Packaging | Installers, signing and updates |
 | Coverage | Windows CI and interactive tests, DPI/multiple monitors, accessibility/input, and native acceptance on both x64 and ARM64 |
 
 Production analysis must use `platform=windows`; macOS reachability cannot justify Windows pruning. Application adapters define Windows semantics for menus, shortcuts, window coordinates, last-window closure, and unsupported macOS-only options; these require native acceptance.

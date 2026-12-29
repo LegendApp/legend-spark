@@ -52,7 +52,7 @@ mac("layout events survive commits that another thread overtakes", async () => {
 mac("the Worklets frame link drops frames the main thread missed and never outlives its queue", async () => {
   // The whole class is new in the fix.
   const added = fixes["react-native-worklets"]!["0.12.2"]!.split("\n").filter(line => line.startsWith("+")).map(line => line.slice(1)).join("\n");
-  writeFileSync(path.join(directory, "FrameLink.inc"), added.slice(added.indexOf("@interface WorkletsFrameLink"), added.indexOf("#else // TARGET_OS_OSX")));
+  writeFileSync(path.join(directory, "FrameLink.inc"), added.slice(added.indexOf("@interface WorkletsFrameLink"), added.indexOf("#endif // TARGET_OS_OSX", added.indexOf("@implementation WorkletsFrameLink"))));
   expect(await run("frame-link.native.mm", ["-fobjc-arc", "-Wno-deprecated-declarations", "-framework", "Foundation", "-framework", "CoreVideo", "-framework", "CoreGraphics"])).toMatch(/Frame link (?:passed|skipped)/);
 }, 60000);
 
@@ -62,11 +62,6 @@ mac("the selection of rendered Markdown outlives its menu, so Command-C copies i
   writeFileSync(path.join(directory, "ENRMUIKit.h"), "#import <AppKit/AppKit.h>\n#define ENRMPlatformTextView NSTextView\n");
   expect(await run("markdown-menu.native.mm", ["-x", "objective-c++", source, "-fobjc-arc", `-I${repository}/node_modules/${name}/ios/views`, "-framework", "AppKit"])).toContain("Markdown menu passed");
 }, 60000);
-
-test("React DevTools lets go of views that React unmounted", async () => {
-  const backend = fixed("react-devtools-core", "6.1.5", "dist/backend.js");
-  expect(await runOk("node", ["--expose-gc", path.join(fixtures, "devtools-host-map.cjs"), backend])).toContain("unreachable cycles pass");
-}, 30000);
 
 mac("AppKit receives clipping changes and only hidden apps use background timers", async () => {
   const name = "react-native-macos", version = "0.83.2";

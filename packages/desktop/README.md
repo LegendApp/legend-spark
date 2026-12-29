@@ -18,7 +18,7 @@ The published CLI uses matching GitHub release assets for patched native depende
 
 Source/local archives without embedded release metadata require a registered local SDK; see the repository setup guide.
 
-macOS 14+ on Apple Silicon is the primary experimental target. Windows implementations still need native acceptance. Windows release builds and unsigned installers are built on your own Windows PC; there is no downloadable Windows Runner yet. Mobile and web use Expo workflows with selected shared adapters.
+macOS 14+ on Apple Silicon is the primary experimental target. Windows implementations still need native acceptance. Windows release builds are built on your own Windows PC; there is no downloadable Windows Runner yet. Mobile and web use Expo workflows with selected shared adapters.
 
 [Documentation](https://legend.so/spark) · [Source and setup guide](https://github.com/LegendApp/legend-spark) · [Known Windows limitations](https://github.com/LegendApp/legend-spark/blob/main/docs/windows-issues.md)
 

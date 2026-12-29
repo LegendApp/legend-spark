@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- patches: Spark fixes the exact versions it uses of React Native macOS, Worklets, Screens, WebGPU, Skia, Lottie, Enriched Markdown and React DevTools. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).
+- patches: Spark fixes the exact versions it uses of React Native macOS, Worklets, Lottie and Enriched Markdown. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).
 - cli: Every macOS build checks Spark's edits of React Native macOS and Expo by the files' contents, so a reinstall can't drop them. A change in any patched file rebuilds the app.
 - [Behavior change] cli: `spark package` stops before signing if a file in the app names your home folder, except where `CI` is set. Release and Runner builds use relative source paths, and Spark's own archives no longer contain any of the packager's folders.
 - [Behavior change] app: Windows asks the quit guards before a sign-out or shutdown, and waits up to ten minutes for a close or quit guard. An app whose hidden main window has no visible window left quits with its last window.
@@ -15,7 +15,7 @@
 - ui: Windows drop targets work in scrolled views, and a drag that leaves the window or is cancelled ends.
 - [Behavior change] settings: On macOS the page title stays in view while its page scrolls.
 - menus: On macOS, changing a menu's items no longer replaces, and so closes, open menus of the menu bar.
-- cli: `spark build` makes standalone Windows releases for x64 and ARM64, and `spark package` an installer for them. Installers are not signed yet. See [Windows installers](docs/packaging.md#windows-installers).
+- cli: `spark build` makes standalone Windows releases for x64 and ARM64.
 - cli: Spark finds PowerShell from the Microsoft Store. Windows apps build again without `expo.windows` in their configuration and without Spark's file modules. Windows builds generate the code of Spark's own native modules. Development builds register the app's links and file types; before, they stopped there with `spawn pwsh.exe ENOENT`.
 
 ### New public API
@@ -29,7 +29,7 @@ Everything here is for macOS unless it says otherwise.
 - `@legendapp/spark/dialogs`: `destructive` on `MessageDialogButton` and `ConfirmOptions`, and `@legendapp/spark/context-menu`: `destructive` on action items (macOS). They mark a choice that deletes or discards something in red. Windows accepts them and draws a normal button or item.
 - Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
 - Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
-- `desktop.config.json` (Windows): `windows` with `icon`, `publisher`, `installer.languages` and `installer.commandLineTools`, typed as `WindowsConfiguration`; and `documentTypes[].extensions`.
+- `desktop.config.json` (Windows): `windows` with `icon` and `publisher`, typed as `WindowsConfiguration`; and `documentTypes[].extensions`.
 - `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
 
 ## 0.0.11

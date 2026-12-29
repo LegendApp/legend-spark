@@ -32,15 +32,8 @@ function validateOwned(value) {
     }
   }
   if (value.windows !== undefined) {
-    object(value.windows, "windows", ["icon", "publisher", "installer"]);
+    object(value.windows, "windows", ["icon", "publisher"]);
     for (const key of ["icon", "publisher"]) if (value.windows[key] !== undefined && (typeof value.windows[key] !== "string" || !value.windows[key].trim())) throw new SparkError(`windows.${key} must be a nonempty string`);
-    if (value.windows.installer !== undefined) {
-      object(value.windows.installer, "windows.installer", ["languages", "commandLineTools"]);
-      for (const key of ["languages", "commandLineTools"]) {
-        const names = value.windows.installer[key];
-        if (names !== undefined && (!Array.isArray(names) || new Set(names).size !== names.length || names.some(name => typeof name !== "string" || !name.trim()))) throw new SparkError(`windows.installer.${key} must list unique nonempty strings`);
-      }
-    }
   }
   if (value.signing !== undefined) {
     object(value.signing, "signing", ["macos"]);
@@ -64,7 +57,6 @@ function validateSettings(value, platform) {
   if (value.include !== undefined && (!Array.isArray(value.include) || value.include.some(name => typeof name !== "string"))) throw new SparkError("include must be a list of package names");
   if (value.supportedPlatforms !== undefined) validatePlatforms(value.supportedPlatforms);
   require("./helpers.cjs").validateHelpers(value.helpers);
-  for (const name of value.windows?.installer?.commandLineTools ?? []) if (!Object.hasOwn(value.helpers ?? {}, name)) throw new SparkError(`windows.installer.commandLineTools names ${name}, which is not in helpers`);
   require("./customize.cjs").validateCustomize(value.customize);
   require("./updates.cjs").updateConfiguration({ extra: { spark: value } });
 }

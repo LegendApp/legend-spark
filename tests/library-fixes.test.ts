@@ -31,7 +31,7 @@ const native = (directory: string) => readFileSync(path.join(root, directory, "N
 const receipt = (directory: string) => JSON.parse(readFileSync(path.join(root, directory, "package.json"), "utf8")).spark?.dependencyPatch;
 const app = (extra = {}) => write("package.json", { name: "app", dependencies: { "@legendapp/spark": "1.0.0", host: "1.0.0", ported: "1.0.0" }, ...extra });
 
-// host brings @scope/lib along, as React Native brings its developer tools. ported has a registry patch as well.
+// host brings @scope/lib along. ported has a registry patch as well.
 function fixture() {
   root = mkdtempSync(path.join(os.tmpdir(), "spark-library-fixes-"));
   const spark = "node_modules/@legendapp/spark";
@@ -126,6 +126,21 @@ test("unexpected drift in an installed package stops preparation", () => {
   expect(() => prepareNativePatches(root)).toThrow("Native.mm");
   expect(native(lib)).toBe("unrecognized source");
   expect(receipt(lib)).toBeUndefined();
+});
+
+test("desktop fixes leave shared mobile dependencies alone", () => {
+  fixture();
+  const dependencies = {
+    "react-native-screens": "4.23.0",
+    "react-devtools-core": "6.1.5",
+    "react-native-webgpu": "0.20.0",
+    "@shopify/react-native-skia": "2.14.0",
+  };
+  cpSync(path.join(repository, "patches/fixes"), path.join(root, "node_modules/@legendapp/spark/patches/fixes"), { recursive: true });
+  install("node_modules/host", "host", "1.0.0", { dependencies });
+  for (const [name, version] of Object.entries(dependencies)) install(`node_modules/${name}`, name, version);
+  prepareNativePatches(root);
+  for (const name of Object.keys(dependencies)) expect(receipt(`node_modules/${name}`)).toBeUndefined();
 });
 
 test("every bundled fix is named after its library and fits the installed copy", () => {

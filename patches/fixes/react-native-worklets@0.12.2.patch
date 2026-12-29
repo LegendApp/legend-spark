@@ -11,7 +11,7 @@ diff --git a/apple/worklets/apple/AnimationFrameQueue.mm b/apple/worklets/apple/
  #endif // TARGET_OS_OSX
  
  #import <React/RCTAssert.h>
-@@ -20,6 +22,127 @@
+@@ -20,6 +22,125 @@
  const auto POOR = CAFrameRateRangeMake(10, 24, 24);
  } // namespace FrameRateRange
  
@@ -132,26 +132,30 @@ diff --git a/apple/worklets/apple/AnimationFrameQueue.mm b/apple/worklets/apple/
 +}
 +
 +@end
-+#else // TARGET_OS_OSX
-+typedef WorkletsDisplayLink WorkletsFrameLink;
 +#endif // TARGET_OS_OSX
 +
  @implementation AnimationFrameQueue {
    /* DisplayLink is thread safe. */
    WorkletsDisplayLink *displayLink_;
-@@ -45,9 +168,9 @@ - (instancetype)init
+@@ -45,9 +166,17 @@ - (instancetype)init
  
      SEL frameCallback = supportsProMotion ? @selector(executeQueueForProMotion:) : @selector(executeQueue:);
      currentFrameRate_ = supportsProMotion ? FrameRateRange::BEST : FrameRateRange::STANDARD;
--    displayLink_ = [WorkletsDisplayLink displayLinkWithTarget:self selector:frameCallback];
++#if TARGET_OS_OSX
 +    displayLink_ = [WorkletsFrameLink displayLinkWithTarget:self selector:frameCallback];
++#else
+     displayLink_ = [WorkletsDisplayLink displayLinkWithTarget:self selector:frameCallback];
++#endif
    } else {
--    displayLink_ = [WorkletsDisplayLink displayLinkWithTarget:self selector:@selector(executeQueue:)];
++#if TARGET_OS_OSX
 +    displayLink_ = [WorkletsFrameLink displayLinkWithTarget:self selector:@selector(executeQueue:)];
++#else
+     displayLink_ = [WorkletsDisplayLink displayLinkWithTarget:self selector:@selector(executeQueue:)];
++#endif
    }
  
  #if TARGET_OS_OSX
-@@ -87,7 +210,19 @@ - (void)executeQueue:(WorkletsDisplayLink *)displayLink
+@@ -87,7 +216,19 @@ - (void)executeQueue:(WorkletsDisplayLink *)displayLink
    RCTAssertMainQueue();
  
    auto frameCallbacks = [self pullCallbacks];
