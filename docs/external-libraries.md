@@ -124,7 +124,7 @@ Spark also carries fixes, mostly for libraries that work without a patch, in `pa
 
 ### React Native on Windows
 
-React Native Windows has no patch file. Spark's Metro configuration puts these versions in place of its own when you import from `react-native`, so apps need no change:
+Spark patches the original components in `react-native-windows@0.83.2`. Keep importing them from `react-native`. To skip these component fixes, set `"spark": { "patches": { "react-native-windows": false } }` in the app’s `package.json` and rerun native preparation.
 
 | Component | What Spark fixes |
 | --- | --- |

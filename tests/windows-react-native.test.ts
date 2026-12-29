@@ -13,24 +13,29 @@ vi.mock("react-native", () => ({
   StyleSheet: { create: (styles: unknown) => styles, flatten: function flatten(style: any): any { return Array.isArray(style) ? Object.assign({}, ...style.map(flatten)) : style || undefined; } },
   View: "View",
 }));
-vi.mock("@legendapp/spark/react-native-windows/Libraries/Text/Text", () => ({ default: "NativeText" }));
-vi.mock("@legendapp/spark/react-native-windows/Libraries/Text/TextAncestorContext", async () => ({ default: (await import("react")).createContext(false) }));
-vi.mock("@legendapp/spark/react-native-windows/Libraries/Components/Pressable/Pressable", () => ({ default: "NativePressable" }));
-vi.mock("@legendapp/spark/react-native-windows/Libraries/Components/ScrollView/ScrollView", () => ({ default: Object.assign((props: object) => h("NativeScrollView" as any, props), { Context: {} }) }));
-vi.mock("@legendapp/spark/react-native-windows/Libraries/Components/TextInput/TextInput", () => ({ default: Object.assign((props: object) => h("NativeTextInput" as any, props), { State: {} }) }));
-vi.mock("@legendapp/spark/react-native-windows/Libraries/Components/TextInput/WindowsTextInputNativeComponent", () => ({ Commands: { setTextAndSelection: commands }, default: "NativeTextInputView" }));
 vi.mock("@legendapp/spark/react-native-windows/Libraries/Utilities/useMergeRefs", () => ({ default: (own: any, given: any) => (instance: unknown) => { own.current = instance; if (typeof given === "function") given(instance); else if (given) given.current = instance; } }));
 
-import TextAncestorContext from "@legendapp/spark/react-native-windows/Libraries/Text/TextAncestorContext";
 import { rowName } from "../packages/windows-shell/src/core/rowName";
 import { boxStyle } from "../packages/windows-shell/src/react-native/boxStyle";
 import { HiddenPane } from "../packages/windows-shell/src/react-native/HiddenPane";
-import Pressable from "../packages/windows-shell/src/react-native/Pressable";
-import ScrollView from "../packages/windows-shell/src/react-native/ScrollView";
-import Text from "../packages/windows-shell/src/react-native/Text";
-import TextInput from "../packages/windows-shell/src/react-native/TextInput";
-import TextInputView from "../packages/windows-shell/src/react-native/TextInputView";
+import { usePressableProps } from "../packages/windows-shell/src/react-native/Pressable";
+import { useScrollViewProps } from "../packages/windows-shell/src/react-native/ScrollView";
+import { useTextLayout } from "../packages/windows-shell/src/react-native/Text";
+import { windowsInputStyle } from "../packages/windows-shell/src/react-native/TextInput";
+import { useTextInputProps } from "../packages/windows-shell/src/react-native/TextInputView";
 import { windowsFont } from "../packages/windows-shell/src/react-native/windowsFont";
+
+// Exercise the hooks with the same props RNW passes at each native boundary.
+const TextAncestorContext = React.createContext(false);
+const nativeCommands = { setTextAndSelection: commands };
+function Text(props: React.ComponentProps<typeof import("react-native").Text>) {
+  const layout = useTextLayout(props.style, props.onLayout, React.useContext(TextAncestorContext));
+  return h("NativeText", { ...props, ...layout });
+}
+function Pressable(props: Parameters<typeof usePressableProps>[0]) { return h("NativePressable", usePressableProps(props)); }
+function ScrollView(props: Parameters<typeof useScrollViewProps>[0]) { return h("NativeScrollView", useScrollViewProps(props)); }
+function TextInput({ style }: { style: Parameters<typeof windowsInputStyle>[0] }) { return h("NativeTextInput", { style: windowsInputStyle(style) }); }
+function TextInputView(props: Parameters<typeof useTextInputProps>[0]) { return h("NativeTextInputView", useTextInputProps(props, nativeCommands)); }
 
 const frames: (() => void)[] = [];
 beforeEach(() => {
@@ -50,19 +55,19 @@ async function render(element: React.ReactElement, native: string) {
 }
 const flat = (style: unknown): any => Array.isArray(style) ? Object.assign({}, ...style.map(flat)) : style || {};
 
-test("Metro puts the replacements in place on Windows only, and gives them the originals", () => {
+test("Metro keeps the original Windows components and resolves their private helpers from Spark", () => {
   const { withDesktop } = require("../packages/cli/src/metro.cjs");
   const root = path.resolve("tests/fixtures"), libraries = "/app/node_modules/react-native-windows/Libraries";
   const upstream = vi.fn((context: { originModulePath: string }, name: string) => ({ type: "sourceFile", filePath: name.startsWith("react-native-windows/") ? `/app/node_modules/${name}` : path.join(path.dirname(context.originModulePath), name) }));
   const { resolver } = withDesktop({ projectRoot: root }, { runtimes: false });
   const resolve = (name: string, platform: string, originModulePath = `${libraries}/index.js`) => resolver.resolveRequest({ originModulePath, resolveRequest: upstream }, name, platform).filePath;
-  const replaced = { "Text/Text.windows.js": "Text", "Components/Pressable/Pressable.windows.js": "Pressable", "Components/ScrollView/ScrollView.windows.js": "ScrollView", "Components/TextInput/TextInput.windows.js": "TextInput", "Components/TextInput/WindowsTextInputNativeComponent.js": "TextInputView" };
-  for (const [original, ours] of Object.entries(replaced)) {
+  for (const original of ["Text/Text.windows.js", "Components/Pressable/Pressable.windows.js", "Components/ScrollView/ScrollView.windows.js", "Components/TextInput/TextInput.windows.js", "Components/TextInput/WindowsTextInputNativeComponent.js"]) {
     expect(resolve(`./${original}`, "macos")).toBe(`${libraries}/${original}`);
-    expect(resolve(`./${original}`, "windows")).toBe(require.resolve(`../packages/windows-shell/src/react-native/${ours}.tsx`));
-    expect(resolve(`@legendapp/spark/react-native-windows/Libraries/${original}`, "windows", "/elsewhere/spark/Text.tsx")).toBe(`${libraries}/${original}`);
-    expect(upstream.mock.lastCall![0].originModulePath).toBe(path.join(root, "package.json"));
+    expect(resolve(`./${original}`, "windows")).toBe(`${libraries}/${original}`);
   }
+  expect(resolve("@legendapp/spark/react-native-windows/Libraries/Utilities/useMergeRefs", "windows")).toBe(`${libraries}/Utilities/useMergeRefs`);
+  resolve("@legendapp/spark-windows-shell/src/react-native/Text", "windows");
+  expect(upstream.mock.lastCall![0].originModulePath).toBe(require.resolve("../packages/cli/src/metro.cjs"));
   expect(resolve("./Text/Text.windows.js", "windows", "/app/src/index.js")).toBe("/app/src/Text/Text.windows.js");
 });
 

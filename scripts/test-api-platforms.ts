@@ -93,7 +93,12 @@ await prepareWindows(windowsRoot, "dev");
     if (!loaded(file)) throw new Error(`Windows did not select ${file}`);
     if (loaded(file.replace(".windows.", ".")) !== wrapped.includes(file)) throw new Error(`Windows loads the wrong version beside ${file}`);
   }
-  for (const name of ["Pressable", "ScrollView", "Text", "TextInput"]) if (!loaded(`windows-shell/src/react-native/${name}.tsx`)) throw new Error(`Windows loads React Native's own ${name}`);
+  for (const name of ["Pressable", "ScrollView", "Text", "TextInput"]) {
+    if (!sources.some(source => source.endsWith(`react-native-windows/Libraries/${name === "Text" ? "" : "Components/"}${name}/${name}.windows.js`))) throw new Error(`Missing React Native Windows ${name}`);
+  }
+  for (const name of ["Pressable", "ScrollView", "Text", "TextInput", "TextInputView"]) {
+    if (!loaded(`windows-shell/src/react-native/${name}.ts`)) throw new Error(`Missing Windows fixes for ${name}`);
+  }
   results.push({ platform: "windows", passed: true, modules: sources.length });
   console.log("PASS [windows] packed entries select their Windows versions");
 }

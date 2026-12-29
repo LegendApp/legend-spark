@@ -1,6 +1,4 @@
-import type { ComponentProps } from "react";
-import { type ColorValue, processColor, type StyleProp, StyleSheet, type TextStyle } from "react-native";
-import NativeTextInput from "@legendapp/spark/react-native-windows/Libraries/Components/TextInput/TextInput";
+import { type TextInputProps, type ColorValue, processColor, type StyleProp, StyleSheet, type TextStyle } from "react-native";
 
 import { windowsFont } from "./windowsFont";
 
@@ -17,12 +15,7 @@ function isLight(color: ColorValue | undefined) {
   return typeof value === "number" && ((value >> 16) & 255) * 0.3 + ((value >> 8) & 255) * 0.59 + (value & 255) * 0.11 > 128;
 }
 
-/**
- * Metro puts this in place of React Native's `TextInput`, for the same reason as `Text`. Every other platform keeps a press on
- * a field from what is around it.
- */
-function TextInput({ style, ...props }: ComponentProps<typeof NativeTextInput>) {
+export function windowsInputStyle(style: TextInputProps["style"]) {
   const { backgroundColor = "transparent", color } = StyleSheet.flatten(style) ?? {};
-  return <NativeTextInput onStartShouldSetResponder={() => true} {...props} style={windowsFont([paddedStyle(style), backgroundColor === "transparent" && isLight(color) && { backgroundColor: almostClearBlack }])} />;
+  return windowsFont([paddedStyle(style), backgroundColor === "transparent" && isLight(color) && { backgroundColor: almostClearBlack }]);
 }
-export default Object.assign(TextInput, { State: NativeTextInput.State });

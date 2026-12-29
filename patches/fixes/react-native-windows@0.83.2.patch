@@ -1,0 +1,160 @@
+diff --git a/Libraries/Text/Text.windows.js b/Libraries/Text/Text.windows.js
+--- a/Libraries/Text/Text.windows.js
++++ b/Libraries/Text/Text.windows.js
+@@ -46,5 +46,5 @@
+     ...props: TextProps
+   ) = ({
+-    ref: forwardedRef,
++    ref: textRef,
+     accessible,
+     accessibilityLabel,
+@@ -89,5 +89,5 @@
+     selectionColor,
+     suppressHighlighting,
+-    style,
++    style: textStyle,
+     ...restProps
+   }: {
+@@ -95,4 +95,11 @@
+     ...TextProps,
+   }) => {
++    const hasTextAncestor = useContext(TextAncestorContext);
++    const outerLayout = restProps.onLayout;
++    const {box, style, onLayout} = require('@legendapp/spark-windows-shell/src/react-native/Text').useTextLayout(
++      textStyle, outerLayout, hasTextAncestor,
++    );
++    const forwardedRef = box ? null : textRef;
++    restProps.onLayout = onLayout;
+     const processedProps = restProps as {
+       ...NativeTextProps,
+@@ -292,5 +299,4 @@
+     }
+
+-    const hasTextAncestor = useContext(TextAncestorContext);
+     if (hasTextAncestor) {
+       processedProps.disabled = disabled;
+@@ -326,4 +332,8 @@
+     } else {
+       nativeText = <NativeText {...processedProps} ref={forwardedRef} />;
++    }
++
++    if (box) {
++      nativeText = <View ref={textRef} style={box} onLayout={outerLayout}>{nativeText}</View>;
+     }
+
+@@ -361,5 +371,5 @@
+     ...props: TextProps
+   ) = ({
+-    ref: forwardedRef,
++    ref: textRef,
+     accessible,
+     accessibilityElementsHidden,
+@@ -406,5 +416,5 @@
+     selectionColor,
+     suppressHighlighting,
+-    style,
++    style: textStyle,
+     ...restProps
+   }: {
+@@ -412,4 +422,11 @@
+     ...TextProps,
+   }) => {
++    const hasTextAncestor = useContext(TextAncestorContext);
++    const outerLayout = restProps.onLayout;
++    const {box, style, onLayout} = require('@legendapp/spark-windows-shell/src/react-native/Text').useTextLayout(
++      textStyle, outerLayout, hasTextAncestor,
++    );
++    const forwardedRef = box ? null : textRef;
++    restProps.onLayout = onLayout;
+     const _accessibilityLabel = ariaLabel ?? accessibilityLabel;
+     // [# Windows
+@@ -533,5 +550,4 @@
+     const _nativeID = id ?? nativeID;
+
+-    const hasTextAncestor = useContext(TextAncestorContext);
+     if (hasTextAncestor) {
+       if (isPressable) {
+@@ -682,4 +698,8 @@
+     }
+
++    if (box) {
++      nativeText = <View ref={textRef} style={box} onLayout={outerLayout}>{nativeText}</View>;
++    }
++
+     if (children == null) {
+       return nativeText;
+diff --git a/Libraries/Components/Pressable/Pressable.windows.js b/Libraries/Components/Pressable/Pressable.windows.js
+--- a/Libraries/Components/Pressable/Pressable.windows.js
++++ b/Libraries/Components/Pressable/Pressable.windows.js
+@@ -274,5 +274,5 @@
+     unstable_pressDelay,
+     ...restProps
+-  } = props;
++  } = require('@legendapp/spark-windows-shell/src/react-native/Pressable').usePressableProps(props);
+
+   const viewRef = useRef<Instance | null>(null);
+diff --git a/Libraries/Components/ScrollView/ScrollView.windows.js b/Libraries/Components/ScrollView/ScrollView.windows.js
+--- a/Libraries/Components/ScrollView/ScrollView.windows.js
++++ b/Libraries/Components/ScrollView/ScrollView.windows.js
+@@ -1935,11 +1935,9 @@
+   ref?: React.RefSetter<PublicScrollViewInstance>,
+   ...props: ScrollViewProps
+-) = function Wrapper({
+-  ref,
+-  ...props
+-}: {
++) = function Wrapper(received: {
+   ref?: React.RefSetter<PublicScrollViewInstance>,
+   ...ScrollViewProps,
+ }): React.Node {
++  const {ref, ...props} = require('@legendapp/spark-windows-shell/src/react-native/ScrollView').useScrollViewProps(received);
+   return ref == null ? (
+     <ScrollView {...props} />
+diff --git a/Libraries/Components/TextInput/TextInput.windows.js b/Libraries/Components/TextInput/TextInput.windows.js
+--- a/Libraries/Components/TextInput/TextInput.windows.js
++++ b/Libraries/Components/TextInput/TextInput.windows.js
+@@ -795,4 +795,9 @@
+   }
+
++  const windowsInput = require('@legendapp/spark-windows-shell/src/react-native/TextInputView').useTextInputProps({
++    ref, text, mostRecentEventCount, value: props.value, multiline: props.multiline,
++    onBlur: _onBlur, onFocus: _onFocus, onChange: _onChange,
++    onEndEditing: props.onEndEditing, onSubmitEditing: props.onSubmitEditing,
++  }, WindowsTextInputCommands);
+   if (Platform.OS === 'ios') {
+     const RCTTextInputView =
+@@ -931,13 +936,9 @@
+        * fixed */
+       <WindowsTextInput
+-        // $FlowFixMe[incompatible-type] - Figure out imperative + forward refs.
+-        ref={ref}
+         {...props}
++        {...windowsInput}
+         accessible={accessible}
+         focusable={focusable}
+         dataDetectorTypes={props.dataDetectorTypes}
+-        mostRecentEventCount={mostRecentEventCount}
+-        onBlur={_onBlur}
+-        onChange={_onChange}
+         accessibilityState={_accessibilityState}
+         accessibilityLevel={_accessibilityLevel}
+@@ -948,5 +949,4 @@
+          * to get fixed */
+         onContentSizeChange={props.onContentSizeChange}
+-        onFocus={_onFocus}
+         /* $FlowFixMe[prop-missing] the types for WindowsTextInput don't match
+          * up exactly with the props for TextInput. This will need to get fixed
+@@ -961,5 +961,4 @@
+         onSelectionChange={_onSelectionChange}
+         onSelectionChangeShouldSetResponder={emptyFunctionThatReturnsTrue}
+-        text={text}
+         onKeyDown={_keyDown}
+         onKeyDownCapture={_keyDownCapture}
+@@ -1125,5 +1124,7 @@
+             : textContentType
+       }
++      onStartShouldSetResponder={emptyFunctionThatReturnsTrue}
+       {...restProps}
++      style={require('@legendapp/spark-windows-shell/src/react-native/TextInput').windowsInputStyle(restProps.style)}
+       forwardedRef={forwardedRef}
+     />

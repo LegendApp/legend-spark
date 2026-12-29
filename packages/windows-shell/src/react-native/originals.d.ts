@@ -8,16 +8,6 @@ declare module "@legendapp/spark/react-native-windows/Libraries/Utilities/SceneT
   const SceneTracker: { getActiveScene(): { name: string } };
   export default SceneTracker;
 }
-declare module "@legendapp/spark/react-native-windows/Libraries/Text/Text" {
-  export { Text as default } from "react-native";
-}
-declare module "@legendapp/spark/react-native-windows/Libraries/Text/TextAncestorContext" {
-  const TextAncestorContext: import("react").Context<boolean>;
-  export default TextAncestorContext;
-}
-declare module "@legendapp/spark/react-native-windows/Libraries/Components/TextInput/TextInput" {
-  export { TextInput as default } from "react-native";
-}
 declare module "@legendapp/spark/react-native-windows/Libraries/Components/TextInput/WindowsTextInputNativeComponent" {
   type View = import("react-native").HostComponent<object>;
   export interface TextEvent { nativeEvent: { eventCount: number; text: string } }
@@ -29,16 +19,4 @@ declare module "@legendapp/spark/react-native-windows/Libraries/Components/TextI
 }
 declare module "@legendapp/spark/react-native-windows/Libraries/Utilities/useMergeRefs" {
   export default function useMergeRefs<Instance>(...refs: (import("react").Ref<Instance> | undefined)[]): import("react").RefCallback<Instance>;
-}
-declare module "@legendapp/spark/react-native-windows/Libraries/Components/Pressable/Pressable" {
-  import type { ComponentType } from "react";
-  import type { PressableProps, View } from "react-native";
-  const Pressable: ComponentType<Omit<PressableProps, "onAccessibilityAction" | "onAccessibilityTap"> & { onAccessibilityAction?: PressableProps["onPress"]; onAccessibilityTap?: PressableProps["onPress"]; focusOnPress?: boolean; ref?: import("react").Ref<View> }>;
-  export default Pressable;
-}
-declare module "@legendapp/spark/react-native-windows/Libraries/Components/ScrollView/ScrollView" {
-  import type { ComponentType, Context } from "react";
-  import type { ScrollView as Instance, ScrollViewProps } from "react-native";
-  const ScrollView: ComponentType<ScrollViewProps & { ref?: import("react").Ref<Instance> }> & { Context: Context<{ horizontal: boolean } | null> };
-  export default ScrollView;
 }
