@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync, mkdirSync, mkdtempSync, linkSync, rmSync, 
 import os from "node:os";
 import path from "node:path";
 const require = createRequire(import.meta.url);
-const { patchKeyboardSource, installKeyboardEventsPatch } = require("../packages/config-plugin/keyboard-events.cjs");
+const { patchKeyboardSource, installKeyboardEventsPatch } = require("./fixtures/legacy-patches/keyboard-events.cjs");
 const pkg = path.dirname(require.resolve("react-native-macos/package.json"));
 const files = ["React/Views/RCTViewKeyboardEvent.m", "React/Views/RCTView.m"];
 // Restore the two original snippets so this also tests clean installs after a local prebuild.

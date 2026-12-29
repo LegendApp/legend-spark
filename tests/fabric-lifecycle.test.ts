@@ -4,7 +4,7 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync, linkSync, rmSync, 
 import path from "node:path";
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
-const { patchSurface, installSurfaceLifecyclePatch } = require("../packages/config-plugin/fabric-lifecycle.cjs");
+const { patchSurface, installSurfaceLifecyclePatch } = require("./fixtures/legacy-patches/fabric-lifecycle.cjs");
 const source = readFileSync(path.join(path.dirname(require.resolve("react-native-macos/package.json")), "React/Fabric/Surface/RCTFabricSurface.mm"), "utf8");
 test("Fabric compatibility patch is idempotent against the installed pinned source", () => {
   const patched = patchSurface(source);

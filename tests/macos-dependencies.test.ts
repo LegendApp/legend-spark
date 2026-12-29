@@ -9,7 +9,7 @@ import { libraryFixes } from "../packages/config-plugin/patch-registry.cjs";
 import { runtimeFor } from "../packages/cli/src/project.ts";
 
 const repository = path.resolve(import.meta.dirname, ".."), macOS = "react-native-macos";
-const edits = (name: string) => createRequire(import.meta.url)(`../packages/config-plugin/${name}.cjs`);
+const edits = (name: string) => createRequire(import.meta.url)(`./fixtures/legacy-patches/${name}.cjs`);
 const files = Object.entries(macOSEditedFiles).flatMap(([name, names]) => names.map(file => `node_modules/${name}/${file}`));
 let root: string;
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");

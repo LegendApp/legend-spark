@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "vitest";
 
 const require = createRequire(import.meta.url);
-const { before, after, patchTextInputAccessibilitySource, installTextInputAccessibilityPatch } = require("../packages/config-plugin/text-input-accessibility.cjs");
+const { before, after, patchTextInputAccessibilitySource, installTextInputAccessibilityPatch } = require("./fixtures/legacy-patches/text-input-accessibility.cjs");
 const relative = "Libraries/Text/TextInput/Multiline/RCTWrappedTextView.m";
 // Undo a local prebuild's patch so this also covers clean installs.
 const installed = readFileSync(path.join(path.dirname(require.resolve("react-native-macos/package.json")), relative), "utf8");

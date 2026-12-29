@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const { before, after, patchTextAlignmentSource, installRTLTextAlignmentPatch } = require("../packages/config-plugin/rtl-text-alignment.cjs");
+const { before, after, patchTextAlignmentSource, installRTLTextAlignmentPatch } = require("./fixtures/legacy-patches/rtl-text-alignment.cjs");
 const textlayoutmanager = path.join(path.dirname(require.resolve("react-native-macos/package.json")), "ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager");
 // Undo a local prebuild's patch so this also covers clean installs.
 const pristine = readFileSync(path.join(textlayoutmanager, "RCTAttributedTextUtils.mm"), "utf8").replace(after, before);

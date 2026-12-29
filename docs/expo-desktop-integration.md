@@ -46,7 +46,7 @@ spark therefore retains desktop compilation and process ownership, module select
 
 The pinned `react-native-macos@0.83.2` starts Fabric surfaces asynchronously. An
 immediate secondary-window close can stop the shadow tree before startup finishes
-installing its animation driver. spark applies `fabric-lifecycle.cjs` from its
+installing its animation driver. Spark applies the [required React Native macOS patch](../packages/config-plugin/required/react-native-macos@0.83.2.patch) from its
 config plugin during macOS Podfile generation, before compilation. It serializes
 startup/setup with stop, cancels obsolete queued starts and detaches, and tracks
 attachment so repeated stops are safe. No timer or minimum window lifetime is
@@ -74,7 +74,7 @@ React tag. Untagged keyboard events now return nil rather than constructing an
 invalid event. `RCTView` only marks JS delivery complete when an event and
 its dispatcher exist, preserving propagation and native key filters.
 
-`keyboard-events.cjs` validates both source edits before applying them, rejects
+The required React Native macOS patch validates both source edits before applying them, rejects
 unexpected versions/source, and replaces installed files atomically to preserve
 package cache hardlinks. It ships with desktop-config and participates in runtime
 compatibility. Existing runtimes need a native rebuild. Review/remove this patch
@@ -89,7 +89,7 @@ which cancels it on iOS, is iOS-only, so scroll content renders mirrored on macO
 Mirroring the NSScrollView as well is not an option: AppKit scrolls `NSClipView` by its
 bounds origin and routes clicks, wheel deltas and scroller drags without layer transforms.
 
-`rtl-scroll-view.cjs` flips nothing on macOS. Yoga already places RTL content. Scroll
+The required React Native macOS patch flips nothing on macOS. Yoga already places RTL content. Scroll
 offsets are reported and applied as plain left-edge offsets, with no RTL conversion. A
 scroll view that becomes RTL starts at its content's right end (the RTL leading edge), and
 keeps its distance from that end when its content or viewport size changes, as the mirrored
@@ -106,7 +106,7 @@ localization, not from the Yoga layout direction. So in an RTL subtree of an app
 localized for an RTL language (such as `direction: "rtl"`), text in a full-width box aligns
 left, even when it's Arabic.
 
-`rtl-text-alignment.cjs` resolves natural alignment from the text's layout direction: right in
+The required React Native macOS patch resolves natural alignment from the text's layout direction: right in
 RTL, left in LTR. `"left"` and `"right"` keep the upstream behavior, which iOS shares: they
 swap in RTL. `"center"` and `"justify"` are unchanged. Text attributes without a layout
 direction, such as TextInput's, are unchanged too. Like the other patches, it checks the
@@ -119,7 +119,7 @@ upstream code and lays text out with TextKit.
 A `react-native-macos@0.83.2` TextInput has no layout direction on macOS: its text attributes
 carry none, and the `semanticContentAttribute` that makes UIKit's natural alignment follow it
 is iOS-only. So a TextInput with natural `textAlign` drew its text and placeholder from the
-left in an RTL layout. `rtl-text-input-alignment.cjs` aligns them, single-line and multiline,
+left in an RTL layout. The required React Native macOS patch aligns them, single-line and multiline,
 to the leading edge of the input's layout direction, and realigns them when that changes. An
 explicit `textAlign` is unchanged, as upstream: unlike Text's, it does not swap in RTL. Like
 the other patches, it checks the version and exact source, is idempotent, and replaces the file
@@ -131,7 +131,7 @@ compiles the patch's helpers and checks text and placeholders in `NSTextField` a
 `react-native-macos@0.83.2` Fabric sets a TextInput's `accessibilityLabel` on the backed text input view. A multiline
 input's is `RCTWrappedTextView`, a plain view around a scroll view, while the `NSTextView` inside it is the
 accessibility element, so VoiceOver announced a labelled multiline input without its label.
-`text-input-accessibility.cjs` keeps the label on that text view. Like the other patches, it checks the version and
+The required React Native macOS patch keeps the label on that text view. Like the other patches, it checks the version and
 exact source, is idempotent, and replaces the file atomically; existing runtimes need a native rebuild.
 `tests/text-input-accessibility.test.ts` covers the patch.
 

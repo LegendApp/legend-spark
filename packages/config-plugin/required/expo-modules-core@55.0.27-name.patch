@@ -1,0 +1,15 @@
+diff --git a/ios/Utilities/ConstantsProvider.swift b/ios/Utilities/ConstantsProvider.swift
+--- a/ios/Utilities/ConstantsProvider.swift
++++ b/ios/Utilities/ConstantsProvider.swift
+@@ -1,2 +1,6 @@
+ // Copyright 2025-present 650 Industries. All rights reserved.
++
++#if os(macOS)
++import SystemConfiguration
++#endif
+
+@@ -85,3 +89,3 @@
+   #elseif os(macOS)
+-  return ProcessInfo.processInfo.hostName
++  return SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ""
+   #endif

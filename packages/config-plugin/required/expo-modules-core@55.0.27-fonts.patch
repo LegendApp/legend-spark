@@ -1,0 +1,16 @@
+diff --git a/ios/Utilities/ConstantsProvider.swift b/ios/Utilities/ConstantsProvider.swift
+--- a/ios/Utilities/ConstantsProvider.swift
++++ b/ios/Utilities/ConstantsProvider.swift
+@@ -11,2 +11,8 @@
+     // Some constants can be safely read only on the main thread
++    #if os(macOS)
++    let systemFonts = (CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []).sorted()
++    let (statusBarHeight, deviceName) = performSynchronouslyOnMainActor {
++      return (getStatusBarHeight(), getDeviceName())
++    }
++    #else
+     let (statusBarHeight, deviceName, systemFonts) = performSynchronouslyOnMainActor {
+@@ -18,2 +24,3 @@
+     }
++    #endif
+     #if DEBUG

@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const { patchScrollViewSource, installRTLScrollViewPatch, replacements } = require("../packages/config-plugin/rtl-scroll-view.cjs");
+const { patchScrollViewSource, installRTLScrollViewPatch, replacements } = require("./fixtures/legacy-patches/rtl-scroll-view.cjs");
 const file = path.join(path.dirname(require.resolve("react-native-macos/package.json")), "React/Fabric/Mounting/ComponentViews/ScrollView/RCTScrollViewComponentView.mm");
 // Undo a local prebuild's patch so this also covers clean installs.
 const pristine = (replacements as [string, string][]).reduce((source, [before, after]) => source.replace(after, before), readFileSync(file, "utf8"));

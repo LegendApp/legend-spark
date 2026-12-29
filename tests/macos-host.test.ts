@@ -46,13 +46,26 @@ test("Expo's duplicate UIApplication alias is removed before native fingerprinti
     const write = (file: string, contents: string) => { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); writeFileSync(path.join(root, file), contents); };
     write("node_modules/react-native-macos/package.json", "{}");
     write("node_modules/react-native-macos/ReactApple/Libraries/RCTUIKit/RCTUIKitCompat.h", "@compatibility_alias UIApplication NSApplication;\n");
-    write("node_modules/expo-modules-core/package.json", "{}");
-    const header = "#import <Foundation/Foundation.h>\n\n#ifndef UIApplication\n@compatibility_alias UIApplication NSApplication;\n#endif\n";
+    write("node_modules/expo-modules-core/package.json", JSON.stringify({ version: "55.0.27" }));
+    const header = `@compatibility_alias UIColor NSColor;
+@compatibility_alias UIWindow NSWindow;
+@compatibility_alias UIHostingController NSHostingController;
+@compatibility_alias UIImage NSImage;
+
+#ifndef UIApplication
+@compatibility_alias UIApplication NSApplication;
+#endif
+
+@protocol UIApplicationDelegate <NSApplicationDelegate> @end
+@protocol UISceneDelegate <NSWindowDelegate> @end
+
+#endif // TARGET_OS_OSX
+`;
     write("node_modules/expo-modules-core/ios/Platform/Platform.h", header);
     const roots = [path.join(root, "node_modules/react-native-macos"), path.join(root, "node_modules/expo-modules-core")];
     removeExpoApplicationAlias(...roots);
     const patched = readFileSync(path.join(root, "node_modules/expo-modules-core/ios/Platform/Platform.h"), "utf8");
-    expect(patched).toBe("#import <Foundation/Foundation.h>\n\n\n");
+    expect(patched).toBe(header.replace("#ifndef UIApplication\n@compatibility_alias UIApplication NSApplication;\n#endif", ""));
     removeExpoApplicationAlias(...roots);
     expect(readFileSync(path.join(root, "node_modules/expo-modules-core/ios/Platform/Platform.h"), "utf8")).toBe(patched);
   } finally { rmSync(root, { recursive: true, force: true }); }
@@ -73,7 +86,24 @@ test("macOS native preparation patches Expo Constants in the selected pod copy",
     write(path.join(expoCore, "package.json"), JSON.stringify({ name: "expo-modules-core", version: "55.0.27" }));
     write(path.join(expoCore, "ExpoModulesCore.podspec"), "");
     const provider = path.join(expoCore, "ios/Utilities/ConstantsProvider.swift");
-    write(provider, `internal final class ConstantsProvider: EXConstantsInterface {}
+    write(provider, `// Copyright 2025-present 650 Industries. All rights reserved.
+
+internal final class ConstantsProvider: EXConstantsInterface {
+  nonisolated(unsafe) static let shared = ConstantsProvider()
+
+  func constants() -> [AnyHashable: Any] {
+    // Some constants can be safely read only on the main thread
+    let (statusBarHeight, deviceName, systemFonts) = performSynchronouslyOnMainActor {
+      return (
+        getStatusBarHeight(),
+        getDeviceName(),
+        getSystemFontNames()
+      )
+    }
+    #if DEBUG
+    #endif
+  }
+}
 
 private func getDeviceName() -> String {
   #if os(iOS) || os(tvOS)

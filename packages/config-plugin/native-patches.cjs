@@ -449,48 +449,23 @@ function prepareNativePatches(root, installed = []) {
 // RN macOS 0.83 declares UIApplication itself, so Expo's guarded duplicate breaks the build.
 // The 55 template's Podfile removes it during pod install, after Spark fingerprints
 // expo-modules-core; remove it first so the native fingerprint stays stable.
-const applicationAlias = "#ifndef UIApplication\n@compatibility_alias UIApplication NSApplication;\n#endif";
-function removeExpoApplicationAlias(rn, expo) {
-  const file = path.join(expo, "ios/Platform/Platform.h"), compat = path.join(rn, "ReactApple/Libraries/RCTUIKit/RCTUIKitCompat.h");
-  if (!fs.existsSync(file) || !fs.existsSync(compat) || !fs.readFileSync(compat, "utf8").includes("@compatibility_alias UIApplication NSApplication;")) return;
-  const source = fs.readFileSync(file, "utf8");
-  if (!source.includes(applicationAlias)) return;
-  const temporary = `${file}.spark-${process.pid}.tmp`;
-  fs.writeFileSync(temporary, source.replace(applicationAlias, ""));
-  fs.renameSync(temporary, file); // Preserve package-manager cache hardlinks.
+function expoCorePatch(expo, part) {
+  const version = readManifest(path.join(expo, "package.json")).version;
+  if (version !== "55.0.27") throw new Error("Spark requires expo-modules-core@55.0.27 for this macOS build.");
+  return { text: fs.readFileSync(path.join(__dirname, "required", `expo-modules-core@${version}-${part}.patch`), "utf8"),
+    apply: true, error: relative => `expo-modules-core@${version} source changed at ${relative}. Restore the pinned sources and retry.` };
 }
 
-// NSFontManager takes ~30 ms to list font families on the main thread at launch.
-// CoreText returns the same families faster and is thread-safe.
-const mainThreadFonts = `    let (statusBarHeight, deviceName, systemFonts) = performSynchronouslyOnMainActor {
-      return (
-        getStatusBarHeight(),
-        getDeviceName(),
-        getSystemFontNames()
-      )
-    }
-`;
-const callerThreadFonts = `    #if os(macOS)
-    let systemFonts = (CTFontManagerCopyAvailableFontFamilyNames() as? [String] ?? []).sorted()
-    let (statusBarHeight, deviceName) = performSynchronouslyOnMainActor {
-      return (getStatusBarHeight(), getDeviceName())
-    }
-    #else
-${mainThreadFonts}    #endif
-`;
+function removeExpoApplicationAlias(rn, expo) {
+  const compat = path.join(rn, "ReactApple/Libraries/RCTUIKit/RCTUIKitCompat.h");
+  if (fs.existsSync(compat) && fs.readFileSync(compat, "utf8").includes("@compatibility_alias UIApplication NSApplication;")) {
+    layerPatches(expo, "expo-modules-core", [expoCorePatch(expo, "alias")]);
+  }
+}
+
 function patchExpoComputerName(expo) {
-  const file = path.join(expo, "ios/Utilities/ConstantsProvider.swift");
-  if (!fs.existsSync(file)) return;
-  const source = fs.readFileSync(file, "utf8");
-  const lookup = "#elseif os(macOS)\n  return ProcessInfo.processInfo.hostName";
-  let patched = source.includes(callerThreadFonts) ? source : source.replace(mainThreadFonts, callerThreadFonts);
-  if (patched.includes(lookup)) patched = patched
-    .replace("internal final class ConstantsProvider", "#if os(macOS)\nimport SystemConfiguration\n#endif\n\ninternal final class ConstantsProvider")
-    .replace(lookup, '#elseif os(macOS)\n  return SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ""');
-  if (patched === source) return;
-  const temporary = `${file}.spark-${process.pid}.tmp`;
-  fs.writeFileSync(temporary, patched);
-  fs.renameSync(temporary, file);
+  // Earlier SDKs installed just the name fix. Recognize either installation.
+  layerPatches(expo, "expo-modules-core", [expoCorePatch(expo, "name"), expoCorePatch(expo, "fonts")]);
 }
 
 // These ABI and platform adaptations are required only when building that platform.

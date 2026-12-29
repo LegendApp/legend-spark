@@ -1,0 +1,14 @@
+diff --git a/ios/Platform/Platform.h b/ios/Platform/Platform.h
+--- a/ios/Platform/Platform.h
++++ b/ios/Platform/Platform.h
+@@ -17,9 +17,7 @@
+ @compatibility_alias UIHostingController NSHostingController;
+ @compatibility_alias UIImage NSImage;
+
+-#ifndef UIApplication
+-@compatibility_alias UIApplication NSApplication;
+-#endif
++
+
+ @protocol UIApplicationDelegate <NSApplicationDelegate> @end
+ @protocol UISceneDelegate <NSWindowDelegate> @end

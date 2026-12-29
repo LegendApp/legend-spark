@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 
 const require = createRequire(import.meta.url);
-const { file, helpers, replacements, patchTextInputAlignmentSource, installRTLTextInputAlignmentPatch } = require("../packages/config-plugin/rtl-text-input-alignment.cjs");
+const { file, helpers, replacements, patchTextInputAlignmentSource, installRTLTextInputAlignmentPatch } = require("./fixtures/legacy-patches/rtl-text-input-alignment.cjs");
 // Undo a local prebuild's patch so this also covers clean installs.
 const pristine: string = (replacements as [string, string][]).reduce(
   (source, [before, after]) => source.replace(after, before),

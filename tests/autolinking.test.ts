@@ -4,7 +4,8 @@ import { copyFileSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, link
 import os from "node:os";
 import path from "node:path";
 const require = createRequire(import.meta.url);
-const { patchAutolinkingSource, installAutolinkingPatch, excludeNativeModules } = require("../packages/config-plugin/autolinking.cjs");
+const { excludeNativeModules } = require("../packages/config-plugin/autolinking.cjs");
+const { patchAutolinkingSource, installAutolinkingPatch } = require("./fixtures/legacy-patches/autolinking.cjs");
 const source = readFileSync(require.resolve("expo-modules-autolinking/build/utils.js"), "utf8");
 test("Codex joins Expo Desktop's Apple autolinker while staying disabled on iOS", () => {
   const config = require.resolve("../packages/codex/react-native.config.js");

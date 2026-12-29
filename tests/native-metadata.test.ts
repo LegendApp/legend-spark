@@ -22,7 +22,7 @@ test("Expo reads the Mac's name and fonts without the network or a stall on the 
   try {
     const file = path.join(root, "ios/Utilities/ConstantsProvider.swift");
     mkdirSync(path.dirname(file), { recursive: true });
-    const name = "  #elseif os(macOS)\n  return ProcessInfo.processInfo.hostName\n";
+    writeFileSync(path.join(root, "package.json"), JSON.stringify({ version: "55.0.27" }));
     const fonts = `    let (statusBarHeight, deviceName, systemFonts) = performSynchronouslyOnMainActor {
       return (
         getStatusBarHeight(),
@@ -31,7 +31,33 @@ test("Expo reads the Mac's name and fonts without the network or a stall on the 
       )
     }
 `;
-    const source = `internal final class ConstantsProvider: EXConstantsInterface {\n${fonts}}\n${name}`;
+    const source = `// Copyright 2025-present 650 Industries. All rights reserved.
+
+internal final class ConstantsProvider: EXConstantsInterface {
+  nonisolated(unsafe) static let shared = ConstantsProvider()
+
+  func constants() -> [AnyHashable: Any] {
+    // Some constants can be safely read only on the main thread
+    let (statusBarHeight, deviceName, systemFonts) = performSynchronouslyOnMainActor {
+      return (
+        getStatusBarHeight(),
+        getDeviceName(),
+        getSystemFontNames()
+      )
+    }
+    #if DEBUG
+    #endif
+  }
+}
+
+private func getDeviceName() -> String {
+  #if os(iOS) || os(tvOS)
+  return UIDevice.current.name
+  #elseif os(macOS)
+  return ProcessInfo.processInfo.hostName
+  #endif
+}
+`;
     writeFileSync(file, source); patchExpoComputerName(root);
     const patched = readFileSync(file, "utf8");
     expect(patched).toContain("SCDynamicStoreCopyComputerName(nil, nil)");
