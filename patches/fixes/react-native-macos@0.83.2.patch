@@ -304,26 +304,6 @@ index aa79196..275ee35 100644
  }
  #endif // macOS]
  
-@@ -869,6 +868,19 @@ - (void)scrollViewDidScroll:(RCTUIScrollView *)scrollView // [macOS]
-   }
- 
-   [self _remountChildrenIfNeeded];
-+
-+#if TARGET_OS_OSX
-+  // Give AppKit room to prepare newly exposed content during continuous vertical scrolling.
-+  static const BOOL prepare = [NSUserDefaults.standardUserDefaults boolForKey:@"SparkPrepareScrollContent"];
-+  NSView *document = prepare ? scrollView.documentView : nil;
-+  NSRect visible = document ? document.visibleRect : NSZeroRect;
-+  if (!NSIsEmptyRect(visible) && NSHeight(document.bounds) > NSHeight(visible)) {
-+    NSRect required = NSIntersectionRect(document.bounds, NSInsetRect(visible, 0, -60));
-+    if (!NSContainsRect(document.preparedContentRect, required)) {
-+      [document prepareContentInRect:NSIntersectionRect(document.bounds, NSInsetRect(visible, 0, -300))];
-+    }
-+  }
-+#endif
- }
- 
- - (void)scrollViewDidZoom:(RCTUIScrollView *)scrollView // [macOS]
 diff --git a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm b/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
 index 098cb95..24fabc4 100644
 --- a/React/Fabric/Mounting/ComponentViews/Text/RCTParagraphComponentView.mm
