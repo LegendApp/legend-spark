@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { VERSION } from "../packages/cli/src/project.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { expect, test } from "vitest";
@@ -40,6 +41,16 @@ test("single Spark archive resolves public exports and preserves private native 
     mkdirSync(destination, { recursive: true });
     const child = spawnProcess(["tar", "-xzf", path.join(root, file), "--strip-components=1", "-C", destination], { stdout: "pipe", stderr: "pipe" });
     expect(await child.exited).toBe(0);
+    if (process.platform === "darwin") {
+      const fff = path.join(destination, "vendor/node_modules/@legendapp/spark-fff");
+      const probe = path.join(app, "fff-consumer");
+      const source = 'extern "C" {\n#include "fff.h"\n}\nint main() { FffResult result{}; return fff_result_get_success(&result) ? 1 : 0; }';
+      execFileSync("/usr/bin/clang++", ["-std=c++17", "-I", path.join(fff, "cpp"), "-x", "c++", "-", "-x", "none",
+        path.join(fff, "lib/libfff_c.a"), "-lz", "-liconv", "-framework", "Foundation", "-framework", "CoreServices",
+        "-framework", "Security", "-framework", "SystemConfiguration", "-o", probe],
+        { cwd: app, env: { PATH: "/usr/bin:/bin" }, input: source });
+      execFileSync(probe, [], { cwd: app, env: { PATH: "/usr/bin:/bin" } });
+    }
     // Compile against the extracted public package, with only a minimal React Native peer stub.
     // This catches import rewrites that accidentally resolve through this producer workspace.
     const peerStub = path.join(app, "node_modules/react-native");
