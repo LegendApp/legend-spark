@@ -21,7 +21,7 @@ A merged PR alone does not establish availability on a stable branch.
 | Clear backgrounds | Port [RN core #59207](https://github.com/react/react-native/pull/59207) to RN macOS. Compare native color identity to avoid resolving dynamic colors against one appearance. | Compare pixels for plain, nested, opaque, translucent, dynamic and selected text, inline attachments and truncation in both appearances. |
 | Dimensions | Request a stable backport of [#3142](https://github.com/microsoft/react-native-macos/pull/3142) and follow [#3244](https://github.com/microsoft/react-native-macos/pull/3244). Spark also refreshes on key-window changes and removes the observers on invalidation. | Resize, switch windows, open alerts, panels and sheets, hide and restore. Compare content bounds and initial dimensions. |
 | Responsive scrolling | Discuss per-view control with RN macOS. Evaluate wheel sequencing separately from Legend List’s release refill. | Test 60 and 120 Hz, interrupted gestures, cancellation, momentum, reversals, nested lists, lost focus and restoration of process-wide mouse coalescing. |
-| Fabric commits | Reproduce lost layout events after a commit retry in RN core. Evaluate deferred setNativeProps mounting separately. | Run the competing commit test, check duplicate events and verify layout effects before presentation. |
+| Fabric commits | Reproduce lost layout events after a commit retry in RN core. | Run the competing commit test, check duplicate events and verify layout effects before presentation. |
 
 The 0.83.2 package includes native-props locking from [#3178](https://github.com/microsoft/react-native-macos/pull/3178)
 and accessibility state from [#3190](https://github.com/microsoft/react-native-macos/pull/3190).

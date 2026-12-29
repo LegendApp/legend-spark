@@ -113,8 +113,7 @@ Spark also carries desktop fixes in `patches/fixes/<name>@<version>.patch`. They
 
 | Library | What Spark fixes |
 | --- | --- |
-| `react-native-macos` 0.83.2 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. `setNativeProps` is safe while animations commit and mounts with the surrounding React commit. Native-driven `Animated` uses the same module as iOS. |
-| `react-native-worklets` 0.12.2 | Animation frames that the main thread missed on macOS were replayed in a burst, and a stopped frame queue could run once more. |
+| `react-native-macos` 0.83.2 | A view with both a shadow and hidden overflow crashed when children mounted. Layout events were lost when another thread committed first, which left lists blank. Presses stopped after text selection swallowed a mouse-up. VoiceOver can press `Pressable`s and reads tabs with their selected state. Clicking a text field that is being edited no longer ends the editing, and text fields handle `keyDownEvents` for key equivalents. Native-driven `Animated` uses the same module as iOS. |
 | `lottie-react-native` 7.3.8 | Its macOS pod was turned off. |
 | `react-native-enriched-markdown` 1.2.0 | On macOS, closing the menu of selected text cleared the selection, so Command-C copied nothing, and scrolling could show code blocks partly undrawn. |
 

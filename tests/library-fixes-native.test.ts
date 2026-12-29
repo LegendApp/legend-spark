@@ -50,13 +50,6 @@ mac("layout events survive commits that another thread overtakes", async () => {
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
 
-mac("the Worklets frame link drops frames the main thread missed and never outlives its queue", async () => {
-  // The whole class is new in the fix.
-  const added = fixes["react-native-worklets"]!["0.12.2"]!.split("\n").filter(line => line.startsWith("+")).map(line => line.slice(1)).join("\n");
-  writeFileSync(path.join(directory, "FrameLink.inc"), added.slice(added.indexOf("@interface WorkletsFrameLink"), added.indexOf("#endif // TARGET_OS_OSX", added.indexOf("@implementation WorkletsFrameLink"))));
-  expect(await run("frame-link.native.mm", ["-fobjc-arc", "-Wno-deprecated-declarations", "-framework", "Foundation", "-framework", "CoreVideo", "-framework", "CoreGraphics"])).toMatch(/Frame link (?:passed|skipped)/);
-}, 60000);
-
 mac("the selection of rendered Markdown outlives its menu, so Command-C copies it", async () => {
   const name = "react-native-enriched-markdown", source = fixed(name, "1.2.0", "ios/views/ENRMContextMenuTextView+macOS.m");
   // The view needs only an NSTextView in place of React Native's.

@@ -709,7 +709,7 @@ diff --git a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/ren
 index 8c98d08..b339ae7 100644
 --- a/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
 +++ b/ReactCommon/react/renderer/textlayoutmanager/platform/ios/react/renderer/textlayoutmanager/RCTAttributedTextUtils.mm
-@@ -195,7 +195,13 @@ inline static CGFloat RCTEffectiveFontSizeMultiplierFromTextAttributes(const Tex
+@@ -195,6 +195,12 @@ inline static CGFloat RCTEffectiveFontSizeMultiplierFromTextAttributes(const Tex
      attributes[NSForegroundColorAttributeName] = effectiveForegroundColor;
    }
  
@@ -722,20 +722,3 @@ index 8c98d08..b339ae7 100644
 +#endif
      attributes[NSBackgroundColorAttributeName] = RCTEffectiveBackgroundColorFromTextAttributes(textAttributes);
    }
- 
-diff --git a/ReactCommon/react/renderer/uimanager/UIManager.cpp b/ReactCommon/react/renderer/uimanager/UIManager.cpp
-index 1a3b9c5..4088cf2 100644
---- a/ReactCommon/react/renderer/uimanager/UIManager.cpp
-+++ b/ReactCommon/react/renderer/uimanager/UIManager.cpp
-@@ -478,6 +478,10 @@ void UIManager::setNativeProps_DEPRECATED(
- 
-               return std::static_pointer_cast<RootShadowNode>(rootNode);
-             },
--            {/* default commit options */});
-+            // setNativeProps is called from JS. Mount at the end of the
-+            // event loop tick, like React commits, so this commit doesn't
-+            // flush an intermediate React revision to the screen before
-+            // layout effects correct it.
-+            {.mountSynchronously = false});
-       });
- }
