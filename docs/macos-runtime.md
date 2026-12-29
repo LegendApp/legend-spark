@@ -50,11 +50,8 @@ display, data and launch path. These are internal experiments, not supported API
 - `-SparkPaceScrollViews 1` includes main-thread scrolling and paces precise
   vertical gestures in ordinary Fabric ScrollViews. It requires no list package.
   Add `-SparkKeepCoalescing 1` to isolate the queue. See [results](#ordinary-scrollviews).
-- For [Legend List](#legend-list), copy both
-  [adapter and list patches](experiments/pacing/) into an isolated app's patches
-  directory with the exact versions in their names, use synchronous scrolling,
-  rebuild and pass `-SparkPaceScrollViews 1`. Keep custom patches for these dependencies
-  separate or merge them first. Remove both files and rebuild to retire the experiment.
+- For [synchronous Legend List](#legend-list), pacing is automatic. Use
+  `-SparkDisableListPacing 1` without any other switches for a control.
 
 A native TextKit probe on an M4 drew a two-line string with emoji 10,000 times
 into a bitmap, then repeated in reverse order. Stock clear attributes took
@@ -85,7 +82,7 @@ which can change AppKit delivery even when it only forwards the event.
 
 This experiment temporarily disables **process-wide** mouse coalescing.
 It restores the previous policy on gesture end, cancellation, momentum,
-window resignation, detachment or 125 ms of inactivity. Main-thread delivery
+window resignation, detachment or 125 ms of inactivity. With the global flag, main-thread delivery
 applies across Fabric scroll views, even when the queue does not engage.
 
 ### Release measurements
@@ -120,7 +117,7 @@ sequence directly to the process instead left **all three** near 235 points
 after settling. Mixing those input paths with a shorter pause gave inconsistent
 results. These endpoints cannot establish exact delta preservation.
 
-Keep pacing opt-in. Before proposing a general RN macOS change, test physical
+Keep general ScrollView pacing opt-in. Before proposing a general RN macOS change, test physical
 trackpad momentum, interrupted gestures, nested edge handoff, custom wheel
 responders, simultaneous windows and variable refresh. Recheck the cost at
 ordinary speeds and isolate whether disabling coalescing alone suffices.
@@ -128,6 +125,33 @@ Retire the patch when stock scrolling matches the difficult timings without
 a process-wide policy change.
 
 ## Legend List
+
+On macOS, Spark enables pacing when the synchronous adapter attaches to a
+standard Fabric ScrollView. Rebuild with the matching
+[List 4.0.0-next.11](../patches/fixes/@legendapp+list@4.0.0-next.11.patch) and
+[adapter 0.2.3](../patches/fixes/@legendapp+list-synchronous-scroll@0.2.3.patch)
+fixes and use `synchronous={synchronousScroll}`. Spark applies these fixes
+by package version. Remove older experimental copies from the app after
+reconciling any local edits. No launch flag is needed. Ordinary ScrollViews,
+custom native subclasses and lists without the adapter retain their usual
+scrolling behavior.
+
+### What pacing does
+
+On a 60 Hz display, the next frame is about 16.7 ms away. Suppose two
+100-point movements arrive close together. AppKit can combine them so you
+see a 200-point jump followed by a frame with no movement. Spark forwards
+the first movement immediately and briefly queues the second until AppKit
+proposes the first position. This gives the list a chance to display two
+smaller steps. Spark uses the original input and never invents extra steps.
+If no position arrives, for example at the top of a list, a one-refresh
+timeout releases the queue.
+
+AppKit chooses responsive scrolling by class. While attached, Spark changes
+the exact Fabric scroll view to a subclass with no extra storage that opts
+out of responsive scrolling. Detaching restores the original class. The
+clip, document and notification observers stay in place. Mouse coalescing
+is still a process-wide setting during a paced gesture.
 
 Spark owns the wheel queue and mouse coalescing. The optional synchronous
 adapter checks mounted rows, holds uncovered destinations and requests a
@@ -168,6 +192,16 @@ the terminal event by 5 ms.
 
 Neither variant showed blank or low-ink samples during input or deceleration.
 Neither paused across the early release. Treat these as comparable results,
-with no demonstrated speed advantage. Keep the switch opt-in pending physical
-trackpad, cancellation and variable-refresh tests. For an upstream proposal,
+with no demonstrated speed advantage. For an upstream proposal,
 separate AppKit input handling from the adapter's coverage decisions.
+
+### Default pacing check
+
+With no pacing flags, the same Messages workload initially showed 170 gaps
+over 25 ms in eight gestures when the list kept AppKit responsive scrolling.
+With the dedicated subclass, the one-message list averaged 59.25 moving FPS
+and zero long gaps across 16 gestures. Six messages per item averaged 59.21
+with one long gap. The eight early-release gestures averaged 59.17 with
+zero long gaps. Neither detector found uncovered content during input or
+deceleration. These synthetic 60 Hz results do not cover physical trackpads
+or adaptive refresh rates.

@@ -1,23 +1,24 @@
 diff --git a/macos/LegendListSynchronousScroll.mm b/macos/LegendListSynchronousScroll.mm
-index abe3654..958ed98 100644
+index abe3654..941ebb2 100644
 --- a/macos/LegendListSynchronousScroll.mm
 +++ b/macos/LegendListSynchronousScroll.mm
-@@ -30,3 +30,10 @@ using namespace facebook::react;
+@@ -30,3 +30,11 @@ using namespace facebook::react;
 +@interface NSScrollView (SparkWheelPacing)
 +- (NSEvent *)sparkScrollWheelForClip;
 +- (NSEvent *)sparkQueuedScrollEnd;
 +- (void)sparkAcknowledgeScrollWheel;
++- (void)sparkSetListOwner:(id)owner;
 +@end
 +
  @interface LegendListSynchronousScroll : RCTViewComponentView <RCTMountingTransactionObserving>
  - (BOOL)holdScrollToPoint:(NSPoint)point inClip:(NSClipView *)clip;
 +- (void)cancelCoast;
  @end
-@@ -36,2 +43,3 @@ using legendlist::coverageTolerance;
+@@ -36,2 +44,3 @@ using legendlist::coverageTolerance;
  constexpr NSTimeInterval wheelTimeout = .25;
 +
  // Match the lifetime of the rows pinned by SynchronousScroll.tsx.
-@@ -79,2 +87,8 @@ NSMapTable<NSScrollView *, LegendListSynchronousScroll *> *scrollControllers() {
+@@ -79,2 +88,8 @@ NSMapTable<NSScrollView *, LegendListSynchronousScroll *> *scrollControllers() {
  
 +__weak LegendListSynchronousScroll *coastOwner;
 +
@@ -26,10 +27,9 @@ index abe3654..958ed98 100644
 +}
 +
  bool installClipHook(Class scrollClass) {
-@@ -94,2 +108,9 @@ bool installClipHook(Class scrollClass) {
+@@ -94,2 +109,8 @@ bool installClipHook(Class scrollClass) {
          }), method_getTypeEncoding(moveMethod));
-+        if ([scrollClass instancesRespondToSelector:@selector(sparkQueuedScrollEnd)] &&
-+            ![scrollClass isCompatibleWithResponsiveScrolling]) {
++        if ([scrollClass instancesRespondToSelector:@selector(sparkQueuedScrollEnd)]) {
 +            [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel handler:^NSEvent *(NSEvent *event) {
 +                [coastOwner cancelCoast];
 +                return event;
@@ -76,12 +76,20 @@ index abe3654..958ed98 100644
  - (void)detachScroll {
 +    if (coastOwner == self) coastOwner = nil;
      [self finishPreparation:NO];
-@@ -332,3 +383,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -216,2 +267,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+         [scrollControllers() removeObjectForKey:scroll];
++        if ([scroll respondsToSelector:@selector(sparkSetListOwner:)]) [scroll sparkSetListOwner:nil];
+     }
+@@ -238,2 +290,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+         [scrollControllers() setObject:self forKey:scroll];
++        if ([scroll respondsToSelector:@selector(sparkSetListOwner:)]) [scroll sparkSetListOwner:self];
+     }
+@@ -332,3 +385,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      NSView *document = _owner.containerView;
 -    if (![self hasAttachedScroll] ||
 +    if (![self hasAttachedScroll] || (coastOwner == self && !self.window.isKeyWindow) ||
          !_source.update(clip.bounds, scroll.documentVisibleRect, NSMaxY(document.bounds), [self scrollAnchorY])) {
-@@ -412,4 +463,26 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -412,4 +465,26 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      if (clip != _clip || _mounting || _applyingOffset || ![self hasAttachedScroll]) return NO;
 -    if (!_handlingScrollerAction) {
 +    // AppKit can advance the clip on a display tick without a current wheel event.
@@ -109,11 +117,11 @@ index abe3654..958ed98 100644
 +        }
 +        if ([scroll respondsToSelector:@selector(sparkAcknowledgeScrollWheel)]) [scroll sparkAcknowledgeScrollWheel];
          if (event.type != NSEventTypeScrollWheel || event == _lastWheelEvent ||
-@@ -460,2 +533,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -460,2 +535,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      if (coversViewport(document, targetViewport)) {
 +        if (coasting) coastOwner = nil;
          // Mouse-up can refine the target while its rows are still waiting to paint.
-@@ -496,2 +570,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
+@@ -496,2 +572,3 @@ RCTScrollViewComponentView *findScrollView(NSView *root, NSInteger tag) {
      NSTimeInterval interval = _source.scroller ? scrollbarRetryInterval : wheelTimeout;
 +    if (coasting) interval = MAX(.001, _coastDeadline - CACurrentMediaTime());
      _timer = [NSTimer timerWithTimeInterval:interval repeats:_source.scroller block:^(NSTimer *timer) {

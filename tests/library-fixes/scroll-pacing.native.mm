@@ -1,4 +1,5 @@
 #import <AppKit/AppKit.h>
+#import <objc/runtime.h>
 #include <cassert>
 // Isolate AppKit's process-wide coalescing setting and record every forwarded wheel.
 @interface Input : NSObject
@@ -7,17 +8,28 @@
 @property BOOL hasPreciseScrollingDeltas;
 @property NSTimeInterval timestamp;
 @property NSWindow *window;
+@property NSPoint locationInWindow;
++ (id)addLocalMonitorForEventsMatchingMask:(NSEventMask)mask handler:(Input *(^)(Input *))handler;
 + (BOOL)mouseCoalescingEnabled;
 + (void)setMouseCoalescingEnabled:(BOOL)value;
 @end
 static BOOL enabled = YES;
+static Input *(^monitor)(Input *);
 @implementation Input
++ (id)addLocalMonitorForEventsMatchingMask:(NSEventMask)mask handler:(Input *(^)(Input *))handler {
+  monitor = handler;
+  return handler;
+}
 + (BOOL)mouseCoalescingEnabled { return enabled; }
 + (void)setMouseCoalescingEnabled:(BOOL)value { enabled = value; }
 @end
 @interface FakeWindow : NSObject
+@property id contentView;
+@property id enclosingScrollView;
 @end
 @implementation FakeWindow
+- (id)superview { return nil; }
+- (id)hitTest:(NSPoint)point { return self; }
 - (BOOL)isKeyWindow { return YES; }
 - (NSScreen *)screen { return nil; }
 @end
@@ -35,6 +47,10 @@ static BOOL enabled = YES;
 @end
 @interface RCTEnhancedScrollView : Base
 @end
+@interface CustomScrollView : RCTEnhancedScrollView
+@end
+@implementation CustomScrollView
+@end
 @protocol RCTUIScrollViewDelegate
 @end
 #define NSEvent Input
@@ -44,7 +60,9 @@ static BOOL enabled = YES;
 int main() {
  @autoreleasepool {
   RCTEnhancedScrollView *view = [RCTEnhancedScrollView new];
-  view.window = (id)[FakeWindow new];
+  FakeWindow *window = [FakeWindow new];
+  window.contentView = window;
+  view.window = (id)window;
   view.documentView = [[NSView alloc] initWithFrame:NSMakeRect(0,0,100,800)];
   view.contentView = (id)[[NSView alloc] initWithFrame:NSMakeRect(0,0,100,100)];
   view.seen = [NSMutableArray array];
@@ -59,6 +77,27 @@ int main() {
     return event;
   };
   auto wait = [](double seconds) { [NSRunLoop.mainRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:seconds]]; };
+  NSObject *owner = [NSObject new];
+  CustomScrollView *custom = [CustomScrollView new];
+  [custom sparkSetListOwner:owner];
+  assert(custom.class == CustomScrollView.class && !monitor);
+  assert([RCTEnhancedScrollView isCompatibleWithResponsiveScrolling]);
+  [view sparkSetListOwner:owner];
+  assert(![view.class isCompatibleWithResponsiveScrolling] && monitor);
+  Input *begin = [Input new];
+  begin.window = view.window;
+  begin.phase = NSEventPhaseBegan;
+  begin.hasPreciseScrollingDeltas = YES;
+  begin.scrollingDeltaY = 8;
+  window.enclosingScrollView = [RCTEnhancedScrollView new];
+  assert(monitor(begin) == begin && !sparkWheelOwner);
+  window.enclosingScrollView = view;
+  assert(monitor(begin) == begin && sparkWheelOwner == view && !enabled);
+  [view sparkSetListOwner:nil];
+  assert(view.class == RCTEnhancedScrollView.class && !sparkWheelOwner && enabled);
+  assert(monitor(begin) == begin && !sparkWheelOwner);
+  window.contentView = nil;
+  window.enclosingScrollView = nil;
   // Horizontal gestures pass through.
   send(NSEventPhaseBegan, 12);
   assert(enabled && !sparkWheelOwner);

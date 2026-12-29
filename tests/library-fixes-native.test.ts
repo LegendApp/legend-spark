@@ -52,8 +52,9 @@ mac("layout events survive commits that another thread overtakes", async () => {
 mac("paced ScrollViews flush pending input in order and restore mouse coalescing", async () => {
   const file = "React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm";
   const source = readFileSync(fixed("react-native-macos", "0.83.2", file), "utf8");
-  const methods = source.slice(source.indexOf("@implementation RCTEnhancedScrollView"), source.indexOf("static void SparkInstallWheelMonitor"));
-  writeFileSync(path.join(directory, "Wheel.inc"), methods + "#endif\n");
+  const subclass = source.slice(source.indexOf("@interface SparkSynchronousScrollView"), source.indexOf("@interface RCTEnhancedScrollView ()"));
+  const methods = source.slice(source.indexOf("@implementation RCTEnhancedScrollView"), source.indexOf("- (instancetype)initWithFrame:"));
+  writeFileSync(path.join(directory, "Wheel.inc"), subclass.slice(0, subclass.indexOf("#endif")) + methods);
   expect(await run("scroll-pacing.native.mm", ["-fobjc-arc", "-framework", "AppKit"])).toContain("Wheel pacing passed");
 }, 60000);
 

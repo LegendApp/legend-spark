@@ -293,19 +293,38 @@ index fc31be4..fa45e24 100644
    _bridge = nil;
    _timingDelegate = nil;
 diff --git a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
-index 8c14f01..0dd2c3c 100644
+index 8c14f01..96905ee 100644
 --- a/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
 +++ b/React/Fabric/Mounting/ComponentViews/ScrollView/RCTEnhancedScrollView.mm
-@@ -17,2 +17,8 @@ @implementation RCTEnhancedScrollView {
+@@ -12,1 +12,17 @@
++#if TARGET_OS_OSX
++#import <objc/runtime.h>
++
++// AppKit asks the class, not the instance, whether scrolling can bypass
++// the main thread. Keep the same responder, clip, document and observers.
++@interface SparkSynchronousScrollView : RCTEnhancedScrollView
++@end
++
++@implementation SparkSynchronousScrollView
+++ (BOOL)isCompatibleWithResponsiveScrolling
++{
++  return NO;
++}
++@end
++#endif
++
+ @interface RCTEnhancedScrollView () <RCTUIScrollViewDelegate> // [macOS]
+@@ -17,2 +33,9 @@ @implementation RCTEnhancedScrollView {
    BOOL _isSetContentOffsetDisabled;
 +#if TARGET_OS_OSX
 +  NSMutableArray<NSEvent *> *_sparkQueue;
 +  NSTimer *_sparkExpiry;
++  __weak id _sparkListOwner;
 +  NSEvent *_sparkPending;
 +  BOOL _sparkRestoreCoalescing;
 +#endif
  }
-@@ -30,2 +36,159 @@ + (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key
+@@ -30,2 +53,178 @@ + (BOOL)automaticallyNotifiesObserversForKey:(NSString *)key
  
 +#if TARGET_OS_OSX
 +static BOOL SparkPacesScrollViews()
@@ -457,15 +476,34 @@ index 8c14f01..0dd2c3c 100644
 +        NSScrollView *scroll = [root hitTest:at].enclosingScrollView;
 +        if (![scroll isKindOfClass:RCTEnhancedScrollView.class]) return event;
 +        target = (RCTEnhancedScrollView *)scroll;
++        if (!SparkPacesScrollViews() && !target->_sparkListOwner) return event;
 +      }
 +      return target ? [target sparkPaceWheel:event] : event;
 +    }];
 +  });
 +}
++
++- (void)sparkSetListOwner:(id)owner
++{
++  if (!owner) {
++    if (!SparkPacesScrollViews()) [self sparkFinishWheel];
++    _sparkListOwner = nil;
++    if (object_getClass(self) == SparkSynchronousScrollView.class) {
++      object_setClass(self, RCTEnhancedScrollView.class);
++    }
++    return;
++  }
++  if ([NSUserDefaults.standardUserDefaults boolForKey:@"SparkDisableListPacing"]) return;
++  if (object_getClass(self) != RCTEnhancedScrollView.class ||
++      class_getInstanceSize(SparkSynchronousScrollView.class) != class_getInstanceSize(RCTEnhancedScrollView.class)) return;
++  object_setClass(self, SparkSynchronousScrollView.class);
++  _sparkListOwner = owner;
++  SparkInstallWheelMonitor();
++}
 +#endif
 +
  - (instancetype)initWithFrame:(CGRect)frame
-@@ -33,2 +196,5 @@ - (instancetype)initWithFrame:(CGRect)frame
+@@ -33,2 +232,5 @@ - (instancetype)initWithFrame:(CGRect)frame
    if (self = [super initWithFrame:frame]) {
 +#if TARGET_OS_OSX
 +    if (SparkPacesScrollViews()) SparkInstallWheelMonitor();
