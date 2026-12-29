@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- patches: Spark fixes the exact versions it uses of React Native macOS, Worklets, Lottie and Enriched Markdown. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).
+- patches: Spark fixes the exact versions it uses of React Native macOS and Lottie. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).
 - cli: Every macOS build checks Spark's edits of React Native macOS and Expo by the files' contents, so a reinstall can't drop them. A change in any patched file rebuilds the app.
 - cli: Only the distributed macOS Runner remaps compiler source paths. Spark checks its own distribution archives for local paths.
 - app: Files on Windows network paths open. An open request that can't be read is skipped and logged instead of blocking the others.

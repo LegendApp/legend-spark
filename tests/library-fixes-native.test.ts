@@ -50,13 +50,6 @@ mac("layout events survive commits that another thread overtakes", async () => {
   expect(await run("layout-events.native.cpp", [])).toContain("Layout events passed");
 }, 60000);
 
-mac("the selection of rendered Markdown outlives its menu, so Command-C copies it", async () => {
-  const name = "react-native-enriched-markdown", source = fixed(name, "1.2.0", "ios/views/ENRMContextMenuTextView+macOS.m");
-  // The view needs only an NSTextView in place of React Native's.
-  writeFileSync(path.join(directory, "ENRMUIKit.h"), "#import <AppKit/AppKit.h>\n#define ENRMPlatformTextView NSTextView\n");
-  expect(await run("markdown-menu.native.mm", ["-x", "objective-c++", source, "-fobjc-arc", `-I${repository}/node_modules/${name}/ios/views`, "-framework", "AppKit"])).toContain("Markdown menu passed");
-}, 60000);
-
 mac("AppKit receives clipping changes and only hidden apps use background timers", async () => {
   const name = "react-native-macos", version = "0.83.2";
   const timing = readFileSync(fixed(name, version, "React/CoreModules/RCTTiming.mm"), "utf8");
