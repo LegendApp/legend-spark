@@ -6,7 +6,7 @@ import { registerWindowsAssociations } from "./windows-associations.ts";
 import { checkExpoDesktopNode } from "./expo-node.ts";
 import { compileWindowsBundle, completeWindowsApp, copyWindowsProduct, replaceWindowsBuild, visualRuntimeFolder, windowsBundle, windowsExecutable, windowsFileName, windowsSourcePathEnvironment, writeWindowsResources } from "./windows-release.ts";
 import { artifactHash, byteHash, readMap, releaseMapName } from "./artifacts.ts";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, readFileSync, writeFileSync } from "node:fs";
+import { lstatSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, renameSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { WindowsArchitecture } from "./platform.ts";
 import { run } from "./commands.ts";
@@ -86,8 +86,7 @@ async function compileWindows(root: string, mode: "go" | "dev" | "release", chos
   const target = runtime.arch === "arm64" ? "ARM64" : "x64";
   if (release) {
     await writeWindowsResources(root, readAppConfig(root).expo);
-    // MSBuild adds to its output and never takes away what no longer belongs to the app.
-    for (const product of windowsProducts(root, runtime.arch, configuration)) rmSync(path.dirname(product), { recursive: true, force: true });
+    cleanWindowsRelease(root, runtime.arch);
   }
   // RNW invokes x64 MSBuild even on ARM64 hosts. Match its compiler host to avoid
   // falling back to x86 and exhausting address space while loading large PCHs.
@@ -97,22 +96,29 @@ async function compileWindows(root: string, mode: "go" | "dev" | "release", chos
   });
   const packages = chosen?.included ?? nativePackages(root);
   if (runtimeFor(root, packages, mode).fingerprint !== runtime.fingerprint) throw new Error("Native inputs changed during the build. Retry; no Windows runtime was registered.");
-  const products = windowsProducts(root, runtime.arch, configuration);
-  if (products.length !== 1) throw new Error(`Expected one Windows ${configuration}/${target} MyApp.exe; found ${products.length}. Inspect .spark/logs.`);
-  return { product: path.dirname(products[0]!), runtime };
+  const product = windowsProduct(root, runtime.arch, configuration);
+  if (!product) throw new Error(`Missing Windows ${configuration}/${target} MyApp.exe. Inspect .spark/logs.`);
+  return { product, runtime };
 }
 
-function windowsProducts(root: string, arch: WindowsArchitecture, configuration: "Debug" | "Release") {
-  const windows = path.join(root, "windows"), products: string[] = [];
-  function visit(dir: string) {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const file = path.join(dir, entry.name);
-      if (entry.isDirectory() && !["Generated Files", "node_modules", "packages"].includes(entry.name)) visit(file);
-      else if (entry.isFile() && isWindowsProduct(path.relative(windows, file), arch, configuration)) products.push(file);
-    }
+// MSBuild leaves stale libraries behind. Never clean the shared configuration
+// directory or search recursively for an executable that could be a backup.
+export function cleanWindowsRelease(root: string, arch: WindowsArchitecture) {
+  const product = windowsProduct(root, arch, "Release");
+  if (product) rmSync(product, { recursive: true });
+}
+
+export function windowsProduct(root: string, arch: WindowsArchitecture, configuration: "Debug" | "Release") {
+  let directory = root;
+  const parts = ["windows", arch === "arm64" ? "ARM64" : "x64", configuration];
+  if (configuration === "Release") parts.push("SparkApp");
+  for (const name of parts) {
+    directory = path.join(directory, name);
+    const stat = lstatSync(directory, { throwIfNoEntry: false });
+    if (!stat) return undefined;
+    if (!stat.isDirectory()) throw new Error(`Expected a Windows build directory, not a file or link: ${directory}`);
   }
-  if (existsSync(windows)) visit(windows);
-  return products;
+  return lstatSync(path.join(directory, "MyApp.exe"), { throwIfNoEntry: false })?.isFile() ? directory : undefined;
 }
 
 export async function buildWindows(root: string, mode: string, force: boolean, analyze?: () => Promise<NativeSelection>): Promise<WindowsBuild> {
@@ -194,10 +200,4 @@ export function releaseArtifactsMatch({ app, releaseArtifacts }: WindowsBuild): 
   if (!releaseArtifacts || !existsSync(app)) return false;
   const map = readMap(path.join(path.dirname(app), releaseMapName));
   return !!map && byteHash(map) === releaseArtifacts.mapHash && artifactHash(app) === releaseArtifacts.appHash;
-}
-
-export function isWindowsProduct(relativeFile: string, arch: WindowsArchitecture, configuration: "Debug" | "Release"): boolean {
-  const parts = relativeFile.toLowerCase().split(/[\\/]/);
-  const architectureIndex = parts.indexOf(arch);
-  return parts.at(-1) === "myapp.exe" && architectureIndex >= 0 && parts.indexOf(configuration.toLowerCase(), architectureIndex + 1) > architectureIndex;
 }

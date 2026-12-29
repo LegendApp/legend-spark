@@ -71,6 +71,11 @@ function unpackagedApp(document) {
   const project = document.find(node => node.Project)?.Project;
   const globals = project?.find(node => node.PropertyGroup && node[':@']?.['@_Label'] === 'Globals')?.PropertyGroup;
   if (!globals) throw new Error('The pinned Windows app project has no Globals property group');
+  // Keep stale DLL cleanup out of the shared MSBuild configuration directory.
+  const condition = "'$(Configuration)'=='Release'";
+  if (!globals.some(node => node.OutDir && node[':@']?.['@_Condition'] === condition)) {
+    globals.push({ OutDir: [{ '#text': '$(SolutionDir)$(Platform)\\Release\\SparkApp\\' }], ':@': { '@_Condition': condition } });
+  }
   // These apply only to the executable, never the autolinked library projects.
   for (const [key, value] of Object.entries({ WindowsPackageType: 'None', WindowsAppSDKSelfContained: 'true' })) {
     const existing = globals.find(node => key in node);

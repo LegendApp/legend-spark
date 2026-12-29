@@ -1,11 +1,11 @@
 import { test, expect, onTestFinished, vi } from "vitest";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
+import { symlinkSync, mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { nativePackages, runtimeFor, incompatible, writeJson, VERSION } from "../packages/cli/src/project.ts";
 import { readRuntime, findGo, registerRuntime } from "../packages/cli/src/local.ts";
 import { architecture, projectPlatform, windowsArchitecture } from "../packages/cli/src/platform.ts";
-import { buildWindows, isWindowsProduct, preserveWindowsBuildOutputs } from "../packages/cli/src/windows.ts";
+import { buildWindows, cleanWindowsRelease, windowsProduct, preserveWindowsBuildOutputs } from "../packages/cli/src/windows.ts";
 const { patchHost, withoutPackaging, unpackagedApp } = require("../packages/config-plugin/windows.plugin.cjs");
 function fixture() {
   const root = mkdtempSync(path.join(os.tmpdir(), "spark-windows-test-"));
@@ -107,6 +107,10 @@ test("the config plugin embeds the shared runtime and keeps repeatable host hook
   const document = [{ Project: [{ PropertyGroup: globals, ":@": { "@_Label": "Globals" } }] }];
   unpackagedApp(document); const json = JSON.stringify(document); unpackagedApp(document);
   expect(JSON.stringify(document)).toBe(json);
+  expect(globals.find(node => node.OutDir)).toEqual({
+    OutDir: [{ "#text": "$(SolutionDir)$(Platform)\\Release\\SparkApp\\" }],
+    ":@": { "@_Condition": "'$(Configuration)'=='Release'" },
+  });
   expect(globals.find(node => node.WindowsPackageType).WindowsPackageType).toEqual([{ "#text": "None" }]);
   const solution = 'Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\nProject("TYPE") = "Pack", "Pack.wapproj", "{PACK}"\r\nEndProject\r\nProject("TYPE") = "Linked", "..\\node_modules\\linked\\Linked.vcxproj", "{LINK}"\r\nEndProject\r\n{PACK}.Debug = Debug\r\n{LINK}.Debug = Debug\r\n';
   expect(withoutPackaging(solution)).toBe('Project("TYPE") = "App", "App.vcxproj", "{APP}"\r\nEndProject\r\n');
@@ -192,16 +196,34 @@ test("Windows runtime fingerprints and registry selection distinguish both archi
   }
 });
 
-test("Windows output discovery selects Debug executables for the requested architecture", () => {
-  expect(isWindowsProduct("ARM64/Debug/MyApp/MyApp.exe", "arm64", "Debug")).toBe(true);
-  expect(isWindowsProduct(String.raw`x64\Debug\MyApp\MyApp.exe`, "x64", "Debug")).toBe(true);
-  expect(isWindowsProduct("x64/Debug/MyApp/MyApp.exe", "arm64", "Debug")).toBe(false);
-  expect(isWindowsProduct("ARM64/Release/MyApp/MyApp.exe", "arm64", "Debug")).toBe(false);
-  expect(isWindowsProduct("ARM64/Debug/MyApp/Other.exe", "arm64", "Debug")).toBe(false);
-  expect(isWindowsProduct("Debug/MyApp.exe", "arm64", "Debug")).toBe(false);
-  expect(isWindowsProduct("x64/Release/MyApp.exe", "x64", "Release")).toBe(true);
+test("Windows release cleanup preserves archives, other configurations and unrelated executables", () => {
+  const f = fixture();
+  onTestFinished(f.close);
+  const windows = path.join(f.root, "windows");
+  const files = ["x64/Release/SparkApp/MyApp.exe", "archives/x64/Release/keep/MyApp.exe",
+    "x64/Release/keep/MyApp.exe", "ARM64/Release/SparkApp/MyApp.exe", "x64/Release/MyApp.exe", "x64/Debug/MyApp.exe", "x64/Release/Other.exe"];
+  for (const file of files) {
+    mkdirSync(path.dirname(path.join(windows, file)), { recursive: true });
+    writeFileSync(path.join(windows, file), "original");
+  }
+  expect(windowsProduct(f.root, "x64", "Debug")).toBe(path.join(windows, "x64/Debug"));
+  expect(windowsProduct(f.root, "arm64", "Release")).toBe(path.join(windows, "ARM64/Release/SparkApp"));
+  cleanWindowsRelease(f.root, "x64");
+  expect(existsSync(path.join(windows, "x64/Release/SparkApp"))).toBe(false);
+  for (const file of files.slice(1)) expect(readFileSync(path.join(windows, file), "utf8")).toBe("original");
 });
 
+test("Windows release cleanup refuses linked output directories", () => {
+  const f = fixture();
+  onTestFinished(f.close);
+  const target = path.join(f.root, "archive");
+  mkdirSync(path.join(f.root, "windows", "x64"), { recursive: true });
+  mkdirSync(target);
+  writeFileSync(path.join(target, "MyApp.exe"), "original");
+  symlinkSync(target, path.join(f.root, "windows", "x64", "Release"), "junction");
+  expect(() => cleanWindowsRelease(f.root, "x64")).toThrow("file or link");
+  expect(readFileSync(path.join(target, "MyApp.exe"), "utf8")).toBe("original");
+});
 
 test("Windows associations preserve project identity and validate shell inputs", async () => {
   const { associationPlan } = await import("../packages/cli/src/windows-associations.ts");
