@@ -109,7 +109,9 @@ coverage and does not promise macOS-only WebKit features.
 
 ## Library fixes
 
-Spark prepares desktop patches under `.spark/macos/node_modules` or `.spark/windows/node_modules` in the app. Only packages that need desktop changes are copied. iOS, Android and web use the app’s normal installation. Universal and Expo-owned apps defer patching until desktop preparation. If an earlier Spark version already patched your installation, reinstall dependencies from your lockfile once to restore upstream files.
+Spark prepares desktop patches under `.spark/macos/node_modules` or `.spark/windows/node_modules` in the app. Only packages that need desktop changes are copied. iOS, Android and web use the app’s normal installation. Universal and Expo-owned apps defer patching until desktop preparation.
+
+Bun can keep a package patched by an older Spark SDK when the upstream version number is unchanged. During desktop postinstall, Spark detects these packages and runs `bun install --force --frozen-lockfile` once at the Bun workspace root. If the installation has no Bun lockfile, uses a different package manager or still has stale patches, stop Metro and reinstall from the updated lockfile at the workspace root. Run `spark doctor` to check the result.
 
 Spark also carries desktop fixes in `patches/fixes/<name>@<version>.patch`. The installed SDK pins each fix by version and hash. Optional fixes are downloaded on first use, including for transitive dependencies. Other versions build as they are. They share a library's Spark patch layer and receipt, and `spark.patches` turns them off the same way. An app patch goes on top of them. If patches conflict, preparation stops. Rebase the app patch on Spark’s changes or explicitly disable Spark’s optional fixes for that package.
 

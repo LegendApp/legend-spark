@@ -428,3 +428,41 @@ test("dev detects old Expo and SDK dependencies and accepts a clean reinstall at
   json(nitro, modules);
   expect(() => assertCleanInstallation(root, { startup: true })).not.toThrow();
 });
+
+test("Bun postinstall restores stale hoisted packages once before preparing desktop copies", async () => {
+  const { root, library, cache } = fixture();
+  const app = path.join(root, "apps/desktop");
+  json(path.join(root, "package.json"), { private: true, workspaces: ["apps/*"] });
+  json(path.join(app, "package.json"), { dependencies: { "@legendapp/spark": "*", "example-lib": "*" } });
+  const manifest = path.join(library, "package.json");
+  json(manifest, { name: "example-lib", version: "1.0.0", spark: { sdk: true, upstreamRevision: sha, patchHash: sha } });
+  const attempts = path.join(root, "attempts");
+  writeFileSync(path.join(root, "bun"), `#!/bin/sh
+set -eu
+echo "$*" >> attempts
+test "$SPARK_PATCH_REINSTALL" = 1
+echo '{"name":"example-lib","version":"1.0.0"}' > node_modules/example-lib/package.json
+`, { mode: 0o755 });
+  const prepare = () => ensurePatchRegistry(app, { fetcher: offline, cache });
+  try {
+    vi.stubEnv("PATH", root);
+    vi.stubEnv("INIT_CWD", root);
+    vi.stubEnv("npm_lifecycle_event", undefined);
+    vi.stubEnv("npm_command", undefined);
+    vi.stubEnv("npm_config_user_agent", "bun/1.3.14");
+    await expect(prepare()).rejects.toThrow(/Stale Spark patches/);
+    writeFileSync(path.join(root, "bun.lock"), "{}");
+    vi.stubEnv("SPARK_PATCH_REINSTALL", "1");
+    await expect(prepare()).rejects.toThrow(/Stale Spark patches/);
+    vi.stubEnv("SPARK_PATCH_REINSTALL", undefined);
+    expect(() => assertCleanInstallation(app)).toThrow(/Stale Spark patches/);
+    expect(existsSync(attempts)).toBe(false);
+    await prepare();
+    await prepare();
+    expect(readFileSync(attempts, "utf8")).toBe("install --force --frozen-lockfile\n");
+    prepareNativePatches(app);
+    expect(readFileSync(path.join(desktopModules(app), "example-lib/file.txt"), "utf8")).toBe("patched\n");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

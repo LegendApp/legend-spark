@@ -297,6 +297,10 @@ function installedRegistryPackages(root, source) {
 // Earlier SDKs modified installed dependencies. An incremental upgrade can retain
 // those files even after the lockfile points at an upstream package.
 function assertCleanInstallation(root, { startup = false } = {}) {
+  checkInstallation(root, startup, false);
+}
+
+function checkInstallation(root, startup, repair) {
   root = fs.realpathSync(root);
   const req = createRequire(path.join(root, "package.json"));
   const sdk = resolveManifest(req, "@legendapp/spark");
@@ -310,7 +314,22 @@ function assertCleanInstallation(root, { startup = false } = {}) {
       stale.push(path.relative(root, path.dirname(file)));
     }
   }
-  if (stale.length) throw new Error(`Stale Spark patches in installed dependencies:\n${stale.sort().join("\n")}\nFix: Stop Metro, move the affected node_modules aside and reinstall from the updated lockfile at the workspace root. Then run spark doctor.`);
+  if (!stale.length) return;
+  if (repair && !process.env.SPARK_PATCH_REINSTALL && process.env.npm_config_user_agent?.startsWith("bun/")) {
+    const owner = sharedRoot(root, sdk);
+    const locked = ["bun.lock", "bun.lockb"].some(file => fs.existsSync(path.join(owner, file)));
+    const manager = read(path.join(owner, "package.json")).packageManager?.split("@")[0];
+    if (locked && (!manager || manager === "bun") && stale.every(dir => path.resolve(root, dir).startsWith(path.resolve(owner) + path.sep))) {
+      console.warn("Spark: reinstalling dependencies patched by an older SDK from the frozen Bun lockfile.");
+      const result = spawnSync("bun", ["install", "--force", "--frozen-lockfile"], {
+        cwd: owner, stdio: "inherit", env: { ...process.env, SPARK_PATCH_REINSTALL: "1" },
+      });
+      if (result.error) throw result.error;
+      if (result.status !== 0) throw new Error("Spark could not reinstall dependencies from the frozen Bun lockfile.");
+      return assertCleanInstallation(root);
+    }
+  }
+  throw new Error(`Stale Spark patches in installed dependencies:\n${stale.sort().join("\n")}\nFix: Stop Metro, move the affected node_modules aside and reinstall from the updated lockfile at the workspace root. Then run spark doctor.`);
 }
 
 function sharedRoot(root, file) {
@@ -373,6 +392,10 @@ async function question(message) {
 async function ensurePatchRegistry(root, options = {}) {
   if (!desktopPatchesEnabled(root)) return;
   object(options, ["fetcher", "cache", "notice", "writeCache", "tty", "ask", "install"], "options");
+  // Bun install sets INIT_CWD but may omit npm_lifecycle_event. Keep CLI checks read-only.
+  if (process.env.npm_lifecycle_event === "postinstall" || (process.env.INIT_CWD && !process.env.npm_command && !process.env.npm_lifecycle_event)) {
+    checkInstallation(root, false, true);
+  }
   const source = await fetchRegistry(root, options);
   if (!source) return;
   if (source.sha !== "bundled") process.env.SPARK_PATCH_REGISTRY_SOURCE = JSON.stringify({ sparkFile: source.sparkFile, sha: source.sha, directory: source.directory });
