@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, linkSync, rmSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -109,4 +109,16 @@ module.exports = {
     expect(module.exports.platforms.windows.npmPackageName).toBe("react-native-windows");
     expect(module.exports.healthChecks).toEqual(["windows-tools"]);
   } finally { f.close(); }
+});
+
+test.each(["ios", "android", "web"])("framework adapter setup skips %s", platform => {
+  const f = fixture();
+  vi.stubEnv("SPARK_PLATFORM", platform);
+  try {
+    installWorkspaceAdapters(f.root);
+    expect(readFileSync(path.join(f.pkg, "index.js"), "utf8")).toBe("old\n");
+  } finally {
+    vi.unstubAllEnvs();
+    f.close();
+  }
 });

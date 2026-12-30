@@ -167,8 +167,10 @@ try {
   }
   assertNativePatchPreflight(consumer);
   assertNativePatchPreflight(consumer);
+  const desktop = path.join(consumer, ".spark", process.platform === "win32" ? "windows" : "macos", "node_modules");
   for (const name of Object.keys(pins)) {
-    const installed = JSON.parse(readFileSync(path.join(consumer, "node_modules", name, "package.json"), "utf8"));
+    if (existsSync(path.join(consumer, "node_modules", name, ".spark-base.patch"))) throw new Error(`Spark edited shared ${name}`);
+    const installed = JSON.parse(readFileSync(path.join(desktop, name, "package.json"), "utf8"));
     if (!installed.spark?.workspacePatch?.patchHash || installed.spark.workspacePatch.patchHash !== pkg.spark.nativePatchRequirements.packages[name].patchHash)
       throw new Error(`Missing SDK patch receipt for ${name}`);
   }
@@ -176,7 +178,7 @@ try {
   const app = JSON.parse(readFileSync(appFile, "utf8"));
   writeFileSync(appFile, JSON.stringify({ ...app, spark: { patches: { "react-native-webview": false } } }));
   assertNativePatchPreflight(consumer);
-  const webview = path.join(consumer, "node_modules/react-native-webview");
+  const webview = path.join(desktop, "react-native-webview");
   if (existsSync(path.join(webview, ".spark-base.patch")) || JSON.parse(readFileSync(path.join(webview, "package.json"), "utf8")).spark?.workspacePatch)
     throw new Error("Disabling WebView did not undo its SDK patch");
   writeFileSync(appFile, JSON.stringify(app));
@@ -216,8 +218,8 @@ try {
       const sdkRequire = createRequire(sdkFile);
       const { prepareNativePatches } = sdkRequire("./vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs");
       prepareNativePatches(directory);
-      prepareNativePatches(directory);
-      const runtimes = sdkRequire.resolve("@react-native-runtimes/core/package.json");
+      const copies = prepareNativePatches(directory);
+      const runtimes = path.join(copies["@react-native-runtimes/core"].root, "package.json");
       if (!JSON.parse(readFileSync(runtimes, "utf8")).spark?.workspacePatch) throw new Error(`${manager} missed Runtimes patch`);
       createRequire(runtimes)("./metro.js");
       if (managerRequire("@legendapp/spark/config").readConfig === undefined || managerRequire("@legendapp/spark/metro").withDesktop === undefined) throw new Error(`${manager} packed config/Metro exports did not resolve`);

@@ -1,3 +1,5 @@
+const path = require("node:path");
+const { desktopSearchPath, desktopModules } = require("@legendapp/spark-desktop-config/desktop-packages.cjs");
 const fs = require("node:fs");
 const { readConfig, statePath } = require("@legendapp/spark-desktop-config/config.cjs");
 
@@ -12,11 +14,17 @@ exports.nativeConfig = root => {
   require("@legendapp/spark-desktop-config/native-patches.cjs").prepareNativePatches(root);
   const file = statePath(root, "native-selection.json");
   const selection = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { included: [], excluded: [] };
-  return { platforms, dependencies: Object.fromEntries([
-    ...selection.included.map(p => [p.name, { root: p.root }]),
+  const search = desktopSearchPath(root, platform);
+  const modules = desktopModules(root, platform);
+  const dependencies = Object.fromEntries([
+    ...selection.included.map(p => [p.name, { root: p.root === path.join(modules, p.name) ? path.join(search, p.name) : p.root }]),
     ...selection.excluded.map(name => [name, { platforms: { ios: null, macos: null, android: null, windows: null } }]),
     ...excluded,
-  ]) };
+  ]);
+  // Expo also invokes autolinking without the Podfile's search paths during prebuilt module discovery.
+  const windows = path.join(search, "react-native-windows");
+  if (fs.existsSync(windows)) dependencies["react-native-windows"] = { ...dependencies["react-native-windows"], root: windows };
+  return { platforms, dependencies };
 };
 
 exports.metroConfig = root => {

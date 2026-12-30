@@ -1,3 +1,4 @@
+import { desktopModules } from "../packages/config-plugin/desktop-packages.cjs";
 import { expect, test } from "vitest";
 import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
@@ -60,7 +61,7 @@ test.each(["direct", "hoisted", "nested"])("Spark guards the %s Windows config M
     const discover = (platform: string) => JSON.parse(execFileSync("node", ["-e", `
       Object.defineProperty(process, "platform", { value: process.argv[1] });
       console.log(JSON.stringify(require("react-native-windows/react-native.config.js")));
-    `, platform], { cwd: layout === "direct" ? app : owner, encoding: "utf8", stdio: "pipe" }));
+    `, platform], { cwd: existsSync(path.join(desktopModules(app), "react-native-windows")) ? path.dirname(desktopModules(app)) : layout === "direct" ? app : owner, encoding: "utf8", stdio: "pipe" }));
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ dependencies: { "react-native-windows": "0.83.2" } }));
     prepareNativePatches(root);
     const dependencies = { "@legendapp/spark": "1.0.0" };
@@ -70,7 +71,7 @@ test.each(["direct", "hoisted", "nested"])("Spark guards the %s Windows config M
     const desktop = layout === "direct" ? { "react-native-windows": "0.83.2" } : { [template]: "55.83.10" };
     writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: { ...dependencies, ...desktop } }));
     prepareNativePatches(app);
-    const config = path.join(windows, "react-native.config.js");
+    const config = path.join(desktopModules(app), "react-native-windows", "react-native.config.js");
     const guarded = readFileSync(config, "utf8");
     prepareNativePatches(app);
     expect(readFileSync(config, "utf8")).toBe(guarded);
@@ -88,17 +89,17 @@ test("normal preparation patches nested transitive dependencies, preserves cache
     const native = nativePackages(root);
     expect(native.map(pkg => pkg.name)).toEqual([names[0], "react-native-nitro-modules", names[1]]);
     expect(readFileSync(cached, "utf8")).toBe("upstream\n");
-    const before = readFileSync(path.join(packages, names[0], "package.json"), "utf8");
+    const before = readFileSync(path.join(desktopModules(root), names[0], "package.json"), "utf8");
     prepareNativePatches(root);
-    expect(readFileSync(path.join(packages, names[0], "package.json"), "utf8")).toBe(before);
+    expect(readFileSync(path.join(desktopModules(root), names[0], "package.json"), "utf8")).toBe(before);
     expect(selection(native, new Set()).included).toEqual([]);
     expect(selection(native, new Set([names[1]])).included.map(pkg => pkg.name).sort()).toEqual([names[0], "react-native-nitro-modules", names[1]]);
     expect(JSON.parse(before).spark.dependencyPatch).toMatchObject({ schema: 1, version: "1.0.0", upstreamIntegrity: "sha512-fixture" });
     // A package-manager reinstall replaces sources and receipts; the next native preparation repairs them.
-    writeFileSync(path.join(packages, names[0], "Native.podspec"), "upstream\n");
-    rmSync(path.join(packages, names[0], "macos"), { recursive: true });
+    writeFileSync(path.join(desktopModules(root), names[0], "Native.podspec"), "upstream\n");
+    rmSync(path.join(desktopModules(root), names[0], "macos"), { recursive: true });
     prepareNativePatches(root);
-    expect(readFileSync(path.join(packages, names[0], "macos/View.swift"), "utf8")).toBe("AppKit\n");
+    expect(readFileSync(path.join(desktopModules(root), names[0], "macos/View.swift"), "utf8")).toBe("AppKit\n");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -120,7 +121,7 @@ test.each(["dependencies", "devDependencies", "optionalDependencies"])("app-owne
     const patched = prepareNativePatches(root);
     expect(Object.keys(patched).sort()).toEqual([...names, "react-native-nitro-modules"].sort());
     expect(nativePackages(root).map(pkg => pkg.name).sort()).toEqual([...names, "react-native-nitro-modules"].sort());
-    expect(readFileSync(path.join(nested, names[0], "Native.podspec"), "utf8")).toBe("patched\n");
+    expect(readFileSync(path.join(desktopModules(root), names[0], "Native.podspec"), "utf8")).toBe("patched\n");
     const before = readFileSync(path.join(nested, names[0], "package.json"), "utf8");
     prepareNativePatches(root);
     expect(readFileSync(path.join(nested, names[0], "package.json"), "utf8")).toBe(before);
@@ -151,7 +152,7 @@ test.each(["dependencies", "optionalDependencies"])("transitive cameras in %s re
     prepareNativePatches(root, installed);
     expect(readFileSync(path.join(component, "node_modules", names[1], "package.json"), "utf8")).toBe(before);
     for (const name of names) {
-      expect(patched[name]!.root).toBe(realpathSync(path.join(component, "node_modules", name)));
+      expect(patched[name]!.root).toBe(path.join(desktopModules(root), name));
       expect(native.find(pkg => pkg.name === name)?.root).toBe(patched[name]!.root);
       expect(native.find(pkg => pkg.name === name)?.sdk).toBe(true);
       expect(readFileSync(path.join(patched[name]!.root, "Native.podspec"), "utf8")).toBe("patched\n");
@@ -174,7 +175,7 @@ test("camera patches are opt-in and Nitro Image does not activate VisionCamera",
     expect(readFileSync(path.join(packages, names[0], "Native.podspec"), "utf8")).toBe("upstream\n");
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "app", dependencies: { "@legendapp/spark": "1.0.0", [names[0]]: "1.0.0" } }));
     expect(Object.keys(prepareNativePatches(root)).sort()).toEqual([names[0], "react-native-nitro-modules"]);
-    expect(readFileSync(path.join(packages, names[0], "Native.podspec"), "utf8")).toBe("patched\n");
+    expect(readFileSync(path.join(desktopModules(root), names[0], "Native.podspec"), "utf8")).toBe("patched\n");
     expect(readFileSync(path.join(packages, names[1], "Native.podspec"), "utf8")).toBe("upstream\n");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -241,8 +242,8 @@ test("a failed later hunk leaves the package untouched; retry after interrupted 
     rmSync(path.join(directory, "macos"), { recursive: true });
     writeFileSync(path.join(directory, "Native.podspec"), "patched\n");
     prepareNativePatches(root);
-    expect(readFileSync(path.join(directory, "macos/View.swift"), "utf8")).toBe("AppKit\n");
-    writeFileSync(path.join(directory, "Native.podspec"), "tampered\n");
+    expect(readFileSync(path.join(desktopModules(root), names[0], "macos/View.swift"), "utf8")).toBe("AppKit\n");
+    writeFileSync(path.join(desktopModules(root), names[0], "Native.podspec"), "tampered\n");
     expect(() => prepareNativePatches(root)).toThrow("Cannot apply");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -300,9 +301,9 @@ test("workspace Nitro adapters and automatic camera patch receipts survive repea
     writeFileSync(path.join(root, "package.json"), JSON.stringify(manifest));
     prepareNativePatches(root);
     installWorkspaceAdapters(root);
-    const first = readFileSync(file, "utf8");
+    const first = readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8");
     installWorkspaceAdapters(root);
-    expect(readFileSync(file, "utf8")).toBe(first);
+    expect(readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8")).toBe(first);
     expect(JSON.parse(first).spark).toMatchObject({ sdk: true, dependencyPatch: { version: "1.0.0" }, workspacePatch: { version: "1.0.0" } });
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -324,17 +325,17 @@ test.each(["react-native-enriched-markdown", "react-native-enriched-html"])("%s 
     const patch = `${name}.patch`;
     writeFileSync(path.join(spark, "patches/dependencies.json"), JSON.stringify({ [name]: { version: "1.1.1", integrity: "sha512-fixture", patch } }));
     writeFileSync(path.join(spark, "patches", patch), readFileSync(path.join(spark, "patches/camera", `${names[0]}.patch`)));
-    expect(prepareNativePatches(root)).toEqual({ [name]: { root: realpathSync(directory) } });
-    const first = readFileSync(path.join(directory, "package.json"), "utf8");
+    expect(prepareNativePatches(root)).toEqual({ [name]: { root: path.join(desktopModules(root), name) } });
+    const first = readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8");
     expect(JSON.parse(first).spark).toMatchObject({ sdk: true, requires: [], dependencyPatch: { version: "1.1.1" } });
     prepareNativePatches(root);
-    expect(readFileSync(path.join(directory, "package.json"), "utf8")).toBe(first);
+    expect(readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8")).toBe(first);
     const native = nativePackages(root);
     expect(selection(native, new Set([name])).included.map(pkg => pkg.name)).toEqual([name]);
     expect(selection(native, new Set()).included).toEqual([]);
-    rmSync(path.join(directory, "macos"), { recursive: true });
+    rmSync(path.join(desktopModules(root), name, "macos"), { recursive: true });
     prepareNativePatches(root);
-    expect(readFileSync(path.join(directory, "macos/View.swift"), "utf8")).toBe("AppKit\n");
+    expect(readFileSync(path.join(desktopModules(root), name, "macos/View.swift"), "utf8")).toBe("AppKit\n");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -355,7 +356,7 @@ test.each(["react-native-enriched-markdown", "react-native-enriched-html"])("%s 
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ name: "app", dependencies: { "@legendapp/spark": "1.0.0", component: "1.0.0" } }));
     const native = nativePackages(root);
     expect(native.map(pkg => pkg.name)).toContain(name);
-    expect(readFileSync(path.join(backend, "Native.podspec"), "utf8")).toBe("patched\n");
+    expect(readFileSync(path.join(desktopModules(root), name, "Native.podspec"), "utf8")).toBe("patched\n");
     expect(selection(native, new Set()).included).toEqual([]);
     expect(selection(native, new Set([name])).included.map(pkg => pkg.name)).toEqual([name]);
     prepareNativePatches(root, installedPackages(root));
@@ -376,9 +377,9 @@ test("optional pins patch only the app's own installs of the pinned version, wit
     expect(readFileSync(path.join(directory, "Native.podspec"), "utf8")).toBe("upstream\n");
     const app = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
     writeFileSync(path.join(root, "package.json"), JSON.stringify({ ...app, dependencies: { ...app.dependencies, [name]: "4.3.2" } }));
-    expect(prepareNativePatches(root)[name]).toEqual({ root: realpathSync(directory) });
-    expect(readFileSync(path.join(directory, "macos/View.swift"), "utf8")).toBe("AppKit\n");
-    const receipt = JSON.parse(readFileSync(path.join(directory, "package.json"), "utf8")).spark;
+    expect(prepareNativePatches(root)[name]).toEqual({ root: path.join(desktopModules(root), name) });
+    expect(readFileSync(path.join(desktopModules(root), name, "macos/View.swift"), "utf8")).toBe("AppKit\n");
+    const receipt = JSON.parse(readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8")).spark;
     expect(receipt).toMatchObject({ dependencyPatch: { version: "4.3.2" } });
     expect(receipt.sdk).toBeUndefined();
     // Mismatched optional versions must fail before native work.
@@ -406,10 +407,10 @@ test("package.json hunks apply to tab-indented manifests and still converge afte
       '   "version": "1.0.0",', '   "codegenConfig": {', '-    "name": "spec"', '+    "name": "spec",', '+    "ios": {}', "   }", " }", "",
     ].join("\n"));
     prepareNativePatches(root);
-    const first = readFileSync(path.join(directory, "package.json"), "utf8");
+    const first = readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8");
     expect(JSON.parse(first).codegenConfig).toEqual({ name: "spec", ios: {} });
     prepareNativePatches(root);
-    expect(readFileSync(path.join(directory, "package.json"), "utf8")).toBe(first);
+    expect(readFileSync(path.join(desktopModules(root), name, "package.json"), "utf8")).toBe(first);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -426,7 +427,7 @@ test("optional pins patch packages whose exports map hides package.json", () => 
     writeFileSync(path.join(spark, "patches/dependencies.json"), JSON.stringify({ [name]: { version: "1.0.0", integrity: "sha512-fixture", patch: `${name}.patch`, optional: true } }));
     writeFileSync(path.join(spark, "patches", `${name}.patch`), ["diff --git a/Native.podspec b/Native.podspec", "--- a/Native.podspec", "+++ b/Native.podspec", "@@ -1 +1 @@", "-upstream", "+patched", ""].join("\n"));
     prepareNativePatches(root);
-    expect(readFileSync(path.join(directory, "Native.podspec"), "utf8")).toBe("patched\n");
+    expect(readFileSync(path.join(desktopModules(root), name, "Native.podspec"), "utf8")).toBe("patched\n");
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
@@ -444,7 +445,12 @@ test("universal installs defer dependency patches until desktop preparation", ()
     process.env.SPARK_PLATFORM = "macos";
     expect(desktopPatchesEnabled(root, true)).toBe(false);
     prepareNativePatches(root);
-    expect(readFileSync(file, "utf8")).toBe("patched\n");
+    expect(readFileSync(path.join(desktopModules(root), names[0], "Native.podspec"), "utf8")).toBe("patched\n");
+    for (const platform of ["ios", "android", "web"]) {
+      process.env.SPARK_PLATFORM = platform;
+      expect(prepareNativePatches(root)).toEqual({});
+      expect(readFileSync(file, "utf8")).toBe("upstream\n");
+    }
   } finally {
     if (previous === undefined) delete process.env.SPARK_PLATFORM; else process.env.SPARK_PLATFORM = previous;
     rmSync(root, { recursive: true, force: true });

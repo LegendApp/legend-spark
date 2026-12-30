@@ -4,12 +4,14 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { installedPackages } from "../packages/cli/src/project.ts";
-import { prepareNativePatches } from "../packages/config-plugin/native-patches.cjs";
+import { desktopPatchesEnabled } from "../packages/config-plugin/patch-registry.cjs";
+import { guardWindowsDirectory, prepareNativePatches } from "../packages/config-plugin/native-patches.cjs";
 
 // Apply the same native adapters regardless of the selected package manager.
 // Apply the checked-in SDK deltas after install, with no network or native tools.
 // Atomic replacement avoids changing hardlinked package-manager cache files.
 export function installWorkspaceAdapters(root: string) {
+  if (!desktopPatchesEnabled(root)) return;
   const require = createRequire(import.meta.url);
   const { parsePatch, applyPatch, reversePatch } = require("diff");
   const config = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
@@ -68,6 +70,8 @@ export function installWorkspaceAdapters(root: string) {
       renameSync(temporary, manifestFile);
     }
   }
+  // The framework checkout runs Expo directly against its own workspace adapters.
+  guardWindowsDirectory(path.join(root, "node_modules/react-native-windows"));
   prepareNativePatches(root, [...installed.values()]);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) installWorkspaceAdapters(path.resolve(import.meta.dirname, ".."));

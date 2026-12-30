@@ -1,3 +1,4 @@
+const { packages: desktopPackages } = require("@legendapp/spark-desktop-config/desktop-packages.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const { gate } = require("./metro-gate.cjs");
@@ -20,6 +21,33 @@ function runtimePlan(root, env = process.env) {
 // Resolves the managed entry on every desktop path, including runtimes: false.
 function withAppEntry(config, root, excludeWorklets) {
   const macOS = entries[appEntryPlan(root)];
+  const copies = new Map();
+  // Expo can cache native dependency paths for the whole server. Resolve each
+  // request against its own platform, even when the first request was desktop.
+  const sparkRoot = path.join(root, ".spark");
+  function forTarget(target) {
+    if (!copies.has(target)) copies.set(target, desktopPackages(root, target));
+    return copies.get(target);
+  }
+  function platformFile(file, platform) {
+    if (typeof file !== "string") return file;
+    const desktop = platform === "macos" || platform === "windows";
+    const owner = file.startsWith(sparkRoot + path.sep)
+      ? path.relative(sparkRoot, file).split(path.sep)[0] : undefined;
+    if ((owner === "macos" || owner === "windows") && owner !== platform) {
+      for (const [source, copy] of forTarget(owner)) {
+        if (!file.startsWith(copy + path.sep)) continue;
+        const target = desktop ? forTarget(platform).get(source) : undefined;
+        return path.join(target ?? source, path.relative(copy, file));
+      }
+    }
+    if (desktop) for (const [source, copy] of forTarget(platform)) {
+      if (file.startsWith(source + path.sep) && !path.relative(source, file).startsWith("node_modules" + path.sep)) {
+        return path.join(copy, path.relative(source, file));
+      }
+    }
+    return file;
+  }
   const resolveRequest = config.resolver?.resolveRequest;
   config = { ...config, resolver: { ...config.resolver, resolveRequest(context, name, platform) {
     if (name === APP_ENTRY) return { type: "sourceFile", filePath: platform === "macos" ? macOS : entries.expo };
@@ -29,7 +57,10 @@ function withAppEntry(config, root, excludeWorklets) {
         /\/node_modules\/react-native-nitro-modules\/(?:src\/index\.ts|lib\/(?:commonjs|module)\/index\.js)$/.test(context.originModulePath)) {
       return { type: "sourceFile", filePath: path.join(__dirname, "no-worklets.cjs") };
     }
-    return resolveRequest ? resolveRequest(context, name, platform) : context.resolveRequest(context, name, platform);
+    const result = (resolveRequest || context.resolveRequest)(context, name, platform);
+    if (result?.type === "sourceFile") return { ...result, filePath: platformFile(result.filePath, platform) };
+    if (result?.type === "assetFiles") return { ...result, filePaths: result.filePaths.map(file => platformFile(file, platform)) };
+    return result;
   } } };
   const graphFile = process.env.SPARK_APP_ENTRY_GRAPH;
   const serialize = config.serializer?.customSerializer;
@@ -83,6 +114,11 @@ function withDesktop(config, options = {}) {
   config = withAppEntry(config, root, productionPlan?.excludeWorklets || process.env.SPARK_PROBE_WORKLETS === "1");
   let core;
   try { core = require.resolve("@react-native-runtimes/core/metro", { paths: [root] }); } catch {}
+  if (core && ["macos", "windows"].includes(process.env.SPARK_PLATFORM)) {
+    for (const [source, copy] of desktopPackages(root)) {
+      if (core.startsWith(source + path.sep)) core = path.join(copy, path.relative(source, core));
+    }
+  }
   if (!core || options.runtimes === false) {
     const enhance = config.server?.enhanceMiddleware;
     return { ...config, server: { ...config.server, enhanceMiddleware(middleware, server) {

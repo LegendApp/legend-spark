@@ -113,13 +113,16 @@ private func getDeviceName() -> String {
   #endif
 }
 `);
-    expect(nativePackages(root).find(pkg => pkg.name === "expo-modules-core")?.root).toBe(realpathSync(expoCore));
-    const patched = readFileSync(provider, "utf8");
+    const copy = nativePackages(root).find(pkg => pkg.name === "expo-modules-core")!.root;
+    expect(copy).not.toBe(realpathSync(expoCore));
+    expect(readFileSync(provider, "utf8")).toContain("ProcessInfo.processInfo.hostName");
+    const desktopProvider = path.join(copy, path.relative(expoCore, provider));
+    const patched = readFileSync(desktopProvider, "utf8");
     expect(patched).toContain("#if os(macOS)\nimport SystemConfiguration\n#endif");
     expect(patched).toContain("return UIDevice.current.name");
     expect(patched).toContain('return SCDynamicStoreCopyComputerName(nil, nil) as String? ?? ""');
     expect(patched).not.toContain("ProcessInfo.processInfo.hostName");
     nativePackages(root);
-    expect(readFileSync(provider, "utf8")).toBe(patched);
+    expect(readFileSync(desktopProvider, "utf8")).toBe(patched);
   } finally { rmSync(root, { recursive: true, force: true }); }
 });

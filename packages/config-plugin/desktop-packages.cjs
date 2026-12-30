@@ -1,0 +1,114 @@
+const { createRequire } = require("node:module");
+const fs = require("node:fs");
+const path = require("node:path");
+const { desktopPatchesEnabled } = require("./patch-registry.cjs");
+
+function desktopModules(root, platform = process.env.SPARK_PLATFORM || (process.platform === "win32" ? "windows" : "macos")) {
+  if (!["macos", "windows"].includes(platform)) throw new Error("Desktop packages require a desktop platform.");
+  return path.join(fs.realpathSync(root), ".spark", platform, "node_modules");
+}
+
+function packages(root, platform) {
+  const copies = new Map();
+  if (!fs.existsSync(root)) return copies;
+  const directory = desktopModules(root, platform);
+  if (!fs.existsSync(directory)) return copies;
+  function visit(folder) {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+      const copy = path.join(folder, entry.name);
+      if (entry.name.startsWith("@") && folder === directory) { visit(copy); continue; }
+      const marker = path.join(copy, ".spark-source.json");
+      if (fs.existsSync(marker)) copies.set(JSON.parse(fs.readFileSync(marker, "utf8")).source, copy);
+    }
+  }
+  visit(directory);
+  return copies;
+}
+
+// Expo 55 breaks equal-depth ties in favor of packages with fewer node_modules
+// ancestors. Give it a local search path while keeping Node's normal layout.
+function desktopSearchPath(root, platform) {
+  const directory = desktopModules(root, platform);
+  const alias = path.join(path.dirname(directory), "packages");
+  if (!fs.existsSync(directory)) return alias;
+  if (!fs.existsSync(alias)) {
+    try { fs.symlinkSync(process.platform === "win32" ? directory : "node_modules", alias, "junction"); }
+    catch (error) { if (error.code !== "EEXIST") throw error; }
+  }
+  if (fs.realpathSync(alias) !== directory) throw new Error(`Unexpected desktop search path: ${alias}`);
+  return alias;
+}
+
+function dependency(req, name) {
+  for (const base of req.resolve.paths(name) ?? []) {
+    const dir = path.join(base, name);
+    if (fs.existsSync(path.join(dir, "package.json"))) return fs.realpathSync(dir);
+  }
+}
+
+// Preserve isolated dependencies. Spark supplies dependencies added by its patches.
+function linkDependencies(source, copy, sdk) {
+  const original = createRequire(path.join(source, "package.json"));
+  const local = createRequire(path.join(copy, "package.json"));
+  const manifest = JSON.parse(fs.readFileSync(path.join(copy, "package.json"), "utf8"));
+  for (const name of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies })) {
+    if (!packageName.test(name)) continue;
+    const target = dependency(original, name) || (sdk && dependency(sdk, name));
+    const resolved = dependency(local, name);
+    if (target === resolved || (resolved && fs.existsSync(path.join(resolved, ".spark-source.json")))) continue;
+    const link = path.join(copy, "node_modules", name);
+    if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(link);
+    if (!target) continue;
+    fs.mkdirSync(path.dirname(link), { recursive: true });
+    fs.symlinkSync(target, link, "junction");
+  }
+}
+
+const packageName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*$/;
+
+// Only the dependency being adapted is copied. Keep Node's normal ancestor lookup
+// for peers, and preserve direct dependencies nested by npm or isolated by pnpm.
+function desktopCopy(root, name, source, installed = []) {
+  if (!desktopPatchesEnabled(root)) throw new Error("Cannot prepare desktop dependencies for mobile.");
+  if (!packageName.test(name)) throw new Error(`Invalid desktop dependency: ${name}`);
+  source = fs.realpathSync(source);
+  const directory = desktopModules(root);
+  const copy = path.join(directory, name);
+  if (source === copy) return copy;
+  const project = fs.realpathSync(root);
+  for (let dir = copy; dir !== project; dir = path.dirname(dir)) {
+    if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Unexpected desktop dependency link: ${dir}`);
+  }
+  const marker = path.join(copy, ".spark-source.json");
+  const manifest = path.join(source, "package.json");
+  const stat = fs.statSync(manifest);
+  const key = JSON.stringify({ source, directory: fs.statSync(source).mtimeMs, ino: stat.ino, ctime: stat.ctimeMs });
+  if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== key) {
+    fs.mkdirSync(path.dirname(copy), { recursive: true });
+    const stage = fs.mkdtempSync(path.join(directory, ".copy-"));
+    try {
+      fs.cpSync(source, stage, { recursive: true, mode: fs.constants.COPYFILE_FICLONE, verbatimSymlinks: true,
+        filter: file => !["node_modules", ".git", ".spark"].includes(path.basename(file)) });
+
+      for (const file of ["package.json", ".spark-base.patch", ".spark-required.patch", ".spark-app.patch"]) {
+        if (fs.lstatSync(path.join(stage, file), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Unexpected symlink in ${name}: ${file}`);
+      }
+      fs.writeFileSync(path.join(stage, ".spark-source.json"), key, { flag: "wx" });
+      if (fs.existsSync(copy)) {
+        if (!fs.existsSync(marker)) throw new Error(`Unexpected directory at ${copy}`);
+        fs.rmSync(copy, { recursive: true });
+      }
+      try { fs.renameSync(stage, copy); }
+      catch (error) {
+        if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== key) throw error;
+      }
+    } finally { fs.rmSync(stage, { recursive: true, force: true }); }
+  }
+
+  const pkg = installed.find(pkg => pkg.root === source);
+  if (pkg) pkg.root = copy;
+  return copy;
+}
+
+module.exports = { desktopModules, desktopSearchPath, desktopCopy, packages, linkDependencies };

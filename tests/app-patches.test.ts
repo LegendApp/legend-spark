@@ -1,6 +1,7 @@
+import { desktopModules } from "../packages/config-plugin/desktop-packages.cjs";
 import { afterEach, expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createTwoFilesPatch } from "diff";
@@ -40,8 +41,15 @@ function install(root: string, name: string, content = upstream) {
   writeFileSync(path.join(directory, "package.json"), JSON.stringify({ name, version: "1.0.0" }, null, 2) + "\n");
   writeFileSync(path.join(directory, "Native.podspec"), content);
 }
-const podspec = (root: string, name: string) => readFileSync(path.join(root, "node_modules", name, "Native.podspec"), "utf8");
-const receipt = (root: string, name: string) => JSON.parse(readFileSync(path.join(root, "node_modules", name, "package.json"), "utf8")).spark?.dependencyPatch;
+function effective(root: string, name: string) {
+  const copy = path.join(desktopModules(root), name);
+  return existsSync(copy) ? copy : path.join(root, "node_modules", name);
+}
+function prepared(root: string) {
+  return installedPackages(root).map(pkg => ({ ...pkg, json: JSON.parse(readFileSync(path.join(effective(root, pkg.name), "package.json"), "utf8")) }));
+}
+const podspec = (root: string, name: string) => readFileSync(path.join(effective(root, name), "Native.podspec"), "utf8");
+const receipt = (root: string, name: string) => JSON.parse(readFileSync(path.join(effective(root, name), "package.json"), "utf8")).spark?.dependencyPatch;
 
 test("app patches layer on Spark's patch, record both hashes, and repair after reinstall", () => {
   const root = fixture();
@@ -54,7 +62,7 @@ test("app patches layer on Spark's patch, record both hashes, and repair after r
   prepareNativePatches(root);
   expect(readFileSync(path.join(root, "node_modules/native-lib/package.json"), "utf8")).toBe(first);
   expect(podspec(root, "native-lib")).toBe(both);
-  expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+  expect(validateAppPatches(root, prepared(root))).toEqual([]);
   // A reinstall without Spark's patch, or one with only Spark's, converges on both layers.
   for (const state of [upstream, sparkPatched]) {
     install(root, "native-lib", state);
@@ -63,7 +71,7 @@ test("app patches layer on Spark's patch, record both hashes, and repair after r
   }
   // The receipt must match the app's current patch.
   writeFileSync(path.join(root, "patches/native-lib@1.0.0.patch"), own + "\n");
-  expect(validateAppPatches(root, installedPackages(root))).toEqual([
+  expect(validateAppPatches(root, prepared(root))).toEqual([
     "native-lib@1.0.0 does not carry patches/native-lib@1.0.0.patch. Reinstall native-lib, then retry.",
   ]);
 });
@@ -75,7 +83,7 @@ test("app patches on libraries Spark doesn't patch apply alone", () => {
   prepareNativePatches(root);
   expect(podspec(root, "plain-lib")).toBe(upstream.replace("two", "TWO"));
   expect(podspec(root, "native-lib")).toBe(sparkPatched);
-  expect(JSON.parse(readFileSync(path.join(root, "node_modules/plain-lib/package.json"), "utf8")).spark)
+  expect(JSON.parse(readFileSync(path.join(effective(root, "plain-lib"), "package.json"), "utf8")).spark)
     .toEqual({ dependencyPatch: { schema: 1, version: "1.0.0", appPatchHash: hash(own), appRoot: root } });
   prepareNativePatches(root);
   expect(podspec(root, "plain-lib")).toBe(upstream.replace("two", "TWO"));
@@ -94,7 +102,7 @@ test("spark.patches opt-out removes Spark's layer, keeps the app's, and warns", 
   expect(podspec(root, "native-lib")).toBe(upstream.replace("seven", "SEVEN"));
   expect(receipt(root, "native-lib")).toEqual({ schema: 1, version: "1.0.0", appPatchHash: hash(own), appRoot: root, upstreamIntegrity: "sha512-fixture" });
   expect(warn).toHaveBeenCalledWith("Spark's native-lib patch is disabled by spark.patches in package.json; desktop support for native-lib isn't guaranteed.");
-  expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+  expect(validateAppPatches(root, prepared(root))).toEqual([]);
 });
 
 test("patch-package and patchedDependencies patches become the app layer only on Spark-patched libraries", () => {
@@ -113,7 +121,7 @@ test("patch-package and patchedDependencies patches become the app layer only on
   expect(warn).toHaveBeenCalledWith(`Spark applies its native-lib patch first, then ${path.join("patches", "native-lib+1.0.0.patch")}.`);
   expect(podspec(root, "plain-lib")).toBe(upstream.replace("two", "TWO"));
   expect(receipt(root, "plain-lib")).toBeUndefined();
-  expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+  expect(validateAppPatches(root, prepared(root))).toEqual([]);
 });
 
 test("an app patch for another version fails before anything is written", () => {
@@ -160,7 +168,7 @@ test("spark patch round trip saves a diff against the Spark-patched library and 
   install(root, "native-lib");
   prepareNativePatches(root);
   expect(podspec(root, "native-lib")).toBe(sparkPatched.replace("two", "TWO"));
-  expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+  expect(validateAppPatches(root, prepared(root))).toEqual([]);
 });
 
 test("spark patch finds libraries whose exports hide package.json", () => {
@@ -181,7 +189,7 @@ test("Spark's own repository doesn't read its patches folder as app patches", ()
   }
   prepareNativePatches(root);
   expect(podspec(root, "native-lib")).toBe(sparkPatched);
-  expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+  expect(validateAppPatches(root, prepared(root))).toEqual([]);
 });
 
 test("spark patch finds the patches owner above cwd and can write the patch elsewhere", () => {
@@ -202,7 +210,7 @@ test("spark patch finds the patches owner above cwd and can write the patch else
   expect(podspec(root, "plain-lib")).toBe(upstream);
 });
 
-test("app roots sharing an install must carry the same app patch", () => {
+test("app roots sharing an install can carry independent app patches", () => {
   const root = fixture();
   const own = diff(sparkPatched, both);
   writeFileSync(path.join(root, "patches/native-lib@1.0.0.patch"), own);
@@ -219,11 +227,14 @@ test("app roots sharing an install must carry the same app patch", () => {
   cpSync(root, clone, { recursive: true });
   prepareNativePatches(clone);
   writeFileSync(path.join(clone, "apps/other/patches/native-lib@1.0.0.patch"), diff(sparkPatched, sparkPatched.replace("two", "TWO")));
-  expect(() => prepareNativePatches(path.join(clone, "apps/other"))).toThrow(`carries the app patch from ${clone},`);
+  prepareNativePatches(path.join(clone, "apps/other"));
+  expect(podspec(path.join(clone, "apps/other"), "native-lib")).toBe(sparkPatched.replace("two", "TWO"));
   for (const patch of [diff(sparkPatched, sparkPatched.replace("two", "TWO")), undefined]) {
     if (patch) writeFileSync(path.join(other, "patches/native-lib@1.0.0.patch"), patch);
     else rmSync(path.join(other, "patches/native-lib@1.0.0.patch"));
-    expect(() => prepareNativePatches(other)).toThrow(`native-lib in ${realpathSync(path.join(root, "node_modules/native-lib"))} carries the app patch from ${root}, not ${other}'s. App roots that share one install need one patch set: keep the patch at the shared root and give every app the same file, or reinstall native-lib.`);
+    prepareNativePatches(other);
+    expect(podspec(other, "native-lib")).toBe(patch ? sparkPatched.replace("two", "TWO") : sparkPatched);
+    expect(readFileSync(path.join(root, "node_modules/native-lib/Native.podspec"), "utf8")).toBe(upstream);
     expect(podspec(root, "native-lib")).toBe(both);
   }
 });
@@ -254,14 +265,14 @@ test("editing or removing an app patch undoes the old layer without a reinstall"
     writeFileSync(file, diff(base, base.replace("seven", "Seven").replace("two", "TWO")));
     prepareNativePatches(root);
     expect(podspec(root, name)).toBe(base.replace("seven", "Seven").replace("two", "TWO"));
-    expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+    expect(validateAppPatches(root, prepared(root))).toEqual([]);
     rmSync(file);
     prepareNativePatches(root);
     expect(podspec(root, name)).toBe(base);
     expect(receipt(root, name)?.appPatchHash).toBeUndefined();
-    expect(validateAppPatches(root, installedPackages(root))).toEqual([]);
+    expect(validateAppPatches(root, prepared(root))).toEqual([]);
   }
-  expect(JSON.parse(readFileSync(path.join(root, "node_modules/plain-lib/package.json"), "utf8")).spark).toBeUndefined();
+  expect(JSON.parse(readFileSync(path.join(effective(root, "plain-lib"), "package.json"), "utf8")).spark).toBeUndefined();
 });
 
 test("doctor reports all stale and missing app patches with fixes, including package-manager declarations", () => {
@@ -369,9 +380,9 @@ test("package metadata rejects unused fields and malformed retained values with 
 });
 
 test("announces a patch write before installed files change, and only then", () => {
-  const root = fixture(), target = path.join(root, "node_modules/plain-lib/Native.podspec");
+  const root = fixture();
   const seen: string[] = [];
-  onPatchWrite(() => seen.push(readFileSync(target, "utf8")));
+  onPatchWrite(() => seen.push(podspec(root, "plain-lib")));
   try {
     writeFileSync(path.join(root, "patches/plain-lib@1.0.0.patch"), diff(upstream, upstream.replace("two", "TWO")));
     prepareNativePatches(root);

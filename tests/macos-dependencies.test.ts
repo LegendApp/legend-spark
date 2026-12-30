@@ -10,7 +10,8 @@ import { runtimeFor } from "../packages/cli/src/project.ts";
 
 const repository = path.resolve(import.meta.dirname, ".."), macOS = "react-native-macos";
 const edits = (name: string) => createRequire(import.meta.url)(`./fixtures/legacy-patches/${name}.cjs`);
-const files = Object.entries(macOSEditedFiles).flatMap(([name, names]) => names.map(file => `node_modules/${name}/${file}`));
+const originals = Object.entries(macOSEditedFiles).flatMap(([name, names]) => names.map(file => `node_modules/${name}/${file}`));
+const files = originals.map(file => `.spark/macos/${file}`);
 let root: string;
 const read = (file: string) => readFileSync(path.join(root, file), "utf8");
 const write = (file: string, content: string) => {
@@ -38,7 +39,7 @@ beforeEach(() => {
   write("package.json", JSON.stringify({ name: "app", dependencies: { [macOS]: "0.83.2", "expo-modules-autolinking": "55.0.28" } }));
   write("app.json", JSON.stringify({ expo: { name: "Fixture", slug: "fixture" } }));
   for (const [name, version] of [[macOS, "0.83.2"], ["expo-modules-autolinking", "55.0.28"]]) write(`node_modules/${name}/package.json`, JSON.stringify({ name, version }));
-  for (const file of files) { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); cpSync(path.join(repository, file), path.join(root, file)); }
+  for (const file of originals) { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); cpSync(path.join(repository, file), path.join(root, file)); }
   prepareMacOSDependencies(root);
 });
 afterEach(() => { rmSync(root, { recursive: true, force: true }); });
@@ -55,7 +56,7 @@ test("a reinstalled React Native macOS gets Spark's edits back, and an app built
 test("edits and the bundled fixes combine in either order", () => {
   const text = libraryFixes(path.join(repository, "packages/desktop/package.json"))[macOS]!["0.83.2"]!.split(/^(?=diff --git )/m)
     .filter(patch => macOSEditedFiles[macOS]!.some(file => patch.startsWith(`diff --git a/${file} `))).join("");
-  const layer = (apply: boolean) => layerPatches(path.join(root, "node_modules", macOS), macOS, [{ text, apply, error: relative => `Cannot apply ${relative}` }]);
+  const layer = (apply: boolean) => layerPatches(path.join(root, ".spark/macos/node_modules", macOS), macOS, [{ text, apply, error: relative => `Cannot apply ${relative}` }]);
   layer(false);
   prepareMacOSDependencies(root);
   const plain = contents();
@@ -102,7 +103,7 @@ test("every file a patch changes counts towards the build, wherever it is", () =
 });
 
 test("desktop preparation leaves Expo's iOS podspec discovery unchanged", async () => {
-  const dir = path.join(root, "node_modules/expo-modules-autolinking/build");
+  const dir = path.join(root, ".spark/macos/node_modules/expo-modules-autolinking/build");
   const upstream = path.join(repository, "node_modules/expo-modules-autolinking/build");
   for (const file of ["memoize.js", "reactNativeConfig/iosResolver.js"]) {
     mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });

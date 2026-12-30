@@ -17,3 +17,22 @@ function excludeNativeModules(podfile, excluded, omitExpoModules = false) {
   return podfile.replace(call, `use_native_modules!(config_command + ["--source-dir", __dir__] + ${JSON.stringify(excluded.flatMap(name => ["--exclude", name]))})`);
 }
 module.exports = { excludeNativeModules };
+
+// Both autolinkers give explicit search paths precedence over recursive discovery.
+// Resolve paths relative to the generated Podfile so moving an app still works.
+function desktopPodfile(source, relative) {
+  const modules = `File.expand_path(${JSON.stringify(relative).replace(/#\{/g, "\\#{")}, __dir__)`;
+  const cli = /'npx',\s*'expo-modules-autolinking',/;
+  const host = /^react_native_macos_path = Pathname\.new\([\s\S]*?^\)\.relative_path_from\(__dir__\)\.to_path/m;
+  if (!cli.test(source) || !host.test(source)) {
+    throw new Error("Unexpected macOS Podfile. Check the desktop dependency paths before installing pods.");
+  }
+  return source
+    .replace(host, "react_native_macos_path = Pathname.new(File.join(spark_modules, 'react-native-macos')).relative_path_from(__dir__).to_path")
+    .replace(cli, "'node', File.join(spark_modules, 'expo-modules-autolinking/bin/expo-modules-autolinking.js'),")
+    .replace("'react-native-config',", "'react-native-config', spark_modules,")
+    .replace(/^( *)use_expo_modules! *$/m, "$1use_expo_modules!(:searchPaths => [spark_modules])")
+    .replace(/    # RN macOS 0\.83 already declares[\s\S]*?(?=    # react_native_post_install)/, "")
+    .replace(/^/, `spark_modules = ${modules}\n`);
+}
+module.exports.desktopPodfile = desktopPodfile;

@@ -92,14 +92,15 @@ export function validateAppPatches(root: string, packages: Pick<NativePackage, "
 export function assertNativePatchPreflight(root: string) {
   assertEnrichedHtmlPins(root);
   const packages = installedPackages(root);
+  const sources = new Map(packages.map(pkg => [pkg.name, pkg.root]));
   prepareNativePatches(root, packages);
   const framework = findFramework(root);
   let errors: string[];
   const spark = packages.find(pkg => pkg.name === "@legendapp/spark");
   const requirements = spark?.json.spark?.nativePatchRequirements as PackedPatchRequirements | undefined;
   const disabled = [...required, ...optional].filter(name => {
-    const pkg = packages.find(pkg => pkg.name === name);
-    return patchDisabled(root, name, pkg && path.join(pkg.root, "package.json"));
+    const source = sources.get(name);
+    return patchDisabled(root, name, source && path.join(source, "package.json"));
   });
   if (requirements) errors = validatePackedNativePatches(packages, requirements, VERSION, disabled);
   else if (framework) errors = validateWorkspaceNativePatches(root, packages, disabled);

@@ -1,6 +1,7 @@
+import { packages } from "../packages/config-plugin/desktop-packages.cjs";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createTwoFilesPatch, parsePatch } from "diff";
@@ -27,8 +28,12 @@ const install = (directory: string, name: string, version = "1.0.0", extra = {})
   write(`${directory}/package.json`, { name, version, ...extra });
   write(`${directory}/Native.mm`, upstream);
 };
-const native = (directory: string) => readFileSync(path.join(root, directory, "Native.mm"), "utf8");
-const receipt = (directory: string) => JSON.parse(readFileSync(path.join(root, directory, "package.json"), "utf8")).spark?.dependencyPatch;
+function effective(directory: string) {
+  const source = realpathSync(path.join(root, directory));
+  return packages(root).get(source) ?? source;
+}
+const native = (directory: string) => readFileSync(path.join(effective(directory), "Native.mm"), "utf8");
+const receipt = (directory: string) => JSON.parse(readFileSync(path.join(effective(directory), "package.json"), "utf8")).spark?.dependencyPatch;
 const app = (extra = {}) => write("package.json", { name: "app", dependencies: { "@legendapp/spark": "1.0.0", host: "1.0.0", ported: "1.0.0" }, ...extra });
 
 // host brings @scope/lib along. ported has a registry patch as well.

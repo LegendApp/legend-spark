@@ -1,3 +1,4 @@
+import { desktopModules } from "@legendapp/spark-desktop-config/desktop-packages.cjs";
 import { ensurePatchRegistry } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { which, nodeCommand } from "./process.ts";
 import { applyRequiredPatch } from "@legendapp/spark-desktop-config/native-patches.cjs";
@@ -90,7 +91,7 @@ async function compileWindows(root: string, mode: "go" | "dev" | "release", chos
   }
   // RNW invokes x64 MSBuild even on ARM64 hosts. Match its compiler host to avoid
   // falling back to x86 and exhausting address space while loading large PCHs.
-  const properties = ["PreferredToolArchitecture=x64", ...(release ? windowsReleaseSettings : [])].join(",");
+  const properties = [`ReactNativeWindowsDir=${path.join(desktopModules(root, "windows"), "react-native-windows")}/`, "PreferredToolArchitecture=x64", ...(release ? windowsReleaseSettings : [])].join(",");
   await run(root, nodeCommand(root, "react-native", "react-native", ["run-windows", ...(release ? ["--release"] : []), "--arch", target, "--msbuildprops", properties, "--no-packager", "--no-launch", "--no-deploy", "--no-telemetry", "--logging", "--buildLogDirectory", stateFile(root, "logs/msbuild")]), {
     capture: true, ...(release ? { env: { _CL_: [process.env._CL_, "/FS"].filter(Boolean).join(" ") }, label: `Building release runtime (${configuration}, ${runtime.arch})` } : {}),
   });

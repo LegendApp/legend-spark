@@ -1,3 +1,4 @@
+import { desktopModules } from "../packages/config-plugin/desktop-packages.cjs";
 import { afterEach, expect, test, vi } from "vitest";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -134,10 +135,10 @@ test("TTY accepts newest compatible default, reinstalls, rechecks and prepares t
   expect(install).toHaveBeenCalledWith(f.root, "npm");
   expect(JSON.parse(readFileSync(path.join(f.root, "package.json"), "utf8")).dependencies["example-lib"]).toBe("2.0.0");
   prepareNativePatches(f.root);
-  expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("patched\n");
-  const receipt = readFileSync(path.join(f.library, "package.json"), "utf8");
+  expect(readFileSync(path.join(desktopModules(f.root), "example-lib", "file.txt"), "utf8")).toBe("patched\n");
+  const receipt = readFileSync(path.join(desktopModules(f.root), "example-lib", "package.json"), "utf8");
   prepareNativePatches(f.root);
-  expect(readFileSync(path.join(f.library, "package.json"), "utf8")).toBe(receipt);
+  expect(readFileSync(path.join(desktopModules(f.root), "example-lib", "package.json"), "utf8")).toBe(receipt);
 });
 
 test("declines, invalid selections and ineffective installs cannot proceed unpatched", async () => {
@@ -159,7 +160,7 @@ test("a newer minSpark offers upgrade and decline retains the newest compatible 
   expect(ask).toHaveBeenCalledTimes(1);
   expect(ask.mock.calls[0]?.[0]).toContain("spark upgrade");
   prepareNativePatches(f.root);
-  expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("patched\n");
+  expect(readFileSync(path.join(desktopModules(f.root), "example-lib", "file.txt"), "utf8")).toBe("patched\n");
 });
 
 test("shared node_modules repairs at the root once across app roots and honors root opt-out", async () => {
@@ -212,7 +213,7 @@ test("new recipes replace the previous Spark layer", async () => {
   writeFileSync(path.join(f.spark, "patches/example-lib@1.0.0-new.patch"), next);
   await ensurePatchRegistry(f.root, { fetcher: offline, notice: vi.fn(), tty: false });
   prepareNativePatches(f.root);
-  expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("new recipe\n");
+  expect(readFileSync(path.join(desktopModules(f.root), "example-lib", "file.txt"), "utf8")).toBe("new recipe\n");
 });
 
 test("doctor CLI reports registry fixes and tool errors without any filesystem writes", async () => {

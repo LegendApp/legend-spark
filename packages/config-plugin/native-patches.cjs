@@ -1,3 +1,4 @@
+const { desktopCopy, linkDependencies, packages: desktopPackages } = require("./desktop-packages.cjs");
 const { SparkError, validatePackageSettings } = require("./validation.cjs");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
@@ -96,6 +97,10 @@ function layerPatches(packageRoot, name, layers, { dryRun = false } = {}) {
       if (relative.startsWith(`node_modules/${name}/`)) relative = relative.slice(`node_modules/${name}/`.length);
       const target = path.resolve(packageRoot, relative);
       if (!target.startsWith(packageRoot + path.sep) || patch.newFileName === "/dev/null") throw new Error(`Invalid native patch target: ${relative}`);
+      // A package may contain directory links into the shared installation.
+      for (let dir = path.dirname(target); dir !== packageRoot; dir = path.dirname(dir)) {
+        if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Invalid native patch target: ${relative}`);
+      }
       if (!files.has(relative)) files.set(relative, { target, held: [], patches: [] });
       (files.get(relative)[kind][index] ??= []).push(patch);
     }
@@ -250,10 +255,9 @@ function appPatchIssues(root) {
 }
 
 // Metro scans platform configs even when Expo excludes RNW from autolinking.
-function guardWindowsConfig(root, app = readManifest(path.join(root, "package.json"))) {
+function guardWindowsConfig(root, app = readManifest(path.join(root, "package.json")), installed = []) {
   if (!desktopPatchesEnabled(root)) return;
   const name = "react-native-windows";
-  if (app.sparkWorkspacePatches) return guardWindowsDirectory(path.join(root, "node_modules", name));
   const req = createRequire(path.resolve(root, "package.json"));
   const declares = pkg => app.dependencies?.[pkg] || app.devDependencies?.[pkg] || app.peerDependencies?.[pkg];
   const resolve = (owner, pkg) => {
@@ -261,15 +265,15 @@ function guardWindowsConfig(root, app = readManifest(path.join(root, "package.js
     catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
   };
   const direct = declares(name) && resolve(req, name);
-  if (direct) guardWindowsDirectory(path.dirname(direct));
+  if (direct) guardWindowsDirectory(desktopCopy(root, name, path.dirname(direct), installed));
 
   // The macOS starter gets RNW through Expo Desktop. Resolve from its owner so
   // nested installs work and unrelated workspace packages stay untouched.
   const template = "expo-desktop-template-bare-minimum";
   const file = declares(template) && resolve(req, template);
-  if (file && readManifest(file).dependencies?.[name]) {
+  if (!direct && file && readManifest(file).dependencies?.[name]) {
     const transitive = resolve(createRequire(file), name);
-    if (transitive && transitive !== direct) guardWindowsDirectory(path.dirname(transitive));
+    if (transitive) guardWindowsDirectory(desktopCopy(root, name, path.dirname(transitive), installed));
   }
 }
 
@@ -291,8 +295,8 @@ function prepareNativePatches(root, installed = []) {
   if (!fs.existsSync(manifestFile)) return {};
   const app = readManifest(manifestFile);
   const usesSpark = app.name === "@legendapp/spark" || !!app.dependencies?.["@legendapp/spark"] || !!app.devDependencies?.["@legendapp/spark"];
-  if (usesSpark || app.sparkWorkspacePatches) guardWindowsConfig(root, app);
   if (!usesSpark) return {};
+  guardWindowsConfig(root, app, installed);
   validatePackageSettings(app.spark, root);
   assertRegistryVersions(root);
   const appRequire = createRequire(manifestFile);
@@ -328,20 +332,6 @@ function prepareNativePatches(root, installed = []) {
     if (own?.error) throw new Error(own.error);
     if (own?.version && own.version !== version) throw new Error(`${own.file} patches ${name}@${own.version}, but ${version} is installed. Redo it with spark patch ${name}.`);
     return own;
-  };
-  // Records which app root's patch an install carries; app roots sharing one install must agree on it.
-  const appRoot = (name, packageRoot, manifest, own) => {
-    const previous = manifest.spark?.dependencyPatch, appPatchHash = own && hash(own.bytes), self = path.resolve(root);
-    // A cloned node_modules keeps the original's receipt; that root still resolves its own copy.
-    const cloned = () => {
-      try { return fs.realpathSync(path.dirname(resolveManifest(createRequire(path.join(previous.appRoot, "package.json")), name))) !== packageRoot; }
-      catch { return false; }
-    };
-    const shared = previous?.appRoot && previous.appRoot !== self && !cloned();
-    if (shared && previous.appPatchHash !== appPatchHash) {
-      throw new Error(`${name} in ${packageRoot} carries the app patch from ${previous.appRoot}, not ${self}'s. App roots that share one install need one patch set: keep the patch at the shared root and give every app the same file, or reinstall ${name}.`);
-    }
-    return own && (shared && previous.appRoot || self);
   };
   // The package keeps the app patch it carries, so an edited or removed patch is undone in place.
   const layerApp = (packageRoot, name, spark, own, error) => {
@@ -383,9 +373,9 @@ function prepareNativePatches(root, installed = []) {
         continue;
       }
       if (!fs.existsSync(file)) throw new Error(`Spark needs ${name}@${pins[name].version}. Finish installing dependencies before native preparation.`);
-      const packageRoot = fs.realpathSync(path.dirname(file));
-      if (visited.has(packageRoot) || adapters[name] && !adapterRoots.has(packageRoot)) continue;
-      visited.add(packageRoot);
+      const original = fs.realpathSync(path.dirname(file));
+      if (visited.has(original) || adapters[name] && !adapterRoots.has(original)) continue;
+      visited.add(original);
       const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
       const library = source?.registry.libraries[name];
       const pin = library && !adapters[name] ? selectPatch(library, manifest.version, source.sparkVersion) : pins[name];
@@ -395,22 +385,23 @@ function prepareNativePatches(root, installed = []) {
         if (patchDisabled(root, name, file)) continue;
         throw new Error(`Spark's desktop patch for ${name} needs ${pin.version}; found ${manifest.version}. Install ${name}@${pin.version}, then retry.`);
       }
-      packages[name] = { root: packageRoot };
-      queue.push({ req: createRequire(file), optionalOnly });
       if (manifest.version !== pin.version) {
         const owner = readManifest(req.resolve("./package.json"));
-        throw new Error(`Spark needs ${name}@${pin.version}; found ${manifest.version} at ${packageRoot}, required by ${owner.name ?? root}. Add an override/resolution for the pinned version.`);
+        throw new Error(`Spark needs ${name}@${pin.version}; found ${manifest.version} at ${original}, required by ${owner.name ?? root}. Add an override/resolution for the pinned version.`);
       }
+      const packageRoot = desktopCopy(root, name, original, installed);
+      packages[name] = { root: packageRoot };
+      queue.push({ req: createRequire(file), optionalOnly });
       const bytes = patchBytes(inventory, name, pin);
       const own = appPatch(name, manifest.version);
-      const ownRoot = appRoot(name, packageRoot, manifest, own);
+      const ownRoot = own && path.resolve(root);
       const enabled = !patchDisabled(root, name, file);
       if (!enabled) warnOnce(`Spark's ${name} patch is disabled by spark.patches in package.json; desktop support for ${name} isn't guaranteed.`);
       if (own?.thirdParty) warnOnce(`Spark applies its ${name} patch first, then ${own.file}.`);
       const applied = layerSpark(packageRoot, name, manifest.version, bytes.toString("utf8"), enabled, own,
         relative => `Cannot apply Spark's ${name} patch to ${relative}. Reinstall dependencies before retrying.`);
       layered.add(name);
-      stamp(file, installed, manifest => {
+      stamp(path.join(packageRoot, "package.json"), installed, manifest => {
         if (adapters[name]) {
           if (applied) {
             manifest.spark.sdk = true;
@@ -427,13 +418,14 @@ function prepareNativePatches(root, installed = []) {
     }
   }
   // Libraries for which Spark only has fixes, in the versions they were made for.
-  for (const { name, version, file, root: packageRoot } of registryPackages) {
+  for (const { name, version, file, root: original } of registryPackages) {
     if (pins[name] || !fixes[name]?.[version]) continue;
     const own = ownPatches[name] && [undefined, version].includes(ownPatches[name].version) ? appPatch(name, version) : undefined;
-    const ownRoot = appRoot(name, packageRoot, readManifest(file), own);
+    const packageRoot = desktopCopy(root, name, original, installed);
+    const ownRoot = own && path.resolve(root);
     const applied = layerSpark(packageRoot, name, version, undefined, !patchDisabled(root, name, file), own, relative => `Cannot apply Spark's fixes for ${name} to ${relative}.`);
     layered.add(packageRoot);
-    stamp(file, installed, manifest => {
+    stamp(path.join(packageRoot, "package.json"), installed, manifest => {
       if (applied || own && !own.thirdParty) manifest.spark.dependencyPatch = { schema: 1, version, patchHash: applied && hash(applied), appPatchHash: own && hash(own.bytes), appRoot: ownRoot };
       else delete manifest.spark.dependencyPatch;
       if (!Object.keys(manifest.spark).length) delete manifest.spark;
@@ -449,27 +441,21 @@ function prepareNativePatches(root, installed = []) {
       warnOnce(`${own.file} patches ${name}, which isn't installed.`);
       continue;
     }
-    const manifest = readManifest(file), { version } = manifest, packageRoot = fs.realpathSync(path.dirname(file));
+    const manifest = readManifest(file), { version } = manifest, packageRoot = desktopCopy(root, name, path.dirname(file), installed);
     appPatch(name, version);
     if (layered.has(packageRoot)) continue;
-    const ownRoot = appRoot(name, packageRoot, manifest, own);
+    const ownRoot = own && path.resolve(root);
     layerApp(packageRoot, name, undefined, own, relative => `Cannot apply ${own.file} to ${relative}. Reinstall dependencies or redo it with spark patch ${name}.`);
-    stamp(file, installed, manifest => { manifest.spark.dependencyPatch = { schema: 1, version, appPatchHash: hash(own.bytes), appRoot: ownRoot }; });
+    stamp(path.join(packageRoot, "package.json"), installed, manifest => { manifest.spark.dependencyPatch = { schema: 1, version, appPatchHash: hash(own.bytes), appRoot: ownRoot }; });
   }
-  // Undo app patches the app removed from libraries Spark doesn't patch.
-  for (const name of Object.keys({ ...app.dependencies, ...app.devDependencies })) {
-    if (ownPatches[name] || layered.has(name)) continue;
-    let file;
-    try { file = resolveManifest(appRequire, name); } catch { continue; }
-    if (!fs.existsSync(path.join(path.dirname(file), ".spark-app.patch"))) continue;
-    const packageRoot = fs.realpathSync(path.dirname(file));
-    if (layered.has(packageRoot)) continue;
-    appRoot(name, packageRoot, readManifest(file));
-    layerApp(packageRoot, name);
-    stamp(file, installed, manifest => {
-      delete manifest.spark.dependencyPatch;
-      if (!Object.keys(manifest.spark).length) delete manifest.spark;
-    });
+  const sdk = createRequire(sparkFile);
+  for (const [original, copy] of desktopPackages(root)) {
+    const name = readManifest(path.join(copy, "package.json")).name;
+    if (layered.has(name) || layered.has(copy) || ownPatches[name] && !ownPatches[name].thirdParty) {
+      linkDependencies(original, copy, sdk);
+    } else if (fs.existsSync(path.join(copy, ".spark-app.patch")) || fs.existsSync(path.join(copy, ".spark-base.patch")) || !fs.existsSync(original)) {
+      fs.rmSync(copy, { recursive: true });
+    }
   }
   for (const name of active) {
     if (!packages[name] && !skipped.has(name) && !pins[name].optional && app.spark?.patches?.[name] !== false) throw new Error(`Spark needs ${name}@${pins[name].version}. Finish installing dependencies before native preparation.`);
@@ -505,7 +491,8 @@ function applyRequiredPatch(root, name, version) {
   if (!desktopPatchesEnabled(root)) return;
   const file = resolveManifest(createRequire(path.join(root, "package.json")), name);
   if (!file || readManifest(file).version !== version) throw new Error(`Spark requires ${name}@${version} for this native build.`);
-  const folder = path.dirname(file);
+  const folder = desktopCopy(root, name, path.dirname(file));
+  linkDependencies(path.dirname(file), folder);
   const text = fs.readFileSync(path.join(__dirname, "required", `${name}@${version}.patch`), "utf8");
   const receipt = path.join(folder, ".spark-required.patch");
   // Before patch receipts, Expo autolinking was edited directly in the installed file.
@@ -518,4 +505,4 @@ function applyRequiredPatch(root, name, version) {
   if (text !== applied) fs.writeFileSync(receipt, text);
 }
 
-module.exports = { applyRequiredPatch, guardWindowsConfig, onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };
+module.exports = { applyRequiredPatch, guardWindowsConfig, guardWindowsDirectory, onPatchWrite, appPatchIssues, prepareNativePatches, removeExpoApplicationAlias, patchExpoComputerName, appPatchEntries, appPatches, layerPatches, resolveManifest, withoutReceipt };

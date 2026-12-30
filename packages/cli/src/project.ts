@@ -1,3 +1,4 @@
+import { desktopCopy, packages as desktopPackages } from "@legendapp/spark-desktop-config/desktop-packages.cjs";
 import { patchSourceSHA } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { SparkError, validatePackageSettings } from "@legendapp/spark-desktop-config/validation.cjs";
 import { assertEnrichedHtmlPins } from "./enriched-html-pins.ts";
@@ -213,8 +214,9 @@ export function nativePackages(root: string, { applyExcludes = true, probeWorkle
   const rootOf = (name: string) => installed.find(pkg => pkg.name === name)?.root;
   const [macOS, expoCore] = [rootOf("react-native-macos"), rootOf("expo-modules-core")];
   if (macOS && expoCore) {
-    removeExpoApplicationAlias(macOS, expoCore);
-    patchExpoComputerName(expoCore);
+    const copy = desktopCopy(root, "expo-modules-core", expoCore, installed);
+    removeExpoApplicationAlias(macOS, copy);
+    patchExpoComputerName(copy);
   }
   const excluded: string[] = ["app.json", "desktop.config.json"].some(file => existsSync(path.join(root, file)))
     ? readAppConfig(root).expo?.autolinking?.exclude ?? [] : [];
@@ -412,6 +414,8 @@ export function localSigningIdentity(root: string, mode: string): string {
 // The contents of every file that Spark's or the app's patches or Spark's macOS edits change. Module signatures miss most of
 // them, and a reinstall can bring back original files without changing a version.
 export function patchedContents(root: string, installed: Package[], platform: DesktopPlatform) {
+  const copies = desktopPackages(root, platform);
+  installed = installed.map(pkg => ({ ...pkg, root: copies.get(pkg.root) ?? pkg.root }));
   const files = new Map<string, Set<string>>();
   const add = (name: string, names: string[]) => files.set(name, new Set([...files.get(name) ?? [], ...names]));
   const patched = (text: string) => [...text.matchAll(/^(?:---|\+\+\+) (?:[ab]\/)?([^\t\r\n]+)/gm)].map(match => match[1]!).filter(name => name !== "/dev/null");

@@ -73,22 +73,13 @@ module.exports = function withSparkDesktop(config) {
   });
   return withPodfile(config, (mod) => {
     require("./macos-dependencies.cjs").prepareMacOSDependencies(mod.modRequest.projectRoot);
-    // The beta template passes the resolved package to use_react_native!, but
-    // post_install otherwise resets Xcode script paths to ../node_modules.
-    mod.modResults.contents = mod.modResults.contents.replace(
-      "react_native_post_install(installer)",
-      'react_native_post_install(installer, "#{config[:reactNativePath]}-macos")',
-    );
-    // Bun/pnpm may resolve RN and RN macOS into different physical directories.
-    // Appending "-macos" to RN's resolved path is only valid for flat installs.
-    const macOSPath = JSON.stringify(path.relative(path.join(mod.modRequest.projectRoot, "macos"), path.dirname(require.resolve("react-native-macos/package.json", {
-      paths: [mod.modRequest.projectRoot],
-    })))).replace(/#\{/g, "\\#{");
-    mod.modResults.contents = mod.modResults.contents.replaceAll('"#{config[:reactNativePath]}-macos"', macOSPath);
+    const modules = require("./desktop-packages.cjs").desktopSearchPath(mod.modRequest.projectRoot, "macos");
     mod.modResults.contents = require("./rpaths.cjs").stripSwiftToolchainRunpath(mod.modResults.contents);
     const selectionFile = statePath(mod.modRequest.projectRoot, "native-selection.json", "macos");
     const { included, excluded, omitExpoModules } = fs.existsSync(selectionFile) ? JSON.parse(fs.readFileSync(selectionFile, "utf8")) : { included: [], excluded: [] };
     mod.modResults.contents = require("./autolinking.cjs").excludeNativeModules(mod.modResults.contents, excluded, omitExpoModules);
+    mod.modResults.contents = require("./autolinking.cjs").desktopPodfile(mod.modResults.contents,
+      path.relative(path.join(mod.modRequest.projectRoot, "macos"), modules));
     const updatePackage = included.find(pkg => pkg.name === "@legendapp/spark-updates");
     // Pin the spec and archive with the SDK, avoiding a mutable CocoaPods index.
     const sparkleMarker = "# spark: Sparkle pod";

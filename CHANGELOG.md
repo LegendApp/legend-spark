@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Mobile and web commands skip Spark dependency patches. Universal installs defer them until desktop preparation. Explicit mobile and web development sessions run Expo without starting the desktop supervisor.
+- Desktop builds patch private package copies under `.spark`. Mobile and web commands skip Spark dependency patches. Universal installs defer them until desktop preparation. Explicit mobile and web development sessions run Expo without starting the desktop supervisor.
 - Spark no longer patches Android notification artwork in Expo Audio. Apps use upstream behavior.
 
 - patches: Spark fixes the exact versions it uses of React Native macOS and Lottie. On macOS a view with a shadow and hidden overflow no longer crashes when children mount, and lists no longer stay blank after overlapping commits. App patches go on top, and `spark.patches` turns a library's fixes off. See [library fixes](docs/external-libraries.md#library-fixes).

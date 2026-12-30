@@ -1,3 +1,4 @@
+import { packages as desktopPackages } from "@legendapp/spark-desktop-config/desktop-packages.cjs";
 import { createHash } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -31,14 +32,15 @@ export function patchRoot(start: string) {
 /**
  * Two steps, like patch-package: the first copies the library installed for root with Spark's patch and
  * out's app patch to a temporary folder for editing; `done` saves the app layer as <out>/patches/<name>@<version>.patch.
- * The installed copy follows only patches saved in root's own patches/.
+ * The desktop copy follows only patches saved in root's own patches/.
  */
 export function patchLibrary(root: string, name: string, { done = false, force = false, out = root } = {}) {
   prepareNativePatches(root);
   let manifest: string;
   try { manifest = resolveManifest(createRequire(path.join(root, "package.json")), name); }
   catch { throw new Error(`${name} is not installed in ${root}.`); }
-  const installed = realpathSync(path.dirname(manifest));
+  const source = realpathSync(path.dirname(manifest));
+  const installed = desktopPackages(root).get(source) ?? source;
   const { version } = readJson(manifest);
   const manifestOut = path.join(out, "package.json");
   const own = appPatches(out, existsSync(manifestOut) ? readJson(manifestOut) : {})[name];
