@@ -707,7 +707,7 @@ the run fails without running flows; use `--dry-run` to plan other targets.
    platform. The runner skips `manual: true` flows and runs the automated steps of
    `manual: partial` flows. Any failed or skipped blocking run fails the gate.
 6. **Budgets** on a machine-bound target (see [Budgets](#budgets)).
-7. **Sign-offs** for manual runs without a successful [GUI check](#visible-macos-checks) (see [Manual sign-offs](#manual-sign-offs)).
+7. **Sign-offs** for affected manual runs without a successful [GUI check](#visible-macos-checks) (see [Manual sign-offs](#manual-sign-offs)).
 8. **Time budget** for the whole run.
 
 The gate runs every check even after one fails, so one report lists every reason.
@@ -841,7 +841,16 @@ The test verifies forwarding and activation, leaving Launch Services association
 
 ### Manual sign-offs
 
-Without a passing GUI check, flows with `manual: true` or `manual: partial` need one sign-off per run ID for
+On macOS the gate warns about missing manual evidence when the flow and the
+implementation it exercises are unchanged since the previous release tag.
+The [review rules](../scripts/e2e/gate/manual.ts) also record five accepted gaps
+for macOS 27 arm64 at `8dbdf0d6` after v0.0.11. Changes since that review
+require fresh evidence for the affected flows. An advisory is not a sign-off.
+Unmapped flows, missing history, dirty source and other platforms still require
+evidence. Failed checks, failed sign-offs and invalid records still block.
+
+For runs requiring evidence, flows with `manual: true` or `manual: partial`
+without a passing GUI check need one sign-off per run ID for
 this target and the commit under test. In a partial flow the runner records each
 `manualStep` and any requested screenshot, then continues the automated checks.
 Record the human result in

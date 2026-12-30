@@ -5,6 +5,7 @@ import { describe, expect, test } from "vitest";
 import type { SdkSurface } from "../scripts/api-surface.ts";
 import { checkBudgets, checkGate, checkSignoffs, formatDiagnostic } from "../scripts/e2e/format/parser.ts";
 import { gateCommand, runGate, type GateEnv, type GateReport } from "../scripts/e2e/gate/gate.ts";
+import { reviewChanges } from "../scripts/e2e/gate/manual.ts";
 import { plan, type Host } from "../scripts/e2e/gate/plan.ts";
 import type { Backend, CommandHandler } from "../scripts/e2e/runner/backend.ts";
 import { BACKENDS, NO_BACKENDS } from "../scripts/e2e/runner/run.ts";
@@ -362,6 +363,39 @@ describe("visible Kitchen Sink checks", () => {
     add("native-controls/popover", flow("theme").replace("matrix: { appearance: [light, dark] }", "manual: partial"));
     return dir;
   }
+
+  test("a review applies only to the accepted runs until a relevant change", () => {
+    const menu = "packages/native-menu/ios/RNNativeMenu.mm";
+    const light = "flows/menus/macos-items[appearance=light]";
+    const dark = "flows/menus/macos-items[appearance=dark]";
+    const review = reviewChanges("v0.0.11", [menu], ["docs/releases.md"]);
+    expect(review(light)).toBeTruthy();
+    expect(review(dark)).toBeUndefined();
+    expect(review("flows/unknown")).toBeUndefined();
+    expect(reviewChanges("v0.0.11", [menu])(light)).toBeUndefined();
+    expect(reviewChanges("v0.0.11", [menu], [menu])(light)).toBeUndefined();
+    expect(reviewChanges("v0.0.12", [menu])("flows/sdk/notifications")).toBe("v0.0.12");
+    for (const file of ["packages/notifications/macos/Delivery.mm", "e2e/flows/sdk/notifications.yaml", "packages/desktop-host/AppDelegate.mm", "patches/registry.json"]) {
+      expect(reviewChanges("v0.0.12", [file])("flows/sdk/notifications")).toBeUndefined();
+    }
+  });
+
+  test("unchanged manual runs warn without signing, while changes and recorded failures still block", async () => {
+    const dir = visibleFixture();
+    const manualReview = () => (id: string) => id === "flows/app-lifecycle/second-instance" ? undefined : "v1.2.3";
+    const pending = await gate(dir, { manualReview });
+    expect(pending.warnings.some(line => line.includes("flows/native-controls/popover"))).toBe(true);
+    expect(reasons(pending)).toEqual(["signoffs: flows/app-lifecycle/second-instance: no sign-off for macos-14/arm64@air-m1 at commit 0123456789ab"]);
+    const unchanged = { manualReview: () => () => "v1.2.3" };
+    const report = await gate(dir, unchanged);
+    expect(report.verdict).toBe("PASS");
+    expect(report.flows.find(flow => flow.id.endsWith("second-instance"))?.status).toBe("unsigned");
+    edit(dir, "signoffs/release.yaml", "verdict: pass", "verdict: fail");
+    expect((await gate(dir, unchanged)).verdict).toBe("FAIL");
+    edit(dir, "e2e/gate.yaml", "signoffs/release.yaml", "signoffs/none.yaml");
+    expect((await gate(dir, unchanged)).verdict).toBe("PASS");
+    expect((await gate(dir, { ...unchanged, source: () => ({ commit: COMMIT, dirty: true }) })).reasons.some(r => r.check === "signoffs")).toBe(true);
+  });
 
   test("the GUI flag requires live results and never generates a sign-off", async () => {
     const dir = visibleFixture(), calls: string[] = [];

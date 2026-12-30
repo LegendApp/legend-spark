@@ -3,6 +3,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import type { SdkSurface } from "../../api-surface.ts";
 import { checkCoverage } from "../coverage.ts";
+import type { manualReview } from "./manual.ts";
 import { guiChecks } from "../gui.ts";
 import { collect } from "../files.ts";
 import { checkFile } from "../format/lint.ts";
@@ -21,6 +22,7 @@ export type GateEnv = {
   build?(): Promise<void>;
   menuAppearance?(): "dark" | "light";
   gui?(artifact: string, check: string): Promise<string>;
+  manualReview?: typeof manualReview;
   source(): { commit: string; dirty: boolean };
   /** Why the artifact's code signature does not verify, or undefined when it does. */
   verifySignature(artifact: string): string | undefined;
@@ -136,13 +138,20 @@ function judgeBudgets(plan: GatePlan, results: FlowResult[], reasons: Reason[], 
   return entries;
 }
 
-/** Manual flows need a passing sign-off for this target and commit, per run ID. */
-function judgeSignoffs(plan: GatePlan, commit: string, entries: GateFlowEntry[], reasons: Reason[]) {
+/** Only missing evidence can be advisory. Never dismiss a recorded failure. */
+function judgeSignoffs(plan: GatePlan, commit: string, entries: GateFlowEntry[], reasons: Reason[], warnings: string[], review?: ReturnType<typeof manualReview>) {
   const manual = entries.filter(entry => entry.manual);
   if (!manual.length) return;
   const file = path.join(plan.repo, plan.manifest.signoffs);
+  function advisory(entry: GateFlowEntry) {
+    const base = review?.(entry.id);
+    if (!base) return false;
+    warnings.push(`Advisory: ${entry.id} has no manual sign-off. No relevant changes since ${base}.`);
+    if (entry.manual === true) entry.status = "unsigned";
+    return true;
+  }
   if (!existsSync(file)) {
-    const needed = manual.filter(entry => !entry.gui);
+    const needed = manual.filter(entry => !entry.gui && !advisory(entry));
     if (!needed.length) return;
     reasons.push({ check: "signoffs", message: `${plan.manifest.signoffs} does not exist; ${plural(needed.length, "manual flow run")} need a sign-off: ${needed.map(entry => entry.id).join(", ")}` });
     for (const entry of needed) if (entry.manual === true) entry.status = "unsigned";
@@ -153,7 +162,7 @@ function judgeSignoffs(plan: GatePlan, commit: string, entries: GateFlowEntry[],
   for (const entry of manual) {
     const matches = checked.value.signoffs.filter(signoff => signoff.flow === entry.id && signoff.target === plan.target!.id && signoff.commit === commit);
     // A successful GUI run can supply missing evidence, never override a recorded failure.
-    if (entry.gui && !matches.length) continue;
+    if (!matches.length && (entry.gui || advisory(entry))) continue;
     const problem = !matches.length ? `no sign-off for ${plan.target!.id} at commit ${commit.slice(0, 12)}`
       : matches.length > 1 ? `${matches.length} sign-offs for ${plan.target!.id} at commit ${commit.slice(0, 12)}; keep one`
       : matches[0]!.verdict === "fail" ? `signed off as failed by ${matches[0]!.by} (${matches[0]!.at})${matches[0]!.note ? `: ${matches[0]!.note}` : ""}`
@@ -235,7 +244,7 @@ export async function runGate(plan: GatePlan, env: GateEnv, gui = false): Promis
       entry.durationMs = (entry.durationMs ?? 0) + Math.round(clock.now() - started);
     }
   }
-  judgeSignoffs(plan, commit, flows, reasons);
+  judgeSignoffs(plan, commit, flows, reasons, warnings, !dirty && target ? env.manualReview?.(plan.repo, commit, target.id) : undefined);
 
   const budgets = plan.machine && results ? judgeBudgets(plan, results, reasons, warnings) : [];
   if (plan.machine && plan.budgets.length && !results) reasons.push({ check: "budgets", message: `${plural(plan.budgets.length, "budget")} for ${plan.machine.id} not checked: no flows ran` });
