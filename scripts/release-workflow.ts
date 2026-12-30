@@ -140,7 +140,10 @@ export function versionEdits(root: string, files: string[], current: string, ver
     else if (file === "CHANGELOG.md") {
       if (changelogSection(before, version) !== undefined) continue;
       if (!before.startsWith("# Changelog\n")) throw new Error("Unrecognized changelog format");
-      after = before.replace("# Changelog\n", `# Changelog\n\n## ${version}${version.includes("-") ? " — preview" : ""}\n\nmacOS 14+ (Apple Silicon) supported; Windows preview, not yet verified\n\n${notes.trim()}\n`);
+      const heading = `## ${version}${version.includes("-") ? " — preview" : ""}\n\nmacOS 14+ (Apple Silicon) supported; Windows preview, not yet verified`;
+      after = changelogSection(before, "Unreleased")
+        ? before.replace(/^## Unreleased$/m, heading)
+        : before.replace("# Changelog\n", () => `# Changelog\n\n${heading}\n\n${notes.trim()}\n`);
     }
     if (after !== before) edits.push({ file, before, after });
   }
@@ -277,7 +280,8 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
       const { version, previous: tag } = releaseTarget(current, Array.isArray(versions) ? versions : [versions], options.mode);
       const latest = latestChannel(version, options), channel = latest ? "latest" : "next";
       await checkReleaseTags(version, channel, execute);
-      let notes = changelogSection(readFileSync(path.join(root, "CHANGELOG.md"), "utf8"), version);
+      const changelog = readFileSync(path.join(root, "CHANGELOG.md"), "utf8");
+      let notes = changelogSection(changelog, version) ?? (changelogSection(changelog, "Unreleased") || undefined);
       if (notes === undefined) {
         const hasTag = await execute(["git", "rev-parse", "--verify", `refs/tags/${tag}`], true);
         if (hasTag.code) throw new Error(`Missing previous release tag ${tag}; cannot generate release notes`);

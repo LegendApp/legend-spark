@@ -82,7 +82,7 @@ vi.mock("../packages/cli/src/commands.ts", () => ({ run: async (_root: string, a
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test.each(["success", "runner unavailable", "runner mismatch", "registry unavailable", "registry mismatch", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
+test.each(["success", "runner unavailable", "runner mismatch", "registry unavailable", "registry mismatch", "patch unavailable", "fix mismatch", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
   vi.resetModules();
   state.commands = [];
   state.checks.clear();
@@ -122,6 +122,14 @@ test.each(["success", "runner unavailable", "runner mismatch", "registry unavail
       expect(state.commands.some(argv => ["publish", "dist-tag"].includes(argv[1]!))).toBe(false);
       if (scenario === "runner unavailable") return new Response(null, { status: 404 });
       return new Response(scenario === "runner mismatch" ? "corrupt" : "archive bytes");
+    }
+    const prefix = `https://raw.githubusercontent.com/LegendApp/legend-spark/${state.release.revision}/patches/`;
+    if (url.startsWith(prefix) && url.endsWith(".patch")) {
+      expect(state.commands.some(argv => ["publish", "dist-tag"].includes(argv[1]!))).toBe(false);
+      const file = url.slice(prefix.length);
+      if (scenario === "patch unavailable" && file.includes("op-sqlite")) return new Response(null, { status: 404 });
+      if (scenario === "fix mismatch" && file.startsWith("fixes/lottie")) return new Response("wrong bytes");
+      return new Response(readFileSync(path.resolve("patches", file), "utf8"));
     }
     expect(url).toBe(`https://raw.githubusercontent.com/LegendApp/legend-spark/${state.release.revision}/patches/registry.json`);
     expect(state.commands.some(argv => argv[1] === "push")).toBe(true);
@@ -163,6 +171,11 @@ test.each(["success", "runner unavailable", "runner mismatch", "registry unavail
     await expect(publication).rejects.toThrow("Public Runner");
     expect(order()).toEqual(["merge-base", "push", "edit"]);
     expect(distTags()).toEqual([]);
+    return;
+  }
+  if (scenario === "patch unavailable" || scenario === "fix mismatch") {
+    await expect(publication).rejects.toThrow(scenario === "patch unavailable" ? /Public patch .*op-sqlite/ : /Public patch fixes\/lottie/);
+    expect(order()).toEqual(["merge-base", "push"]);
     return;
   }
   if (scenario.startsWith("registry ")) {

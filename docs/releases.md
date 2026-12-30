@@ -147,8 +147,9 @@ with their saved version and tag. Conflicting flags stop the command.
 
 When the version changes, the command updates workspace manifests, `bun.lock`,
 templates, the CLI version and current release documentation. It preserves an existing changelog section
-for the selected version, or generates notes from committed changes since the
-previous release tag. It checks GitHub/npm authentication,
+for the selected version. Otherwise it moves the nonempty `## Unreleased` section
+under the release heading, including any subsections. With neither source it
+generates notes from committed changes since the previous release tag. It checks GitHub/npm authentication,
 repository identity, Developer ID signing, and notarization credentials before
 changing versions. Signing secrets remain in Keychain; `.env` may select an
 identity and Keychain profile using the existing `SPARK_*` configuration.
@@ -201,7 +202,7 @@ This requires the saved committed candidate, its clean source revision, and
 embedded `dist/release.json` and package version against the SDK version before
 publication. Dev packs under `artifacts/packages/` cannot be published. The local
 release tag must already exist; like a full release, it pushes `main` and the tag
-and checks the public patch registry before npm publication.
+and checks the public patch registry and the SHA-256 of each patch and library fix downloaded from the tagged revision before npm publication.
 
 npm publish and dist-tag changes require **both stdin and stdout attached to a
 TTY**. Run directly in a terminal, without `tee` or output redirection, so npm can

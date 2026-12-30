@@ -188,6 +188,21 @@ test.each(["promote", "workspace"])("stable release versions, resumes and publis
   } finally { f.cleanup(); }
 });
 
+test("release consumes curated notes once, keeping subsections and history", async () => {
+  const f = fixture();
+  try {
+    const history = readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8");
+    const curated = "Reviewed changes.\n\n### New features\n\n- Something useful.";
+    f.write("CHANGELOG.md", history.replace("# Changelog", "# Changelog\n\n## Unreleased\n\n" + curated));
+    f.git("add", "."); f.git("commit", "-m", "Internal implementation detail");
+    await f.release();
+    const result = readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8");
+    expect(result).not.toMatch(/## Unreleased|Internal implementation detail/);
+    expect(result.split(curated)).toHaveLength(2);
+    expect(result).toContain(history.slice("# Changelog".length).trim());
+  } finally { f.cleanup(); }
+});
+
 test("stable promotion refuses to resume an unfinished preview", async () => {
   const f = fixture();
   try {

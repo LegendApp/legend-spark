@@ -2,11 +2,12 @@ import { releaseCommand } from "../packages/cli/src/errors.ts";
 import { loadReleaseEnv } from "./release-env.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { run } from "../packages/cli/src/commands.ts";
 import { readJson, VERSION } from "../packages/cli/src/project.ts";
 import { alreadyPublished, checkReleaseTags, latestChannel, publishedPackages, publishAndWait, releaseNotes, releaseTagMatches, waitForReleaseTags, verifyCreatorArchive, requireNpmTerminal } from "./npm-release.ts";
+import { validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 
 const root = path.resolve(import.meta.dirname, "..");
 await releaseCommand(root, async () => {
@@ -90,6 +91,26 @@ await releaseCommand(root, async () => {
   });
   if (!registry.ok || !Buffer.from(await registry.arrayBuffer()).equals(readFileSync(path.join(root, "patches/registry.json"))))
     throw new Error("Public patch registry is unavailable or differs from the release. Retry the same release after GitHub serves the staged revision.");
+  const patches = new Map<string, string>();
+  const index = validateRegistry(JSON.parse(readFileSync(path.join(root, "patches/registry.json"), "utf8")));
+  for (const library of Object.values(index.libraries)) for (const entry of library.versions) {
+    if (entry.patch) patches.set(entry.patch, entry.sha256!);
+    if (entry.sdkPatch) patches.set(entry.sdkPatch, entry.sdkSha256!);
+  }
+  // The SDK also advertises library fixes separately from the compatibility registry.
+  for (const file of readdirSync(path.join(root, "patches/fixes"))) {
+    if (file.endsWith(".patch")) patches.set(`fixes/${file}`, createHash("sha256").update(readFileSync(path.join(root, "patches/fixes", file))).digest("hex"));
+  }
+  const files = [...patches];
+  for (let i = 0; i < files.length; i += 6) {
+    await Promise.all(files.slice(i, i + 6).map(async ([file, hash]) => {
+      const response = await fetch(`https://raw.githubusercontent.com/${repo}/${revision}/patches/${file}`, {
+        redirect: "error", signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok || createHash("sha256").update(new Uint8Array(await response.arrayBuffer())).digest("hex") !== hash)
+        throw new Error(`Public patch ${file} is unavailable or has a different hash. Retry this release after GitHub serves the staged revision.`);
+    }));
+  }
   const runners = Object.keys(release.sha256).filter(name => /^spark-runner-[\w-]+\.zip$/.test(name));
   if (!runners.length) throw new Error("Missing staged Spark Runner");
   if (existing.isDraft) await run(root, ["gh", "release", "edit", tag, "--repo", repo, "--draft=false", ...releaseFlags]);
