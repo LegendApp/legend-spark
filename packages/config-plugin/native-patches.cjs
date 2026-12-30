@@ -184,7 +184,7 @@ function nativePatchInventory(sparkFile, hasCamera) {
     const entry = selectPatch(bundled.registry.libraries[name], requirement.version, bundled.sparkVersion);
     const patch = entry?.sdkPatch ?? entry?.patch;
     if (!patch || (entry.sdkSha256 ?? entry.sha256) !== requirement.patchHash) throw new Error(`Missing matching SDK patch for ${name}`);
-    adapters[name] = { ...requirement, bytes: () => readPatch(bundled, { patch, sha256: requirement.patchHash }) };
+    adapters[name] = { ...requirement, bytes: () => readPatch(source ?? bundled, { patch, sha256: requirement.patchHash }) };
     // Nitro’s full SDK diff already includes both camera hunks.
     pins[name] = adapters[name];
   }
@@ -238,10 +238,10 @@ function appPatchIssues(root) {
       ? selectPatch(inventory.source.registry.libraries[name], manifest.version, inventory.source.sparkVersion) : inventory?.pins[name];
     const pin = candidate?.version === manifest.version ? candidate : undefined;
     // Package-manager patches on other libraries remain the package manager's responsibility.
-    if (own.thirdParty && !pin && !fixes[name]?.[manifest.version]) continue;
+    if (own.thirdParty && !pin && !Object.hasOwn(fixes[name] ?? {}, manifest.version)) continue;
     const packageRoot = fs.realpathSync(path.dirname(file));
     const enabled = app.spark?.patches?.[name] !== false, kept = file => fs.existsSync(path.join(packageRoot, file)) ? fs.readFileSync(path.join(packageRoot, file), "utf8") : undefined;
-    const text = pin && patchBytes(inventory, name, pin).toString("utf8");
+    const text = pin && enabled ? patchBytes(inventory, name, pin).toString("utf8") : undefined;
     try {
       const spark = withFixes(text, enabled ? fixes[name]?.[manifest.version] : undefined);
       layerPatches(packageRoot, name, [
@@ -392,13 +392,13 @@ function prepareNativePatches(root, installed = []) {
       const packageRoot = desktopCopy(root, name, original, installed);
       packages[name] = { root: packageRoot };
       queue.push({ req: createRequire(file), optionalOnly });
-      const bytes = patchBytes(inventory, name, pin);
+
       const own = appPatch(name, manifest.version);
       const ownRoot = own && path.resolve(root);
       const enabled = !patchDisabled(root, name, file);
       if (!enabled) warnOnce(`Spark's ${name} patch is disabled by spark.patches in package.json; desktop support for ${name} isn't guaranteed.`);
       if (own?.thirdParty) warnOnce(`Spark applies its ${name} patch first, then ${own.file}.`);
-      const applied = layerSpark(packageRoot, name, manifest.version, bytes.toString("utf8"), enabled, own,
+      const applied = layerSpark(packageRoot, name, manifest.version, enabled ? patchBytes(inventory, name, pin).toString("utf8") : undefined, enabled, own,
         relative => `Cannot apply Spark's ${name} patch to ${relative}. Reinstall dependencies before retrying.`);
       layered.add(name);
       stamp(path.join(packageRoot, "package.json"), installed, manifest => {
@@ -419,7 +419,7 @@ function prepareNativePatches(root, installed = []) {
   }
   // Libraries for which Spark only has fixes, in the versions they were made for.
   for (const { name, version, file, root: original } of registryPackages) {
-    if (pins[name] || !fixes[name]?.[version]) continue;
+    if (pins[name] || !Object.hasOwn(fixes[name] ?? {}, version)) continue;
     const own = ownPatches[name] && [undefined, version].includes(ownPatches[name].version) ? appPatch(name, version) : undefined;
     const packageRoot = desktopCopy(root, name, original, installed);
     const ownRoot = own && path.resolve(root);

@@ -1,3 +1,4 @@
+import { patchDownload } from "./fixtures/patch-download.ts";
 import { sdkPins } from "../packages/cli/src/release.ts";
 import { VERSION } from "../packages/cli/src/project.ts";
 import { spawnProcess, which } from "../packages/cli/src/process.ts";
@@ -153,6 +154,8 @@ try {
   // Fresh and upgraded apps record their installed version before native preflight.
   mkdirSync(path.join(consumer, ".spark"));
   writeFileSync(path.join(consumer, ".spark/version"), VERSION + "\n");
+  const registry = require("./node_modules/@legendapp/spark/vendor/node_modules/@legendapp/spark-desktop-config/patch-registry.cjs");
+  await registry.ensurePatchRegistry(consumer, { fetcher: patchDownload(framework), cache: path.join(root, "registry"), tty: false });
   const webPins = await runNpm(consumer, ["exec", "--", "spark", "build", "--dev"]);
   if (webPins.status === 0 || !webPins.output.includes("Run npm install")) throw new Error(`Installed CLI did not repair outdated enriched-html web pins:\n${webPins.output}`);
   const reinstall = await runNpm(consumer, managerInstallArgs("npm"));
@@ -217,6 +220,8 @@ try {
       const sdkFile = managerRequire.resolve("@legendapp/spark/package.json");
       const sdkRequire = createRequire(sdkFile);
       const { prepareNativePatches } = sdkRequire("./vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs");
+      await sdkRequire("./vendor/node_modules/@legendapp/spark-desktop-config/patch-registry.cjs")
+        .ensurePatchRegistry(directory, { fetcher: patchDownload(framework), cache: path.join(root, "registry"), tty: false });
       prepareNativePatches(directory);
       const copies = prepareNativePatches(directory);
       const runtimes = path.join(copies["@react-native-runtimes/core"].root, "package.json");

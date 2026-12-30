@@ -1,5 +1,5 @@
 import { validateRegistryFiles } from "./patch-registry.ts";
-import { validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
+import { selectPatch, validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
 // @ts-ignore JavaScript build utility shared with the Node launcher.
 import { buildCLI } from "./build-node.mjs";
@@ -48,25 +48,37 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
     await unpack(await pack(path.join(root, "packages", publicPackage.directory)), stage);
     mkdirSync(path.join(stage, "patches"));
     mkdirSync(path.join(stage, "patches/camera"));
-    for (const file of ["upstream.json", "react-native-nitro-modules.patch", "react-native-nitro-image.patch", "react-native-vision-camera.patch"])
-      cpSync(path.join(root, "patches/camera", file), path.join(stage, "patches/camera", file));
+    cpSync(path.join(root, "patches/camera/upstream.json"), path.join(stage, "patches/camera/upstream.json"));
     cpSync(path.join(root, "patches/dependencies.json"), path.join(stage, "patches/dependencies.json"));
     const registry = validateRegistry(JSON.parse(readFileSync(path.join(root, "patches/registry.json"), "utf8")));
     validateRegistryFiles(root, registry);
     cpSync(path.join(root, "patches/registry.json"), path.join(stage, "patches/registry.json"));
-    for (const library of Object.values(registry.libraries) as { versions: { patch?: string; sdkPatch?: string }[] }[]) for (const pin of library.versions) {
-      for (const file of [pin.patch, pin.sdkPatch]) {
-        if (!file) continue;
-        const destination = path.join(stage, "patches", file);
-        mkdirSync(path.dirname(destination), { recursive: true });
-        cpSync(path.join(root, "patches", file), destination);
-      }
+    const macosVersion = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).overrides["react-native-macos"];
+    const optionalFixes = [];
+    for (const file of readdirSync(path.join(root, "patches/fixes"))) {
+      const match = /^(.+)@([^@]+)\.patch$/.exec(file);
+      if (!match) continue;
+      const src = path.join(root, "patches/fixes", file);
+      if (file === `react-native-macos@${macosVersion}.patch`) cpSync(src, path.join(stage, "patches/fixes", file));
+      else optionalFixes.push({ name: match[1]!.replace("+", "/"), version: match[2],
+        patch: `fixes/${file}`, sha256: createHash("sha256").update(readFileSync(src)).digest("hex") });
     }
-    cpSync(path.join(root, "patches/fixes"), path.join(stage, "patches/fixes"), { recursive: true });
+    writeFileSync(path.join(stage, "patches/fixes.json"), JSON.stringify(optionalFixes));
     const manifest = JSON.parse(readFileSync(path.join(stage, "package.json"), "utf8"));
     const requirements = bundledPatchRequirements(root, manifest.version);
     manifest.spark = { ...manifest.spark, nativePatchRequirements: requirements };
     const pins = Object.fromEntries(Object.entries(requirements.packages).map(([name, pin]) => [name, pin.version]));
+    // Expo itself brings both of these modules into every starter.
+    const baseline = { "@react-native-runtimes/core": pins["@react-native-runtimes/core"]!,
+      "react-native-nitro-modules": pins["react-native-nitro-modules"]!, "expo-font": "55.0.8", "expo-keep-awake": "55.0.8" };
+    for (const [name, version] of Object.entries(baseline)) {
+      const entry = selectPatch(registry.libraries[name]!, version, manifest.version);
+      const file = entry?.sdkPatch ?? entry?.patch;
+      if (!file) throw new Error(`Missing baseline patch for ${name}@${version}`);
+      const destination = path.join(stage, "patches", file);
+      mkdirSync(path.dirname(destination), { recursive: true });
+      cpSync(path.join(root, "patches", file), destination);
+    }
     const bundled = packages.filter(pkg => pkg !== publicPackage);
     if (bundled.some(pkg => pkg.json.private !== true)) throw new Error("Implementation packages must be private");
     const names = new Set(packages.map(pkg => pkg.json.name));

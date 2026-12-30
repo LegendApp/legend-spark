@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { desktopModules } from "../packages/config-plugin/desktop-packages.cjs";
 import { afterEach, expect, test, vi } from "vitest";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -76,7 +77,7 @@ test("selects the newest compatible revision of an exact installed version, with
   expect(compareVersions("1.0.0-alpha-beta.1", "1.0.0-alpha-beta.2")).toBeLessThan(0);
 });
 
-test("fetches main once, pins all downloads to its SHA, and reuses a complete SHA cache", async () => {
+test("fetches main once, pins all downloads to its SHA, and reuses cached metadata", async () => {
   const f = fixture(), network = fetcher(f.registry);
   expect((await fetchRegistry(f.root, { fetcher: network, cache: f.cache }))?.sha).toBe(sha);
   expect(patchSourceSHA(f.root)).toBe(sha);
@@ -90,6 +91,7 @@ test("fetches main once, pins all downloads to its SHA, and reuses a complete SH
 test("offline and failed patch downloads fall back as a whole with a one-line notice", async () => {
   for (const failedPatch of [false, true]) {
     const f = fixture(), notice = vi.fn();
+    if (failedPatch) f.registry.libraries["example-lib"]!.versions[0]!.sha256 = hash("new");
     const network = failedPatch ? vi.fn(async (url: string) => {
       if (url.endsWith(".patch")) throw new Error("download interrupted");
       return new Response(url.endsWith("/commits/main") ? JSON.stringify({ sha }) : JSON.stringify(f.registry));
@@ -105,6 +107,7 @@ test("reachable malformed registries and modified patches reject instead of fall
   const bad = fixture();
   await expect(fetchRegistry(bad.root, { fetcher: fetcher({ schema: 8 }), cache: bad.cache })).rejects.toThrow("Malformed");
   const tampered = fixture();
+  rmSync(path.join(tampered.spark, "patches/example-lib@1.0.0.patch"));
   await expect(fetchRegistry(tampered.root, { fetcher: fetcher(tampered.registry, "bad bytes"), cache: tampered.cache })).rejects.toThrow("hash mismatch");
   expect(existsSync(tampered.cache)).toBe(false);
 });
@@ -272,5 +275,54 @@ test("an existing app's install hook checks versions even after its template was
   });
   expect(child.status, child.stdout + child.stderr).toBe(1);
   expect(child.stderr).toContain("npm install --exact example-lib@2.0.0");
+  expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("upstream\n");
+});
+
+test("only installed versions download and content is reused across revisions and offline", async () => {
+  const f = fixture(), network = fetcher(f.registry);
+  f.registry.libraries["example-lib"]!.versions[1]!.sha256 = hash("uninstalled version");
+  rmSync(path.join(f.spark, "patches/example-lib@1.0.0.patch"));
+  await fetchRegistry(f.root, { fetcher: network, cache: f.cache });
+  expect(vi.mocked(network).mock.calls.map(([url]) => String(url)).filter(url => url.endsWith(".patch")))
+    .toEqual([expect.stringContaining(`/${sha}/patches/example-lib@1.0.0.patch`)]);
+  for (const connected of [true, false]) {
+    const second = fixture();
+    rmSync(path.join(second.spark, "patches/example-lib@1.0.0.patch"));
+    const other = vi.fn(async (url: string) => {
+      if (!connected) throw new Error("offline");
+      return Response.json(url.endsWith("/commits/main") ? { sha: "b".repeat(40) } : second.registry);
+    });
+    const runtime = createRequire(import.meta.url)("../packages/config-plugin/patch-registry.cjs");
+    await runtime.fetchRegistry(second.root, { fetcher: other as unknown as typeof fetch, cache: f.cache, notice: vi.fn() });
+    expect(other.mock.calls.some(([url]) => url.endsWith(".patch"))).toBe(false);
+    prepareNativePatches(second.root);
+    expect(readFileSync(path.join(desktopModules(second.root), "example-lib/file.txt"), "utf8")).toBe("patched\n");
+  }
+});
+
+test("disabled packages need no download even if their patches have never been cached", async () => {
+  const f = fixture(), network = fetcher(f.registry);
+  rmSync(path.join(f.spark, "patches/example-lib@1.0.0.patch"));
+  const file = path.join(f.root, "package.json");
+  json(file, { ...JSON.parse(readFileSync(file, "utf8")), spark: { patches: { "example-lib": false } } });
+  await ensurePatchRegistry(f.root, { fetcher: network, cache: f.cache });
+  prepareNativePatches(f.root);
+  expect(vi.mocked(network).mock.calls.some(([url]) => String(url).endsWith(".patch"))).toBe(false);
+  expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("upstream\n");
+});
+
+test("an optional SDK fix downloads only for the matching installed version", async () => {
+  const f = fixture(), network = fetcher({ schema: 1, libraries: {} });
+  const runtime = createRequire(import.meta.url)("../packages/config-plugin/patch-registry.cjs");
+  json(path.join(f.spark, "patches/registry.json"), { schema: 1, libraries: {} });
+  json(path.join(f.spark, "patches/dependencies.json"), {});
+  json(path.join(f.spark, "patches/fixes.json"), [
+    { name: "example-lib", version: "1.0.0", patch: "fixes/example-lib@1.0.0.patch", sha256: hash(patch) },
+    { name: "example-lib", version: "2.0.0", patch: "fixes/example-lib@2.0.0.patch", sha256: hash("unused") },
+  ]);
+  await runtime.ensurePatchRegistry(f.root, { fetcher: network, cache: f.cache });
+  prepareNativePatches(f.root);
+  expect(vi.mocked(network).mock.calls.filter(([url]) => String(url).endsWith(".patch"))).toHaveLength(1);
+  expect(readFileSync(path.join(desktopModules(f.root), "example-lib/file.txt"), "utf8")).toBe("patched\n");
   expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("upstream\n");
 });

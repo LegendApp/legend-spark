@@ -110,95 +110,116 @@ function sourceFor(root) {
     object(selected, ["sparkFile", "sha", "directory"], "source");
     if (!/^[a-f0-9]{40}$/.test(selected.sha) || typeof selected.directory !== "string" || !path.isAbsolute(selected.directory) || path.basename(selected.directory) !== selected.sha) throw new Error("Invalid inherited patch registry source");
     if (selected.sparkFile === bundled.sparkFile) {
-      const source = verifyFiles({ ...bundled, registry: validateRegistry(read(path.join(selected.directory, "registry.json"))), directory: selected.directory, sha: selected.sha });
+      const source = { ...bundled, cache: path.dirname(selected.directory), registry: validateRegistry(read(path.join(selected.directory, "registry.json"))), directory: selected.directory, sha: selected.sha };
       sources.set(bundled.sparkFile, source);
       return source;
     }
   }
   return bundled;
 }
+const defaultCache = () => path.join(process.env.SPARK_HOME || path.join(os.homedir(), ".spark"), "patch-registry");
+function cachedPatch(source, entry) {
+  const local = path.join(bundledPatches(source.sparkFile), entry.patch);
+  const blob = path.join(source.cache ?? defaultCache(), "blobs", entry.sha256);
+  const memory = source.bytes?.get(entry.sha256);
+  if (memory !== undefined) return memory;
+  if (fs.existsSync(local)) {
+    const bytes = fs.readFileSync(local);
+    if (hash(bytes) === entry.sha256) return bytes;
+  }
+  if (fs.existsSync(blob)) return fs.readFileSync(blob);
+}
 function readPatch(source, entry) {
-  const bytes = source.bytes?.get(entry.patch) ?? fs.readFileSync(path.join(source.directory, entry.patch));
+  const bytes = cachedPatch(source, entry);
+  if (!bytes) throw new Error(`Missing desktop patch ${entry.patch}. Run spark prebuild online to cache it.`);
   if (hash(bytes) !== entry.sha256) throw new Error(`Patch registry hash mismatch: ${entry.patch}`);
   return Buffer.from(bytes);
 }
-function verifyFiles(source) {
-  for (const library of Object.values(source.registry.libraries)) for (const entry of library.versions) {
-    for (const [file, expected] of [[entry.patch, entry.sha256], [entry.sdkPatch, entry.sdkSha256]]) {
-      if (file && hash(fs.readFileSync(path.join(source.directory, file))) !== expected) throw new Error(`Patch registry hash mismatch: ${file}`);
-    }
-  }
-  return source;
+function save(file, bytes) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const temp = fs.mkdtempSync(path.join(path.dirname(file), ".download-"));
+  try {
+    fs.writeFileSync(path.join(temp, "data"), bytes);
+    fs.renameSync(path.join(temp, "data"), file);
+  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
-async function fetchRegistry(root, { fetcher = globalThis.fetch, cache = path.join(process.env.SPARK_HOME || path.join(os.homedir(), ".spark"), "patch-registry"), notice = console.warn, writeCache = true } = {}) {
+async function get(fetcher, url) {
+  const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(10000), headers: { Accept: "application/vnd.github+json" } });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.text();
+}
+
+// Optional SDK adapters follow the SDK's exact diff hash, even on newer registry snapshots.
+async function loadInstalled(root, source, { fetcher = globalThis.fetch, writeCache = true }) {
+  const settings = read(source.sparkFile).spark;
+  const sdk = settings?.nativePatchRequirements?.packages ?? {};
+  const release = settings?.bundledModuleRoot && path.join(path.dirname(source.sparkFile), settings.bundledModuleRoot, "node_modules/@legendapp/spark-cli/dist/release.json");
+  const revision = release && fs.existsSync(release) ? read(release).revision : source.sha;
+  if (revision !== "bundled" && !/^[a-f0-9]{40}$/.test(revision)) throw new Error("Invalid Spark patch revision");
+  const fixes = optionalFixes(source.sparkFile);
+  const libraries = { ...Object.fromEntries(fixes.map(fix => [fix.name, true])), ...sdk, ...source.registry.libraries };
+  const bundled = bundledSource(root);
+  const wanted = new Map();
+  for (const pkg of installedRegistryPackages(root, { registry: { libraries } })) {
+    if (patchDisabled(root, pkg.name, pkg.file)) continue;
+    const fix = fixes.find(entry => entry.name === pkg.name && entry.version === pkg.version);
+    if (fix) wanted.set(fix.sha256, { ...fix, revision });
+    const lib = source.registry.libraries[pkg.name];
+    if (!sdk[pkg.name] && (!lib || lib.kind === "redirect")) continue;
+    const pin = sdk[pkg.name];
+    const entry = selectPatch(pin ? bundled.registry.libraries[pkg.name] : lib, pkg.version, source.sparkVersion);
+    if (!entry?.patch || pin && pin.version !== pkg.version) continue;
+    const selected = pin ? { revision, patch: entry.sdkPatch ?? entry.patch, sha256: pin.patchHash } : entry;
+    wanted.set(selected.sha256, selected);
+  }
+  const bytes = new Map();
+  await Promise.all([...wanted.values()].map(async entry => {
+    const cached = cachedPatch(source, entry);
+    if (cached !== undefined) {
+      if (hash(cached) !== entry.sha256) throw Object.assign(new Error(`Patch registry hash mismatch: ${entry.patch}`), { registryMetadata: true });
+      return;
+    }
+    if (source.sha === "bundled") return readPatch(source, entry);
+    const text = await get(fetcher, `https://raw.githubusercontent.com/LegendApp/legend-spark/${entry.revision ?? source.sha}/patches/${entry.patch}`);
+    if (hash(text) !== entry.sha256) throw Object.assign(new Error(`GitHub patch hash mismatch: ${entry.patch}`), { registryMetadata: true });
+    bytes.set(entry.sha256, text);
+  }));
+  for (const [digest, text] of bytes) {
+    if (writeCache) save(path.join(source.cache, "blobs", digest), text);
+    else (source.bytes ??= new Map()).set(digest, text);
+  }
+}
+
+async function fetchRegistry(root, options = {}) {
+  const { fetcher = globalThis.fetch, cache = defaultCache(), notice = console.warn, writeCache = true } = options;
   const bundled = bundledSource(root);
   if (!bundled) return undefined;
-  if (process.env.SPARK_PATCH_REGISTRY_SOURCE) {
-    const inherited = sourceFor(root);
-    if (inherited.sha !== "bundled") return inherited;
+  const current = sourceFor(root);
+  if (current.sha !== "bundled" || sources.has(bundled.sparkFile)) {
+    await loadInstalled(root, current, options);
+    return current;
   }
-  // A command uses one immutable snapshot, including nested native discovery calls.
-  if (sources.has(bundled.sparkFile)) return sources.get(bundled.sparkFile);
-  async function get(url) {
-    const response = await fetcher(url, { redirect: "error", signal: AbortSignal.timeout(10000), headers: { Accept: "application/vnd.github+json" } });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return response.text();
-  }
-  let sha, registryText, files;
+  let source;
   try {
-    const head = JSON.parse(await get("https://api.github.com/repos/LegendApp/legend-spark/commits/main"));
-    sha = head.sha;
+    const { sha } = JSON.parse(await get(fetcher, "https://api.github.com/repos/LegendApp/legend-spark/commits/main"));
     if (!/^[a-f0-9]{40}$/.test(sha)) throw Object.assign(new Error("Invalid GitHub commit SHA"), { registryMetadata: true });
     const directory = path.join(cache, sha);
-    if (fs.existsSync(path.join(directory, "registry.json"))) {
-      let source;
-      try { source = verifyFiles({ ...bundled, registry: validateRegistry(read(path.join(directory, "registry.json"))), directory, sha }); }
-      catch (error) { error.registryMetadata = true; throw error; }
-      sources.set(bundled.sparkFile, source);
-      return source;
-    }
-    registryText = await get(`https://raw.githubusercontent.com/LegendApp/legend-spark/${sha}/patches/registry.json`);
+    const file = path.join(directory, "registry.json");
+    const cached = fs.existsSync(file);
+    const text = cached ? fs.readFileSync(file, "utf8") : await get(fetcher, `https://raw.githubusercontent.com/LegendApp/legend-spark/${sha}/patches/registry.json`);
+    let registry;
+    try { registry = validateRegistry(JSON.parse(text)); }
+    catch (error) { throw Object.assign(new Error(`Malformed GitHub patch registry: ${error.message}`), { registryMetadata: true }); }
+    source = { ...bundled, registry, sha, directory, cache };
+    await loadInstalled(root, source, options);
+    if (!cached && writeCache) save(file, text);
   } catch (error) {
     if (error.registryMetadata) throw error;
-    notice(`Spark patch registry unavailable (${error.message}); using bundled patches.`);
-    const source = verifyFiles(bundled);
-    sources.set(bundled.sparkFile, source);
-    return source;
+    notice(`Spark patch registry unavailable (${error.message}); using bundled patches and verified cache.`);
+    source = { ...bundled, cache };
+    await loadInstalled(root, source, options);
   }
-  // A reachable but malformed registry is a publisher error, never an offline fallback.
-  let registry;
-  try { registry = validateRegistry(JSON.parse(registryText)); }
-  catch (error) { throw new Error(`Malformed GitHub patch registry: ${error.message}`); }
-  files = [...new Set(Object.values(registry.libraries).flatMap(lib => lib.versions.flatMap(entry => [entry.patch, entry.sdkPatch]).filter(Boolean)))];
-  const bytes = new Map();
-  try {
-    await Promise.all(files.map(async file => bytes.set(file, await get(`https://raw.githubusercontent.com/LegendApp/legend-spark/${sha}/patches/${file}`))));
-  } catch (error) {
-    notice(`Spark patch download failed (${error.message}); using bundled patches.`);
-    const source = verifyFiles(bundled);
-    sources.set(bundled.sparkFile, source);
-    return source;
-  }
-  for (const library of Object.values(registry.libraries)) for (const entry of library.versions) {
-    for (const [file, expected] of [[entry.patch, entry.sha256], [entry.sdkPatch, entry.sdkSha256]]) {
-      if (file && hash(bytes.get(file)) !== expected) throw new Error(`GitHub patch hash mismatch: ${file}`);
-    }
-  }
-  if (!writeCache) {
-    const source = { ...bundled, registry, sha, bytes };
-    sources.set(bundled.sparkFile, source);
-    return source;
-  }
-  fs.mkdirSync(cache, { recursive: true });
-  const temporary = fs.mkdtempSync(path.join(cache, `${sha}-`));
-  try {
-    for (const [file, text] of bytes) { fs.mkdirSync(path.dirname(path.join(temporary, file)), { recursive: true }); fs.writeFileSync(path.join(temporary, file), text); }
-    fs.writeFileSync(path.join(temporary, "registry.json"), registryText);
-    try { fs.renameSync(temporary, path.join(cache, sha)); }
-    catch (error) { if (!fs.existsSync(path.join(cache, sha, "registry.json"))) throw error; }
-  } finally { fs.rmSync(temporary, { recursive: true, force: true }); }
-  const source = verifyFiles({ ...bundled, registry, sha, directory: path.join(cache, sha) });
   sources.set(bundled.sparkFile, source);
   return source;
 }
@@ -207,13 +228,23 @@ function bundledPatches(sparkFile) {
 }
 
 // General fixes for libraries that also work without them: patches/fixes/<name>@<version>.patch, with + for / in
-// scoped names. They come with Spark, not from the registry, because older versions of Spark read that too and would
+// scoped names. Spark pins these separately because older versions read the registry too and would
 // refuse other versions of these libraries. Returns the patches by name, then version.
+function optionalFixes(sparkFile) {
+  const file = path.join(bundledPatches(sparkFile), "fixes.json");
+  return fs.existsSync(file) ? read(file) : [];
+}
 function libraryFixes(sparkFile) {
   const fixes = {}, directory = path.join(bundledPatches(sparkFile), "fixes");
   for (const entry of fs.existsSync(directory) ? fs.readdirSync(directory) : []) {
     const match = /^(.+)@([^@]+)\.patch$/.exec(entry);
     if (match) (fixes[match[1].replace("+", "/")] ??= {})[match[2]] = fs.readFileSync(path.join(directory, entry), "utf8");
+  }
+  for (const entry of optionalFixes(sparkFile)) {
+    const versions = fixes[entry.name] ??= {};
+    Object.defineProperty(versions, entry.version, { enumerable: true, get() {
+      return readPatch(sourceFor(path.dirname(sparkFile)), entry).toString("utf8");
+    } });
   }
   return fixes;
 }
@@ -349,6 +380,7 @@ async function ensurePatchRegistry(root, options = {}) {
   }
   for (const [owner, manager] of reinstalls) await install(owner, manager);
   assertRegistryVersions(root);
+  if (reinstalls.size) await loadInstalled(root, source, options);
 }
 function patchSourceSHA(root) { return sourceFor(root)?.sha ?? "bundled"; }
 module.exports = { desktopPatchesEnabled, validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };

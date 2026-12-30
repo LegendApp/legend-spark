@@ -1,7 +1,7 @@
 export type RegistryVersion = { version: string; minSpark: string; patch?: string; sdkPatch?: string; sdkSha256?: string; sha256?: string; integrity?: string; requires?: string[]; optional?: boolean };
 export type RegistryLibrary = { kind: "patch" | "sdk" | "redirect"; versions: RegistryVersion[] };
 export type PatchRegistry = { schema: 1; libraries: Record<string, RegistryLibrary> };
-export type RegistrySource = { registry: PatchRegistry; directory: string; sha: string; sparkVersion: string; sparkFile: string; bytes?: Map<string, string> };
+export type RegistrySource = { registry: PatchRegistry; directory: string; sha: string; sparkVersion: string; sparkFile: string; cache?: string; bytes?: Map<string, string> };
 export type RegistryFinding = { name: string; version: string; file: string; root: string; owner: string; selected?: RegistryVersion; latest?: RegistryVersion; versions: string[]; fix: string; message: string };
 export type FetchOptions = { fetcher?: typeof fetch; cache?: string; notice?: (message: string) => void; writeCache?: boolean };
 export function desktopPatchesEnabled(root: string, install?: boolean): boolean;

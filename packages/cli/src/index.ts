@@ -238,6 +238,7 @@ Overrides: --project <directory>, --port <number>, dev --runner-binary <runtime 
     }
     case "patch": {
       const root = values.root ? path.resolve(values.root) : patchRoot(start);
+      if (existsSync(path.join(root, "package.json"))) await ensurePatchRegistry(root);
       patchLibrary(root, positionals[1]!, { done: !!values.done, force: !!values.force, out: values.out ? path.resolve(values.out) : root });
       break;
     }

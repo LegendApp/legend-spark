@@ -1,3 +1,4 @@
+import { patchDownload } from "./fixtures/patch-download.ts";
 import { execFileSync } from "node:child_process";
 import { VERSION } from "../packages/cli/src/project.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
@@ -23,7 +24,13 @@ test("single Spark archive resolves public exports and preserves private native 
     const tar = createRequire(tooling.resolve("npm/package.json"))("tar");
     const entries: string[] = [];
     tar.t({ file: path.join(root, file), sync: true, onReadEntry: (entry: { path: string }) => entries.push(entry.path) });
-    expect(entries.length).toBeGreaterThan(0);
+    expect(entries.filter(file => file.startsWith("package/patches/") && file.endsWith(".patch")).sort()).toEqual([
+      "package/patches/expo-font@55.0.8.patch",
+      "package/patches/expo-keep-awake@55.0.8.patch",
+      "package/patches/fixes/react-native-macos@0.83.2.patch",
+      "package/patches/workspace/react-native-nitro-modules@0.37.0.patch",
+      "package/patches/workspace/react-native-runtimes-core@0.1.0-alpha.2.patch",
+    ]);
     if (process.platform === "darwin") {
       expect(entries).toContain("package/vendor/node_modules/@legendapp/spark-fff/lib/libfff_c.a");
     }
@@ -122,12 +129,15 @@ test("single Spark archive resolves public exports and preserves private native 
     const manifest = req("@legendapp/spark/package.json");
     expect(readFileSync(path.join(destination, "skills/spark/SKILL.md"))).toEqual(readFileSync(path.join(framework, "packages/desktop/skills/spark/SKILL.md")));
     expect(readFileSync(path.join(destination, "skills/spark/UPGRADING.md"))).toEqual(readFileSync(path.join(framework, "packages/desktop/skills/spark/UPGRADING.md")));
+    const configReq = createRequire(path.join(destination, "package.json"));
+    await configReq("./vendor/node_modules/@legendapp/spark-desktop-config/patch-registry.cjs").ensurePatchRegistry(app, {
+      fetcher: patchDownload(framework), cache: path.join(root, "registry"), tty: false,
+    });
+    const desktop = configReq("./vendor/node_modules/@legendapp/spark-desktop-config/desktop-packages.cjs").desktopModules(app);
     createRequire(path.join(destination, "package.json"))("./vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs").prepareNativePatches(app);
     for (const [name, version] of [["react-native-enriched-markdown", "1.2.0"], ["react-native-enriched-html", "1.1.1"]]) {
-      expect(JSON.parse(readFileSync(path.join(app, "node_modules", name, "package.json"), "utf8")).spark.dependencyPatch.version).toBe(version);
-      expect(readFileSync(path.join(destination, "patches", `${name}@${version}.patch`))).toEqual(
-        readFileSync(path.join(framework, "patches", `${name}@${version}.patch`)),
-      );
+      expect(JSON.parse(readFileSync(path.join(desktop, name, "package.json"), "utf8")).spark.dependencyPatch.version).toBe(version);
+      expect(existsSync(path.join(destination, "patches", `${name}@${version}.patch`))).toBe(false);
       expect(manifest.dependencies[name]).toBeUndefined();
       expect(manifest.peerDependencies[name]).toBe(version);
       expect(manifest.peerDependenciesMeta[name]).toEqual({ optional: true });
@@ -190,9 +200,9 @@ test("single Spark archive resolves public exports and preserves private native 
     expect(existsSync(path.join(destination, "camera.ts"))).toBe(false);
     expect(readFileSync(path.join(destination, "postinstall.cjs"), "utf8")).toContain("./vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs");
     for (const name of ["react-native-vision-camera", "react-native-nitro-image"]) {
-      expect(JSON.parse(readFileSync(path.join(app, "node_modules", name, "package.json"), "utf8")).spark.dependencyPatch.version).toBe(name === "react-native-vision-camera" ? "5.2.3" : "0.15.2");
+      expect(JSON.parse(readFileSync(path.join(desktop, name, "package.json"), "utf8")).spark.dependencyPatch.version).toBe(name === "react-native-vision-camera" ? "5.2.3" : "0.15.2");
       expect(existsSync(path.join(destination, "vendor/node_modules", name))).toBe(false);
-      expect(readFileSync(path.join(destination, "patches/camera", `${name}.patch`))).toEqual(readFileSync(path.join(framework, "patches/camera", `${name}.patch`)));
+      expect(existsSync(path.join(destination, "patches/camera", `${name}.patch`))).toBe(false);
     }
     expect(JSON.parse(readFileSync(path.join(destination, "vendor/node_modules/@legendapp/spark-cli/dist/release.json"), "utf8"))).toEqual(release);
     const internal = readdirSync(path.join(framework, "packages")).map(name => JSON.parse(readFileSync(path.join(framework, "packages", name, "package.json"), "utf8"))).filter(pkg => pkg.private === true);
@@ -279,6 +289,7 @@ test("single Spark archive resolves public exports and preserves private native 
       expect(Object.keys(pkg.dependencies).filter(name => name.startsWith("@legendapp/spark"))).toEqual(["@legendapp/spark"]);
     }
   } finally {
+    delete process.env.SPARK_PATCH_REGISTRY_SOURCE;
     rmSync(root, { recursive: true, force: true });
   }
 }, 600_000);

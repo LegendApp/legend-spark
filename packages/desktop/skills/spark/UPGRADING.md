@@ -539,7 +539,7 @@ inactive-target configuration remains accepted.
 
 ### Native dependencies and controls
 
-- Install and native preparation check exact library versions against the SHA-pinned patch registry and use bundled recipes offline. Run `spark doctor` and follow its `Fix:` commands for unsupported versions. If an app owns desktop compatibility for a library, `package.json` can set `spark.patches.<library>` to `false`. Doctor stays read-only and rejects invalid receipts and downgrades (`c14c68bc`, `8864a5de`).
+- Install and native preparation check exact library versions against the SHA-pinned patch registry and reuse bundled baseline patches and previously cached optional patches offline. Run `spark doctor` and follow its `Fix:` commands for unsupported versions. If an app owns desktop compatibility for a library, `package.json` can set `spark.patches.<library>` to `false`. Doctor stays read-only and rejects invalid receipts and downgrades (`c14c68bc`, `8864a5de`).
 - Both `react-native-nitro-zxing` 0.3.0 and 0.3.1 have recipes. If moving to 0.3.1, review any app patch pinned to 0.3.0 and rebuild the native runtime (`612f0ebe`).
 - `SFSymbol` accepts dynamic `PlatformColor` tints without crashing. Check system colors in both appearances (`15d1fbdb`).
 - Use `Checkbox` for controlled toggles, `Button variant="disclosure"` with `expanded` for disclosure and `SegmentedControl` `size` or `distribution` to adjust segments. Recheck macOS button and checkbox layouts that relied on the old default frame. Set `style.width` or `style.height` where the frame must stay fixed. Use `Sidebar listStyle="plain"` for content lists (#550).
