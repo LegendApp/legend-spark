@@ -1,5 +1,5 @@
 const path = require("node:path");
-const { desktopSearchPath, desktopModules } = require("@legendapp/spark-desktop-config/desktop-packages.cjs");
+const { autolinkingRoot, desktopSearchPath } = require("@legendapp/spark-desktop-config/desktop-packages.cjs");
 const fs = require("node:fs");
 const { readConfig, statePath } = require("@legendapp/spark-desktop-config/config.cjs");
 
@@ -15,9 +15,8 @@ exports.nativeConfig = root => {
   const file = statePath(root, "native-selection.json");
   const selection = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { included: [], excluded: [] };
   const search = desktopSearchPath(root, platform);
-  const modules = desktopModules(root, platform);
   const dependencies = Object.fromEntries([
-    ...selection.included.map(p => [p.name, { root: p.root === path.join(modules, p.name) ? path.join(search, p.name) : p.root }]),
+    ...selection.included.map(p => [p.name, { root: autolinkingRoot(search, p) }]),
     ...selection.excluded.map(name => [name, { platforms: { ios: null, macos: null, android: null, windows: null } }]),
     ...excluded,
   ]);

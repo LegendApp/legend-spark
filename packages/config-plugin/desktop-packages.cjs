@@ -50,6 +50,13 @@ function desktopSearchPath(root, platform) {
   return alias;
 }
 
+// Expo resolves search directories before ranking direct dependencies, but
+// compares explicit project roots as written. Use the alias to win hoisted ties.
+function autolinkingRoot(search, pkg) {
+  const modules = path.join(path.dirname(search), "node_modules");
+  return pkg.root === path.join(modules, pkg.name) ? path.join(search, pkg.name) : pkg.root;
+}
+
 function dependency(req, name) {
   const file = resolveManifest(req, name);
   return file && path.dirname(file);
@@ -152,4 +159,4 @@ function desktopCopy(root, name, source, installed = [], primary = new Map()) {
   return copy;
 }
 
-module.exports = { desktopModules, desktopSearchPath, desktopCopy, packages, entries, linkDependencies };
+module.exports = { autolinkingRoot, desktopModules, desktopSearchPath, desktopCopy, packages, entries, linkDependencies };

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import { desktopModules } from "../packages/config-plugin/desktop-packages.cjs";
+import { autolinkingRoot, desktopModules, desktopSearchPath } from "../packages/config-plugin/desktop-packages.cjs";
 import { prepareNativePatches } from "../packages/config-plugin/native-patches.cjs";
 
 const { withDesktop } = createRequire(import.meta.url)("../packages/cli/src/metro.cjs");
@@ -115,4 +115,23 @@ test("a warm isolated install skips directory walks after resolving the store li
   } finally {
     reads.mockRestore();
   }
+});
+
+test("Expo autolinks desktop pods ahead of direct dependencies hoisted above the app", async () => {
+  const { execFileSync } = await import("node:child_process");
+  const app = path.join(root, "apps/editor");
+  mkdirSync(app, { recursive: true });
+  const copy = path.join(desktopModules(app, "macos"), "example");
+  mkdirSync(copy, { recursive: true });
+  for (const dir of [source, copy]) {
+    writeFileSync(path.join(dir, "package.json"), JSON.stringify({ name: "example", version: "1.0.0" }));
+    writeFileSync(path.join(dir, "Example.podspec"), "");
+  }
+  writeFileSync(path.join(app, "package.json"), JSON.stringify({ dependencies: { example: "1.0.0" } }));
+  const search = desktopSearchPath(app, "macos");
+  const dependencies = { example: { root: autolinkingRoot(search, { name: "example", root: copy }) } };
+  writeFileSync(path.join(app, "react-native.config.js"), "module.exports = " + JSON.stringify({ dependencies }));
+  const cli = createRequire(import.meta.url).resolve("expo-modules-autolinking/bin/expo-modules-autolinking.js");
+  const result = execFileSync("node", [cli, "react-native-config", search, "--json", "--platform", "ios"], { cwd: app, encoding: "utf8" });
+  expect(JSON.parse(result).dependencies.example.platforms.ios.podspecPath).toBe(path.join(copy, "Example.podspec"));
 });
