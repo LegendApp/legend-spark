@@ -119,6 +119,9 @@ const migrations = [
   { version: '0.0.11', automatic: false, breaking: true, apply(context) {
     context.manualStep('For macOS Release apps using default MMKV storage, quit the app and back up both <bundle id>/mmkv and <bundle id>/Spark/mmkv under ~/Library/Application Support. If the first contains live data, plan a migration before deployment. Preserve IDs, keys and companion files, resolve conflicts and verify values after relaunch. Spark does not move these stores automatically.');
   } },
+  { version: '0.0.12', automatic: true, apply(context) {
+    context.manualStep('Before building, move the old node_modules aside and reinstall from the updated lockfile at the workspace root. Earlier Spark versions modified installed files, including expo-font and expo-keep-awake. Reusing them can carry desktop patches into mobile builds.');
+  } },
 ];
 
 /** @param {string} root */

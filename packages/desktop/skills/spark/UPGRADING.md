@@ -934,8 +934,13 @@ If a workspace or catalog owns Spark, update the owning manifest first.
 Look for old Spark release URLs and `file:./spark-packages/` entries in
 dependencies, overrides, resolutions and pnpm overrides. Match the new
 starter pins for your platforms, including React Native macOS 0.83.2.
-If Bun keeps a patched package with the same version, move the stale
-installed copy aside and reinstall from the updated lockfile.
+**Before the first build on any platform**, stop Metro and move the old
+`node_modules` aside, including any hoisted installation at the workspace
+root. Reinstall from the updated lockfile (for example, `npm ci` or
+`bun install --frozen-lockfile`). Earlier Spark versions changed installed
+files in place. An incremental install can keep those changes in Expo Font
+and Keep Awake even when the upgrade reports success. Keep any local edits
+backed up until you verify the clean installation.
 
 ### Review app patches
 

@@ -177,6 +177,18 @@ test("0.0.11 warns about both macOS MMKV stores once and leaves migration to the
   expect(planMigrations(root, "0.0.11").versions).toEqual([]);
 });
 
+test("0.0.12 records the one-time clean install needed by shared apps", () => {
+  const root = app("0.0.12");
+  stamp(root, "0.0.11");
+  const plan = planMigrations(root, "0.0.12");
+  expect(plan.manualSteps.map(step => step.message)).toEqual([expect.stringContaining("updated lockfile")]);
+  expect(plan.manualSteps[0].notes).toContain("UPGRADING.md#0012");
+  expect(existsSync(path.join(root, ".spark/upgrade-notes.md"))).toBe(false);
+  migrateProject(root, "0.0.12", false);
+  expect(readFileSync(path.join(root, ".spark/upgrade-notes.md"), "utf8")).toContain("expo-font");
+  expect(planMigrations(root, "0.0.12").manualSteps).toEqual([]);
+});
+
 test("upgrading invalidates only Spark's old npm archive resolutions, including nested copies", () => {
   const root = app("0.0.11");
   const file = path.join(root, "package-lock.json");
