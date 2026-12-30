@@ -1,6 +1,6 @@
 {
   "name": "@legendapp/spark-file-dialog",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "main": "src/index",
   "react-native": "src/index",
   "codegenConfig": {
@@ -39,7 +39,7 @@
   },
   "private": true,
   "dependencies": {
-    "@legendapp/spark-desktop-app": "0.0.11"
+    "@legendapp/spark-desktop-app": "0.0.12"
   },
   "peerDependenciesMeta": {
     "react-native-windows": {

@@ -1,6 +1,6 @@
 {
   "name": "@legendapp/spark-clipboard",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "license": "MIT",
   "main": "src/index",
   "react-native": "src/index",
@@ -35,7 +35,7 @@
     ]
   },
   "dependencies": {
-    "@legendapp/spark-desktop-app": "0.0.11"
+    "@legendapp/spark-desktop-app": "0.0.12"
   },
   "peerDependenciesMeta": {
     "expo-clipboard": {

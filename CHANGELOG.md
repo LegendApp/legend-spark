@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.0.12
+
+macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
 
 - Desktop builds patch private package copies under `.spark`. Mobile and web commands skip Spark dependency patches. Universal installs defer them until desktop preparation. Explicit mobile and web development sessions run Expo without starting the desktop supervisor.
 - Spark no longer patches Android notification artwork in Expo Audio. Apps use upstream behavior.
