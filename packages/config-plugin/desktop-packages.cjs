@@ -78,9 +78,20 @@ const packageName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*$/;
 
 const copied = file => !["node_modules", ".git", ".spark"].includes(path.basename(file));
 
-// In-place edits in linked workspaces leave both the root and package.json unchanged.
-// Track the same tree we copy. ctime also changes when tools restore the original mtime.
 function sourceKey(source) {
+  // Resolve symlinks first. Package managers replace installed directories or
+  // manifests on reinstall, including pnpm and Bun's nested node_modules.
+  const parent = path.dirname(source);
+  const modules = path.basename(parent).startsWith("@") ? path.dirname(parent) : parent;
+  if (path.basename(modules) === "node_modules") {
+    const identity = file => {
+      const stat = fs.statSync(file, { bigint: true });
+      return `${stat.dev}:${stat.ino}:${stat.ctimeNs}:${stat.size}`;
+    };
+    return JSON.stringify({ source, directory: identity(source), manifest: identity(path.join(source, "package.json")) });
+  }
+
+  // Linked workspaces can change below the root without a reinstall.
   const digest = createHash("sha256");
   function visit(dir) {
     for (const name of fs.readdirSync(dir).sort()) {

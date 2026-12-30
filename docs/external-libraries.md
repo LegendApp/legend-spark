@@ -126,6 +126,8 @@ Run `spark doctor` after dependency upgrades to find stale app patch versions, p
 
 Each app owns its desktop copies and receipts. Workspaces that share an installation can use different Spark app patches. Package-manager patches still apply to the shared installation on every platform.
 
+Spark checks the installed directory and its `package.json` for replacement on each desktop preparation. For local workspace links that resolve outside `node_modules`, Spark also checks nested files. Use `spark patch` for persistent edits to installed packages. Editing their nested files directly can leave a desktop copy unchanged.
+
 Each desktop copy keeps its app patch in `.spark-app.patch`. Native preparation picks up edits and removes obsolete layers. To rebuild the copies from scratch, remove the corresponding desktop `node_modules` under `.spark` and repeat desktop preparation.
 
 patch-package `patches/<lib>+<version>.patch` files and Bun/pnpm `patchedDependencies` are installed by the package manager. Spark leaves them alone unless it also patches that library; then it undoes the package-manager patch, applies its own, reapplies the app's and warns. `"spark": { "patches": { "<lib>": false } }` in the app's `package.json` skips Spark's patch for that library, with a warning that desktop support isn't guaranteed. Fixes every Spark app needs belong in Spark's own patch.

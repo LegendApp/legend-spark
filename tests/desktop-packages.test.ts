@@ -86,3 +86,33 @@ test("unchanged desktop copies are reused and a same-version reinstall replaces 
   expect(existsSync(generated)).toBe(false);
   expect(readFileSync(path.join(copy, "index.js"), "utf8")).toBe("desktop\n");
 });
+
+test("replacing just the installed manifest refreshes nested sources", () => {
+  const dir = path.join(source, "src");
+  mkdirSync(dir);
+  const file = path.join(dir, "entry.js");
+  writeFileSync(file, "before");
+  prepareNativePatches(root);
+  writeFileSync(file, "after");
+  const manifest = path.join(source, "package.json");
+  writeFileSync(manifest, readFileSync(manifest, "utf8") + "\n");
+  prepareNativePatches(root);
+  expect(readFileSync(path.join(desktopModules(root), "example/src/entry.js"), "utf8")).toBe("after");
+});
+
+test("a warm isolated install skips directory walks after resolving the store link", () => {
+  const store = path.join(root, "node_modules/.pnpm/example@1.0.0/node_modules/example");
+  mkdirSync(path.dirname(store), { recursive: true });
+  renameSync(source, store);
+  symlinkSync(store, source, "junction");
+  prepareNativePatches(root);
+  const fs = createRequire(import.meta.url)("node:fs") as typeof import("node:fs");
+  const reads = vi.spyOn(fs, "readdirSync");
+  try {
+    prepareNativePatches(root);
+    expect(reads.mock.calls.some(([dir]) => String(dir) === store)).toBe(false);
+    expect(readFileSync(path.join(desktopModules(root), "example/index.js"), "utf8")).toBe("desktop\n");
+  } finally {
+    reads.mockRestore();
+  }
+});
