@@ -1,4 +1,5 @@
 const { createRequire } = require("node:module");
+const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { desktopPatchesEnabled } = require("./patch-registry.cjs");
@@ -67,6 +68,25 @@ function linkDependencies(source, copy, sdk) {
 
 const packageName = /^(?:@[\w.-]+\/)?[\w-][\w.-]*$/;
 
+const copied = file => !["node_modules", ".git", ".spark"].includes(path.basename(file));
+
+// In-place edits in linked workspaces leave both the root and package.json unchanged.
+// Track the same tree we copy. ctime also changes when tools restore the original mtime.
+function sourceKey(source) {
+  const digest = createHash("sha256");
+  function visit(dir) {
+    for (const name of fs.readdirSync(dir).sort()) {
+      if (!copied(name)) continue;
+      const file = path.join(dir, name);
+      const stat = fs.lstatSync(file, { bigint: true });
+      digest.update(`${file}\0${stat.ino}:${stat.ctimeNs}:${stat.size}\0`);
+      if (stat.isDirectory()) visit(file);
+    }
+  }
+  visit(source);
+  return JSON.stringify({ source, fingerprint: digest.digest("hex") });
+}
+
 // Only the dependency being adapted is copied. Keep Node's normal ancestor lookup
 // for peers, and preserve direct dependencies nested by npm or isolated by pnpm.
 function desktopCopy(root, name, source, installed = []) {
@@ -81,15 +101,13 @@ function desktopCopy(root, name, source, installed = []) {
     if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Unexpected desktop dependency link: ${dir}`);
   }
   const marker = path.join(copy, ".spark-source.json");
-  const manifest = path.join(source, "package.json");
-  const stat = fs.statSync(manifest);
-  const key = JSON.stringify({ source, directory: fs.statSync(source).mtimeMs, ino: stat.ino, ctime: stat.ctimeMs });
+  const key = sourceKey(source);
   if (!fs.existsSync(marker) || fs.readFileSync(marker, "utf8") !== key) {
     fs.mkdirSync(path.dirname(copy), { recursive: true });
     const stage = fs.mkdtempSync(path.join(directory, ".copy-"));
     try {
       fs.cpSync(source, stage, { recursive: true, mode: fs.constants.COPYFILE_FICLONE, verbatimSymlinks: true,
-        filter: file => !["node_modules", ".git", ".spark"].includes(path.basename(file)) });
+        filter: copied });
 
       for (const file of ["package.json", ".spark-base.patch", ".spark-required.patch", ".spark-app.patch"]) {
         if (fs.lstatSync(path.join(stage, file), { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Unexpected symlink in ${name}: ${file}`);

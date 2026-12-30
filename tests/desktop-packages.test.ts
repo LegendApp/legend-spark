@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -53,4 +53,36 @@ test("a patch cannot follow a directory link into a shared package", () => {
   writeFileSync(path.join(root, "patches/example@1.0.0.patch"), patch("linked/index.js"));
   expect(() => prepareNativePatches(root)).toThrow("Invalid native patch target");
   expect(readFileSync(path.join(shared, "index.js"), "utf8")).toBe("original\n");
+});
+
+test("nested edits, additions and deletions refresh a linked desktop dependency", () => {
+  const workspace = path.join(root, "library");
+  renameSync(source, workspace);
+  symlinkSync(workspace, source, "junction");
+  mkdirSync(path.join(workspace, "src"));
+  const file = path.join(workspace, "src/view.js");
+  const copy = path.join(desktopModules(root), "example/src/view.js");
+  for (const text of ["first", "other", undefined, "again"]) {
+    if (text) writeFileSync(file, text);
+    else rmSync(file);
+    prepareNativePatches(root);
+    expect(existsSync(copy) ? readFileSync(copy, "utf8") : undefined).toBe(text);
+    expect(readFileSync(path.join(source, "index.js"), "utf8")).toBe("original\n");
+    expect(readFileSync(path.join(desktopModules(root), "example/index.js"), "utf8")).toBe("desktop\n");
+  }
+});
+
+test("unchanged desktop copies are reused and a same-version reinstall replaces them", () => {
+  prepareNativePatches(root);
+  const copy = path.join(desktopModules(root), "example");
+  const generated = path.join(copy, "generated.txt");
+  writeFileSync(generated, "desktop only");
+  prepareNativePatches(root);
+  expect(existsSync(generated)).toBe(true);
+  renameSync(source, path.join(root, "old"));
+  mkdirSync(source);
+  for (const file of ["package.json", "index.js"]) writeFileSync(path.join(source, file), readFileSync(path.join(root, "old", file)));
+  prepareNativePatches(root);
+  expect(existsSync(generated)).toBe(false);
+  expect(readFileSync(path.join(copy, "index.js"), "utf8")).toBe("desktop\n");
 });
