@@ -118,10 +118,12 @@ function sourceFor(root) {
   }
   return bundled;
 }
-const defaultCache = () => path.join(process.env.SPARK_HOME || path.join(os.homedir(), ".spark"), "patch-registry");
+const cacheRoot = () => path.join(process.env.SPARK_HOME || path.join(os.homedir(), ".spark"), "patch-registry");
+// Older SDKs treat <cache>/<sha>/registry.json as proof that every patch is present.
+const versionedCache = (root = cacheRoot()) => path.join(root, "v2");
 function cachedPatch(source, entry) {
   const local = path.join(bundledPatches(source.sparkFile), entry.patch);
-  const blob = path.join(source.cache ?? defaultCache(), "blobs", entry.sha256);
+  const blob = path.join(source.cache ?? versionedCache(), "blobs", entry.sha256);
   const memory = source.bytes?.get(entry.sha256);
   if (memory !== undefined) return memory;
   if (fs.existsSync(local)) {
@@ -181,8 +183,10 @@ async function loadInstalled(root, source, { fetcher = globalThis.fetch, writeCa
       if (hash(cached) !== entry.sha256) throw Object.assign(new Error(`Patch registry hash mismatch: ${entry.patch}`), { registryMetadata: true });
       return;
     }
-    if (source.sha === "bundled") return readPatch(source, entry);
-    const text = await get(fetcher, `https://raw.githubusercontent.com/LegendApp/legend-spark/${entry.revision ?? source.sha}/patches/${entry.patch}`);
+    // The GitHub API can be unavailable while raw release files are reachable.
+    const commit = entry.revision ?? (source.sha === "bundled" ? revision : source.sha);
+    if (commit === "bundled") return readPatch(source, entry);
+    const text = await get(fetcher, `https://raw.githubusercontent.com/LegendApp/legend-spark/${commit}/patches/${entry.patch}`);
     if (hash(text) !== entry.sha256) throw Object.assign(new Error(`GitHub patch hash mismatch: ${entry.patch}`), { registryMetadata: true });
     bytes.set(entry.sha256, text);
   }));
@@ -193,9 +197,11 @@ async function loadInstalled(root, source, { fetcher = globalThis.fetch, writeCa
 }
 
 async function fetchRegistry(root, options = {}) {
-  const { fetcher = globalThis.fetch, cache = defaultCache(), notice = console.warn, writeCache = true } = options;
+  const { fetcher = globalThis.fetch, notice = console.warn, writeCache = true } = options;
   const bundled = bundledSource(root);
   if (!bundled) return undefined;
+  const cache = versionedCache(options.cache);
+  const pointer = path.join(cache, "projects", hash(JSON.stringify([fs.realpathSync(root), bundled.sparkVersion])));
   const current = sourceFor(root);
   if (current.sha !== "bundled" || sources.has(bundled.sparkFile)) {
     await loadInstalled(root, current, options);
@@ -214,11 +220,23 @@ async function fetchRegistry(root, options = {}) {
     catch (error) { throw Object.assign(new Error(`Malformed GitHub patch registry: ${error.message}`), { registryMetadata: true }); }
     source = { ...bundled, registry, sha, directory, cache };
     await loadInstalled(root, source, options);
-    if (!cached && writeCache) save(file, text);
+    if (writeCache) {
+      if (!cached) save(file, text);
+      const snapshot = JSON.stringify({ sha, digest: hash(text) });
+      if (!fs.existsSync(pointer) || fs.readFileSync(pointer, "utf8") !== snapshot) save(pointer, snapshot);
+    }
   } catch (error) {
     if (error.registryMetadata) throw error;
-    notice(`Spark patch registry unavailable (${error.message}); using bundled patches and verified cache.`);
     source = { ...bundled, cache };
+    if (fs.existsSync(pointer)) {
+      const { sha, digest } = read(pointer);
+      if (!/^[a-f0-9]{40}$/.test(sha)) throw new Error("Invalid cached patch registry revision");
+      const directory = path.join(cache, sha);
+      const text = fs.readFileSync(path.join(directory, "registry.json"), "utf8");
+      if (hash(text) !== digest) throw new Error("Cached patch registry hash mismatch");
+      source = { ...source, sha, directory, registry: validateRegistry(JSON.parse(text)) };
+    }
+    notice(`Spark patch registry unavailable (${error.message}); using ${source.sha === "bundled" ? "bundled patches" : "cached registry " + source.sha} and verified cache.`);
     await loadInstalled(root, source, options);
   }
   sources.set(bundled.sparkFile, source);

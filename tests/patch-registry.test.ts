@@ -343,3 +343,50 @@ test("Expo can select desktop before the first optional patch download", async (
     expect(readFileSync(path.join(desktopModules(f.root), "example-lib/file.txt"), "utf8")).toBe("patched\n");
   } finally { vi.unstubAllEnvs(); }
 });
+
+test("partial snapshots coexist with older SDK caches and restore GitHub-only versions offline", async () => {
+  const f = fixture("3.0.0");
+  const library = f.registry.libraries["example-lib"]!;
+  library.versions.push({ ...library.versions[0]!, version: "3.0.0", patch: "example-lib@3.0.0.patch" });
+  const source = await fetchRegistry(f.root, { cache: f.cache, fetcher: fetcher(f.registry) });
+  expect(existsSync(path.join(f.cache, sha, "registry.json"))).toBe(false);
+  expect(source?.directory).toBe(path.join(f.cache, "v2", sha));
+  const runtime = createRequire(import.meta.url)("../packages/config-plugin/patch-registry.cjs");
+  await runtime.ensurePatchRegistry(f.root, { cache: f.cache, fetcher: offline, tty: false, notice: vi.fn() });
+  expect(runtime.patchSourceSHA(f.root)).toBe(sha);
+  prepareNativePatches(f.root);
+  expect(readFileSync(path.join(desktopModules(f.root), "example-lib/file.txt"), "utf8")).toBe("patched\n");
+});
+
+test("offline registry reuse refuses changed metadata and corrupt cached patches", async () => {
+  for (const corrupt of ["registry", "patch"]) {
+    const f = fixture();
+    rmSync(path.join(f.spark, "patches/example-lib@1.0.0.patch"));
+    const source = await fetchRegistry(f.root, { cache: f.cache, fetcher: fetcher(f.registry) });
+    const file = corrupt === "registry" ? path.join(source!.directory, "registry.json") : path.join(source!.cache!, "blobs", hash(patch));
+    writeFileSync(file, "tampered");
+    const child = await import("node:child_process");
+    const module = path.join(repository, "packages/config-plugin/patch-registry.cjs");
+    const result = child.spawnSync(process.execPath, ["-e", `
+      const registry = require(${JSON.stringify(module)});
+      registry.fetchRegistry(${JSON.stringify(f.root)}, {
+        cache: ${JSON.stringify(f.cache)}, fetcher: async () => { throw Error("offline") },
+      }).catch(error => { console.error(error.message); process.exitCode = 1; });
+    `], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("hash mismatch");
+  }
+});
+
+test("a blocked GitHub API still allows hash-checked downloads from the SDK revision", async () => {
+  const f = fixture();
+  rmSync(path.join(f.spark, "patches/example-lib@1.0.0.patch"));
+  json(path.join(f.spark, "vendor/node_modules/@legendapp/spark-cli/dist/release.json"), { revision: sha });
+  const network = vi.fn(async (url: string) => url.includes("api.github.com")
+    ? new Response(null, { status: 403 }) : new Response(patch));
+  await ensurePatchRegistry(f.root, { cache: f.cache, fetcher: network as unknown as typeof fetch, notice: vi.fn() });
+  expect(network.mock.calls.map(([url]) => url)).toEqual([
+    "https://api.github.com/repos/LegendApp/legend-spark/commits/main",
+    `https://raw.githubusercontent.com/LegendApp/legend-spark/${sha}/patches/example-lib@1.0.0.patch`,
+  ]);
+});
