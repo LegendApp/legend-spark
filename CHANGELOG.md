@@ -31,7 +31,7 @@ Everything here is for macOS unless it says otherwise.
 - Window options: `showBehind`, which opens a window directly behind another one without taking its focus, and `macos.startupSplitView.waitsForReady`, which holds the startup shell until `startupPending` clears.
 - Native: `LegendPreparePrecreatedSplitWindow`, for custom hosts that prepare a split window before JavaScript asks for it.
 - `desktop.config.json` (Windows): `windows` with `icon` and `publisher`, typed as `WindowsConfiguration`; and `documentTypes[].extensions`.
-- `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) (all platforms).
+- `package.json`: `spark.patches` accepts the names of the [libraries Spark fixes](docs/external-libraries.md#library-fixes) on desktop. Mobile and web builds skip Spark patches.
 
 ## 0.0.11
 

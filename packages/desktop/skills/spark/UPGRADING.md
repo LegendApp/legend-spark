@@ -925,6 +925,11 @@ versions. Keep the existing lockfile and commit the updated manifest and
 lockfile together. Keep `spark-packages/` until you have checked that no
 workspace, override or lockfile still references those archives.
 
+For example, an existing Nitro override in `package.json` changes from
+`"react-native-nitro-modules": "file:./spark-packages/react-native-nitro-modules-<sha256>.tgz"`
+to `"react-native-nitro-modules": "0.37.0"`. The upstream version stays
+the same even though the installed files change.
+
 If a workspace or catalog owns Spark, update the owning manifest first.
 Look for old Spark release URLs and `file:./spark-packages/` entries in
 dependencies, overrides, resolutions and pnpm overrides. Match the new
