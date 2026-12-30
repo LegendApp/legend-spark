@@ -22,6 +22,12 @@ let current: string;
 let next: string;
 const read = (file: string) => JSON.parse(readFileSync(path.join(root, file), "utf8"));
 
+function installTarget() {
+  const installed = path.join(root, "node_modules/@legendapp/spark");
+  rmSync(installed, { recursive: true, force: true });
+  cpSync(target, installed, { recursive: true });
+}
+
 beforeEach(() => {
   root = mkdtempSync(path.join(os.tmpdir(), "spark-upgrade-test-"));
   current = "0.0.1-next.3";
@@ -70,7 +76,7 @@ beforeEach(() => {
     const archive = read("package.json").overrides["@react-native-runtimes/core"].slice("file:./".length);
     expect(readFileSync(path.join(root, archive))).toEqual(bytes);
     expect(readFileSync(path.join(root, ".spark/version"), "utf8")).toBe(current + "\n");
-    cpSync(target, path.join(root, "node_modules/@legendapp/spark"), { recursive: true });
+    installTarget();
     return "";
   });
 });
@@ -203,7 +209,7 @@ test("new release overrides are added and preserve other pnpm configuration", as
     expect(overrides["@react-native-runtimes/core"]).toMatch(/^file:\.\/spark-packages\//);
     // Verify the same archive through the manager's actual override location.
     expect(readFileSync(path.join(root, overrides["@react-native-runtimes/core"].slice("file:./".length)))).toEqual(bytes);
-    cpSync(target, path.join(root, "node_modules/@legendapp/spark"), { recursive: true });
+    installTarget();
     return "";
   });
   await upgrade(root);
