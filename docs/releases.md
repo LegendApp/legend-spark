@@ -167,11 +167,10 @@ It runs `bun install --frozen-lockfile`, typechecking, and portable tests before
 change. It then builds/signs/notarizes the Runner, assembles immutable artifacts,
 and runs the packed-consumer integration against the **exact staged npm archive**.
 After successful checks it tags the release locally, creates a draft GitHub release
-with verified assets, and publishes both npm packages to the release's channel. Only
-after both packages are verified on the registry does it atomically push `main` and
-the tag and publish the GitHub release. Before publishing npm it fetches and stops if
-`origin/main` is not an ancestor of the release. If `main` moves after npm is live, it
-pushes the tag alone, publishes the GitHub release, and stops so you can merge `origin/main` and push `main`.
+with verified assets, then pushes main and the tag atomically. The remote tag
+must resolve to the staged source before either npm package goes live because
+desktop installs can fetch SDK patches from that commit. The GitHub release
+stays in draft until both packages are verified on npm.
 
 If notarization is pending or a later step fails, retry the same release command
 to continue the unfinished release automatically, or run:
@@ -202,7 +201,7 @@ This requires the saved committed candidate, its clean source revision, and
 embedded `dist/release.json` and package version against the SDK version before
 publication. Dev packs under `artifacts/packages/` cannot be published. The local
 release tag must already exist; like a full release, it pushes `main` and the tag
-only after npm publication.
+and checks the public patch registry before npm publication.
 
 npm publish and dist-tag changes require **both stdin and stdout attached to a
 TTY**. Run directly in a terminal, without `tee` or output redirection, so npm can
@@ -340,13 +339,11 @@ bun run release:publish
 ```
 
 The publisher verifies staged checksums and repository visibility, creates a
-draft release, uploads and verifies assets, publishes both exact assembled npm archives (`@legendapp/spark` and the peer-free `@legendapp/create-spark`) under the version's channel (`next` for a prerelease, `latest` for a stable version; `--latest` or `--next` overrides it) with matching versions and tags, then atomically pushes `main` and the tag,
-requires the remote tag to resolve to the staged revision, and publishes the
-GitHub release. After a failure at any step, rerun the same command to continue,
-except when `origin/main` moved (or could not be checked) after npm publication: then
-it still pushes the tag and publishes the release, and you merge `origin/main` and push
-`main`, then run `bun run release --finish`, which marks the release complete only once
-`origin/main` contains the release commit. It does not replace
+draft release, uploads and verifies assets, and pushes the reviewed source and tag.
+It verifies the remote tag before publishing the SDK and creator to npm. Only
+then does it publish the GitHub release. Retry the same command after a failure.
+If main already contains the revision, the retry can push the tag alone.
+Diverged history stops publication. The command does not replace
 existing assets or move tags. Run interactively if npm needs browser
 authentication. Inspect registry tags after publication: npm may assign `latest`
 to an initial release, and `--tag next` does not by itself prove that no

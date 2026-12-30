@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, expect, test, vi } from "vitest";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -56,9 +57,9 @@ vi.mock("../packages/cli/src/process.ts", () => ({ spawnProcess: (argv: string[]
 } }));
 vi.mock("../packages/cli/src/commands.ts", () => ({ run: async (_root: string, argv: string[]) => {
   if (argv[0] === "git") {
-    if (argv[1] === "fetch" && state.failFetch && state.commands.some(argv => argv[1] === "push")) throw new Error("fetch failed");
+    if (argv[1] === "fetch" && state.failFetch) throw new Error("fetch failed");
     if (argv[1] === "push") { state.commands.push(argv); if (state.failPush && argv.includes("--atomic")) throw new Error("push rejected"); }
-    if (argv[1] === "merge-base") { state.commands.push(argv); if (state.moved) throw new Error("not an ancestor"); }
+    if (argv[1] === "merge-base") { state.commands.push(argv); if (state.moved && !(state.retry && argv[3] === "HEAD")) throw new Error("not an ancestor"); }
     return argv[1] === "rev-parse" ? state.release.revision : "";
   }
   if (argv.includes("visibility")) return '{"visibility":"PUBLIC"}';
@@ -79,9 +80,9 @@ vi.mock("../packages/cli/src/commands.ts", () => ({ run: async (_root: string, a
   return "";
 } }));
 
-afterEach(() => { vi.restoreAllMocks(); });
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test.each(["success", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
+test.each(["success", "registry unavailable", "registry mismatch", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
   vi.resetModules();
   state.commands = [];
   state.checks.clear();
@@ -93,7 +94,7 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
   state.partial = scenario === "partial moved";
   state.newRelease = scenario.startsWith("new ") || scenario === "push failure" || scenario === "fetch failure";
   state.failFetch = scenario === "fetch failure";
-  state.failPush = scenario === "push failure" || state.failFetch || scenario === "moved retry draft";
+  state.failPush = scenario === "push failure" || state.failFetch;
   state.draft = scenario.includes("draft") || state.newRelease;
   state.latest = scenario !== "next only" && scenario !== "stable next draft";
   state.tagError = scenario.endsWith(" tags") ? scenario.slice(0, 4) : "";
@@ -114,6 +115,12 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
   vi.mocked(helpers.requireNpmTerminal).mockReset();
   if (scenario === "invalid creator") vi.mocked(helpers.verifyCreatorArchive).mockImplementation(() => { throw new Error("Invalid creator release"); });
   if (scenario === "no terminal") vi.mocked(helpers.requireNpmTerminal).mockImplementation(() => { throw new Error("Requires TTYs"); });
+  vi.stubGlobal("fetch", async (url: string) => {
+    expect(url).toBe(`https://raw.githubusercontent.com/LegendApp/legend-spark/${state.release.revision}/patches/registry.json`);
+    expect(state.commands.some(argv => argv[1] === "push")).toBe(true);
+    if (scenario === "registry unavailable") return new Response(null, { status: 404 });
+    return new Response(scenario === "registry mismatch" ? "{}" : readFileSync(path.resolve("patches/registry.json"), "utf8"));
+  });
   const publication = import("../scripts/publish-release.ts");
   if (scenario === "invalid creator" || scenario === "no terminal") {
     await expect(publication).rejects.toThrow(scenario === "invalid creator" ? "Invalid creator release" : "Requires TTYs");
@@ -123,7 +130,7 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
   if (scenario.includes("newer") || state.advanceCreator) {
     await expect(publication).rejects.toThrow("newer than 0.0.1");
     const writes = state.commands.filter(argv => ["publish", "dist-tag", "push"].includes(argv[1]!));
-    expect(writes.map(argv => path.basename(argv[2]!))).toEqual(state.advanceCreator ? ["spark.tgz"] : []);
+    expect(writes.map(argv => path.basename(argv[2]!))).toEqual(state.advanceCreator ? ["--atomic", "spark.tgz"] : []);
     return;
   }
   if (state.tagError) {
@@ -133,30 +140,28 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
   }
   const api = () => state.commands.filter(argv => argv[0] === "gh").map(argv => argv[2]);
   const distTags = () => state.commands.filter(argv => argv[1] === "dist-tag").map(argv => argv.slice(3));
-  // Nothing goes public on GitHub (main, tag, release) until npm has both packages.
+  // Publish the patch revision before npm and keep release assets in draft until both packages are live.
   const order = () => state.commands.map(argv => argv[0] === "git" ? argv[1] === "push" ? argv.includes("--atomic") ? "push" : "push tag" : argv[1] : argv[0] === "npm" && argv[1] === "publish" ? `npm ${path.basename(argv[2]!)}` : argv[1] === "release" && argv[2] !== "view" ? argv[2] : undefined).filter(Boolean);
   if (scenario === "main moved" || state.partial) {
-    await expect(publication).rejects.toThrow(state.partial ? "Some npm packages are already published; preserve the release artifacts" : "Nothing was published");
-    expect(order()).toEqual(["merge-base"]);
-    return;
-  }
-  if (state.failPush && (state.moved || state.failFetch)) {
-    // npm is live: the tag and release still go public; main is left to the maintainer.
-    await expect(publication).rejects.toThrow("push main: git pull --no-rebase origin main && git push origin HEAD:main. Then run bun run release --finish");
-    expect(order()).toEqual(state.failFetch ? ["merge-base", "create", "upload", "npm spark.tgz", "npm create-spark.tgz", "push", "push tag", "edit"] : ["push", "merge-base", "push tag", "edit"]);
+    await expect(publication).rejects.toThrow("diverged");
+    expect(order()).toEqual(["merge-base", "merge-base"]);
     return;
   }
   if (state.failPush) {
-    // A push failure while main still fast-forwards publishes nothing more and resumes as is.
-    await expect(publication).rejects.toThrow("origin/main still fast-forwards. Fix the cause and run bun run release --resume.\npush rejected");
-    expect(order()).toEqual(["merge-base", "create", "upload", "npm spark.tgz", "npm create-spark.tgz", "push", "merge-base"]);
+    await expect(publication).rejects.toThrow(state.failFetch ? "fetch failed" : "push rejected");
+    expect(order()).toEqual(state.failFetch ? [] : ["merge-base", "create", "upload", "push"]);
+    return;
+  }
+  if (scenario.startsWith("registry ")) {
+    await expect(publication).rejects.toThrow("Public patch registry");
+    expect(order()).toEqual(["merge-base", "push"]);
     return;
   }
   if (state.failCreate || !state.visible) {
     await expect(publication).rejects.toThrow(state.failCreate ? "npm publish @legendapp/create-spark exited 1" : "not visible yet");
     // The SDK is already on its channel; the creator that pins it is not.
     expect(distTags()).toEqual([]);
-    expect(order().filter(step => step === "push" || step === "edit")).toEqual([]);
+    expect(order().filter(step => step === "push" || step === "edit")).toEqual(["push"]);
     expect(state.tags["@legendapp/spark"]).toEqual({ next: "0.0.1-next.2", latest: "0.0.1-next.3" });
     expect(state.tags["@legendapp/create-spark"]).toEqual({ next: "0.0.1-next.2", latest: state.failCreate ? "0.0.1-next.1" : "0.0.1-next.3" });
   } else {
@@ -171,7 +176,7 @@ test.each(["success", "next only", "draft", "stable", "stable draft", "stable ne
     const creates = state.commands.filter(argv => argv[1] === "release" && argv[2] === "create");
     expect(creates).toHaveLength(state.newRelease ? 1 : 0);
     for (const argv of creates) expect(argv).toContain("--draft");
-    expect(order()).toEqual([...state.retry ? [] : ["merge-base"], ...state.newRelease ? ["create", "upload"] : [], ...state.retry ? [] : ["npm spark.tgz", "npm create-spark.tgz"], "push", ...state.draft ? ["edit"] : []]);
+    expect(order()).toEqual(["merge-base", ...state.moved ? ["merge-base"] : [], ...state.newRelease ? ["create", "upload"] : [], "push", ...state.retry ? [] : ["npm spark.tgz", "npm create-spark.tgz"], ...state.draft ? ["edit"] : []]);
     for (const argv of [...creates, ...edits]) {
       expect(argv).toContain(version.includes("-") ? "--prerelease" : "--prerelease=false");
       expect(argv).toContain(version.includes("-") ? "--latest=false" : "--latest");

@@ -355,7 +355,7 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
         writeJson(stateFile, state);
       }
       verifyReleaseArchive(root, state.version, state.revision!);
-      // Publishes npm first, then pushes main and the tag and makes the draft GitHub release public.
+      // Publishes the patch revision, then npm packages, then the GitHub release.
       await run(["bun", "run", "release:publish", state.latest ? "--latest" : "--next"]);
     }
     for (const name of publishedPackages) await waitForReleaseTags(state.version, state.latest, execute, undefined, name);
