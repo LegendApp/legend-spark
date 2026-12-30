@@ -104,6 +104,8 @@ function requireUpgradeNotes(root: string, version: string) {
   if (changelogSection(upgradeNotes, version) === undefined) throw new Error(`Missing UPGRADING.md section for ${version}. Add reviewed app upgrade notes (and a migration for breaking changes) before building this release.`);
 }
 
+const kitchenStamp = "examples/kitchen-sink/.spark/version";
+
 export function versionEdits(root: string, files: string[], current: string, version: string, notes: string): Edit[] {
   requireUpgradeNotes(root, version);
   const edits: Edit[] = [];
@@ -123,6 +125,9 @@ export function versionEdits(root: string, files: string[], current: string, ver
         key !== '"version"' || (offset >= start && offset < end) ? `${key}${separator}${JSON.stringify(version)}` : match);
       const values = (text: string) => text.replace(/("version"|"@legendapp\/[^"]+")\s*:\s*"[^"]*"/g, "$1");
       if (values(after) !== values(before)) throw new Error(`Release version edit of ${file} would change more than @legendapp versions`);
+    } else if (file === kitchenStamp) {
+      if (before.trim() !== current) throw new Error("Kitchen Sink migration stamp does not match the workspace version");
+      after = version + "\n";
     } else if (file === "packages/cli/src/project.ts") {
       const declaration = `export const VERSION = ${JSON.stringify(current)};`;
       if (!before.includes(declaration)) throw new Error("CLI version does not match the workspace version");
@@ -289,7 +294,7 @@ export async function releaseWorkflow(root: string, options: { resume: boolean; 
         if (!notes && !version.includes("-") && tag.includes("-")) notes = `- First stable release, promoting ${tag.slice(1)}`;
         if (!notes) throw new Error("No new committed changes since the previous release");
       }
-      const files = (await git("ls-files", "-z")).split("\0").filter(file => file.endsWith("package.json") || ["bun.lock", "packages/cli/src/project.ts", "CHANGELOG.md", "docs/releases.md", "docs/release-support-matrix.json", "docs/release-support-matrix.md"].includes(file));
+      const files = (await git("ls-files", "-z")).split("\0").filter(file => file.endsWith("package.json") || [kitchenStamp, "bun.lock", "packages/cli/src/project.ts", "CHANGELOG.md", "docs/releases.md", "docs/release-support-matrix.json", "docs/release-support-matrix.md"].includes(file));
       const edits = versionEdits(root, files, current, version, notes);
       state = { schema: 1, version, baseRevision: revision, revision: edits.length ? undefined : revision, latest, edits };
       writeJson(stateFile, state);

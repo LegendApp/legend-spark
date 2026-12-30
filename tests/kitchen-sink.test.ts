@@ -56,8 +56,13 @@ test("a clean checkout of kitchen sink has no pending migrations", () => {
   const file = "examples/kitchen-sink/.spark/version";
   expect(execFileSync("git", ["ls-files", "--error-unmatch", "--", file], { encoding: "utf8" }).trim()).toBe(file);
   // Ignore local startup state: a fresh clone only receives the committed stamp.
-  const stamp = execFileSync("git", ["show", `HEAD:${file}`], { encoding: "utf8" });
+  const committed = execFileSync("git", ["show", `HEAD:${file}`], { encoding: "utf8" });
+  const cli = JSON.parse(execFileSync("git", ["show", "HEAD:packages/cli/package.json"], { encoding: "utf8" }));
+  expect(committed.trim()).toBe(cli.version);
+  // Release checks also run against the pending version before it is committed.
+  const stamp = readFileSync(file, "utf8");
   const version = JSON.parse(readFileSync("packages/cli/package.json", "utf8")).version;
+  expect(stamp.trim()).toBe(version);
   const root = mkdtempSync(path.join(os.tmpdir(), "kitchen-migrations-"));
   try {
     mkdirSync(path.join(root, ".spark"));

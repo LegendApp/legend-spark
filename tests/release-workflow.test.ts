@@ -83,7 +83,7 @@ function fixture() {
   };
   const write = (file: string, content: string) => { mkdirSync(path.dirname(path.join(root, file)), { recursive: true }); writeFileSync(path.join(root, file), content); };
   git("init", "-b", "main"); git("config", "user.name", "Release test"); git("config", "user.email", "release@example.test");
-  write(".gitignore", ".spark/\nartifacts/\n");
+  write(".gitignore", "/.spark/\nartifacts/\n");
   write("package.json", '{"version":"0.0.1-next.2","dependencies":{"@legendapp/spark":"0.0.1-next.2"}}\n');
   write("bun.lock", '{"lockfileVersion":1,"workspaces":{"":{"name":"spark-workspace","devDependencies":{"@legendapp/spark":"0.0.1-next.2"}}},}\n');
   write("packages/create-spark/package.json", '{"name":"@legendapp/create-spark","version":"0.0.1-next.2"}\n');
@@ -192,11 +192,14 @@ test("release consumes curated notes once, keeping subsections and history", asy
   const f = fixture();
   try {
     const history = readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8");
+    const stamp = "examples/kitchen-sink/.spark/version";
+    f.write(stamp, "0.0.1-next.2\n");
     const curated = "Reviewed changes.\n\n### New features\n\n- Something useful.";
     f.write("CHANGELOG.md", history.replace("# Changelog", "# Changelog\n\n## Unreleased\n\n" + curated));
     f.git("add", "."); f.git("commit", "-m", "Internal implementation detail");
     await f.release();
     const result = readFileSync(path.join(f.root, "CHANGELOG.md"), "utf8");
+    expect(f.git("show", `HEAD:${stamp}`)).toBe("0.0.1-next.3");
     expect(result).not.toMatch(/## Unreleased|Internal implementation detail/);
     expect(result.split(curated)).toHaveLength(2);
     expect(result).toContain(history.slice("# Changelog".length).trim());
