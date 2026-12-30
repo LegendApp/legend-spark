@@ -70,7 +70,6 @@ function developmentConfig(value, target) {
   return result;
 }
 function expoConfig(root) {
-  require("./native-patches.cjs").prepareNativePatches(root);
   if (process.env.SPARK_DEV_SESSION === "1") {
     return developmentConfig(JSON.parse(fs.readFileSync(path.join(root, filename), "utf8")), process.env.SPARK_PLATFORM);
   }

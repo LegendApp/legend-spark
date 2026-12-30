@@ -326,3 +326,20 @@ test("an optional SDK fix downloads only for the matching installed version", as
   expect(readFileSync(path.join(desktopModules(f.root), "example-lib/file.txt"), "utf8")).toBe("patched\n");
   expect(readFileSync(path.join(f.library, "file.txt"), "utf8")).toBe("upstream\n");
 });
+
+test("Expo can select desktop before the first optional patch download", async () => {
+  const f = fixture();
+  rmSync(path.join(f.spark, "patches/example-lib@1.0.0.patch"));
+  json(path.join(f.root, "desktop.config.json"), { extends: "expo", projectId: "sample", platforms: ["ios", "macos"] });
+  const req = createRequire(import.meta.url);
+  const { withSparkExpo } = req("../packages/config-plugin/expo.cjs");
+  const overlay = withSparkExpo({ name: "App", macos: { bundleIdentifier: "com.example.app" } }, f.root);
+  vi.stubEnv("SPARK_PLATFORM", "macos");
+  try {
+    expect(overlay({}).platforms).toEqual(["macos"]);
+    expect(existsSync(desktopModules(f.root))).toBe(false);
+    await ensurePatchRegistry(f.root, { fetcher: fetcher(f.registry), cache: f.cache });
+    prepareNativePatches(f.root);
+    expect(readFileSync(path.join(desktopModules(f.root), "example-lib/file.txt"), "utf8")).toBe("patched\n");
+  } finally { vi.unstubAllEnvs(); }
+});

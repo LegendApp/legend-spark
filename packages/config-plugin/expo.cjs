@@ -9,7 +9,6 @@ function withSparkExpo(original, root) {
     const target = process.env.SPARK_PLATFORM;
     const development = process.env.SPARK_DEV_SESSION === '1';
     if (target !== 'macos' && target !== 'windows' && (!development || target)) return base;
-    if (target) require('./native-patches.cjs').prepareNativePatches(root);
     const { extends: source, ...desktop } = JSON.parse(fs.readFileSync(path.join(root, 'desktop.config.json'), 'utf8'));
     if (source !== 'expo') throw new Error('Expected an Expo-owned desktop configuration');
     const { toExpo, applySelection, developmentConfig } = require('./config.cjs');
