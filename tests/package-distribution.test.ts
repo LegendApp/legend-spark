@@ -137,7 +137,7 @@ test("single Spark archive resolves public exports and preserves private native 
     expect(manifest.spark.nativePatchRequirements.schema).toBe(1);
     expect(manifest.spark.nativePatchRequirements.frameworkVersion).toBe(VERSION);
     expect(Object.keys(manifest.spark.nativePatchRequirements.packages).sort()).toEqual([
-      "@op-engineering/op-sqlite", "@react-native-runtimes/core", "expo-audio", "react-native-nitro-modules", "react-native-webview",
+      "@op-engineering/op-sqlite", "@react-native-runtimes/core", "react-native-nitro-modules", "react-native-webview",
     ]);
     for (const requirement of Object.values(manifest.spark.nativePatchRequirements.packages) as any[])
       expect(requirement.patchHash).toMatch(/^[a-f0-9]{64}$/);
@@ -300,7 +300,7 @@ test("Create Spark archive is peer-free and runs without installing the framewor
     expect(manifest.name).toBe("@legendapp/create-spark");
     expect(JSON.parse(readFileSync(path.join(destination, "dist/sdk-pins.json"), "utf8"))).toMatchObject({
       "@react-native-runtimes/core": "0.1.0-alpha.2", "react-native-nitro-modules": "0.37.0",
-      "react-native-webview": "16.0.0", "@op-engineering/op-sqlite": "18.2.1", "expo-audio": "55.0.18",
+      "react-native-webview": "16.0.0", "@op-engineering/op-sqlite": "18.2.1",
     });
     expect(manifest.version).toBe(VERSION);
     expect(manifest.private).toBeUndefined();

@@ -11,7 +11,7 @@ type PatchRecord = { version: string; patchHash: string; upstreamIntegrity?: str
 export type PackedPatchRequirements = { schema: 1; frameworkVersion: string; packages: Record<string, PatchRecord> };
 
 const required = ["@react-native-runtimes/core", "react-native-nitro-modules"];
-const optional = ["@op-engineering/op-sqlite", "react-native-webview", "expo-audio"];
+const optional = ["@op-engineering/op-sqlite", "react-native-webview"];
 
 export function validatePackedNativePatches(packages: Pick<NativePackage, "name" | "json">[], requirements: PackedPatchRequirements | undefined, frameworkVersion = VERSION, disabled: string[] = []): string[] {
   if (!requirements || requirements.schema !== 1 || requirements.frameworkVersion !== frameworkVersion || !requirements.packages || typeof requirements.packages !== "object")

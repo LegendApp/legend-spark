@@ -1,5 +1,4 @@
 import { releaseCommand } from "../packages/cli/src/errors.ts";
-import { packAudio } from "./prepare-audio.ts";
 import { packArchive } from "../packages/cli/src/pack-archive.ts";
 import { packSpark } from "./pack-spark.ts";
 import { packCreateSpark } from "./pack-create-spark.ts";
@@ -22,7 +21,7 @@ export async function packLocal(root: string, output: string) {
     "fixtures/sdk-test-driver",
   ];
   const manifest: Record<string, string> = await packRuntimes(root, output);
-  Object.assign(manifest, await packWindowsLibraries(output), await packAudio(root, output));
+  Object.assign(manifest, await packWindowsLibraries(output));
   manifest["@legendapp/spark"] = await packSpark(root, output);
   const createNpm = await packCreateSpark(root, output);
   for (const dir of packages) {

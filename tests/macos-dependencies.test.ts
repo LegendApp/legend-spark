@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -99,4 +99,30 @@ test("every file a patch changes counts towards the build, wherever it is", () =
   }
   write(other, "changed\n");
   expect(fingerprint()).toBe(current);
+});
+
+test("desktop preparation leaves Expo's iOS podspec discovery unchanged", async () => {
+  const dir = path.join(root, "node_modules/expo-modules-autolinking/build");
+  const upstream = path.join(repository, "node_modules/expo-modules-autolinking/build");
+  for (const file of ["memoize.js", "reactNativeConfig/iosResolver.js"]) {
+    mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    cpSync(path.join(upstream, file), path.join(dir, file));
+  }
+  const { resolveDependencyConfigImplIosAsync } = createRequire(import.meta.url)(path.join(dir, "reactNativeConfig/iosResolver.js"));
+  write("probe/real", "podspec");
+  const folder = path.join(root, "probe");
+  const spec = path.join(folder, "Example.podspec");
+  symlinkSync("real", spec);
+  const previous = process.env.SPARK_DESKTOP_AUTOLINK;
+  try {
+    process.env.SPARK_DESKTOP_AUTOLINK = "macos";
+    expect((await resolveDependencyConfigImplIosAsync({ path: folder })).podspecPath).toBe(spec);
+    delete process.env.SPARK_DESKTOP_AUTOLINK;
+    expect(await resolveDependencyConfigImplIosAsync({ path: folder })).toBeNull();
+    write("probe/Other.podspec", "ordinary");
+    expect((await resolveDependencyConfigImplIosAsync({ path: folder })).podspecPath).toBe(path.join(folder, "Other.podspec"));
+  } finally {
+    if (previous === undefined) delete process.env.SPARK_DESKTOP_AUTOLINK;
+    else process.env.SPARK_DESKTOP_AUTOLINK = previous;
+  }
 });

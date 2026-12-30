@@ -1,7 +1,7 @@
 const { createRequire } = require('node:module');
 const path = require('node:path');
 const defaults = new Map();
-const desktopSession = () => process.env.SPARK_DEV_SESSION === '1' || ['macos', 'windows'].includes(process.env.SPARK_PLATFORM);
+const desktopSession = () => (!process.env.SPARK_PLATFORM && process.env.SPARK_DEV_SESSION === '1') || ['macos', 'windows'].includes(process.env.SPARK_PLATFORM);
 
 // A drop-in getDefaultConfig import: let upstream supply each target's defaults
 // before the application's existing Metro customizations are applied.

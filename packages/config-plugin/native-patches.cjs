@@ -3,7 +3,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
-const { bundledSource, sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
+const { desktopPatchesEnabled, bundledSource, sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
 
 const optionalBackends = ["react-native-enriched-markdown", "react-native-enriched-html", "react-native-webview", "@op-engineering/op-sqlite"];
 const cameraPackages = ["react-native-nitro-image", "react-native-vision-camera"];
@@ -251,6 +251,7 @@ function appPatchIssues(root) {
 
 // Metro scans platform configs even when Expo excludes RNW from autolinking.
 function guardWindowsConfig(root, app = readManifest(path.join(root, "package.json"))) {
+  if (!desktopPatchesEnabled(root)) return;
   const name = "react-native-windows";
   if (app.sparkWorkspacePatches) return guardWindowsDirectory(path.join(root, "node_modules", name));
   const req = createRequire(path.resolve(root, "package.json"));
@@ -285,6 +286,7 @@ function guardWindowsDirectory(directory) {
 }
 
 function prepareNativePatches(root, installed = []) {
+  if (!desktopPatchesEnabled(root)) return {};
   const manifestFile = path.join(root, "package.json");
   if (!fs.existsSync(manifestFile)) return {};
   const app = readManifest(manifestFile);
@@ -500,12 +502,17 @@ function patchExpoComputerName(expo) {
 // These ABI and platform adaptations are required only when building that platform.
 // Use the same conflict checks and hardlink-safe writes as app and optional patches.
 function applyRequiredPatch(root, name, version) {
+  if (!desktopPatchesEnabled(root)) return;
   const file = resolveManifest(createRequire(path.join(root, "package.json")), name);
   if (!file || readManifest(file).version !== version) throw new Error(`Spark requires ${name}@${version} for this native build.`);
   const folder = path.dirname(file);
   const text = fs.readFileSync(path.join(__dirname, "required", `${name}@${version}.patch`), "utf8");
   const receipt = path.join(folder, ".spark-required.patch");
-  const applied = fs.existsSync(receipt) ? fs.readFileSync(receipt, "utf8") : undefined;
+  // Before patch receipts, Expo autolinking was edited directly in the installed file.
+  const legacy = name === "expo-modules-autolinking" && fs.existsSync(path.join(folder, "build/utils.js")) &&
+    fs.readFileSync(path.join(folder, "build/utils.js"), "utf8").includes("if (!entry.isSymbolicLink()) return null;");
+  const applied = fs.existsSync(receipt) ? fs.readFileSync(receipt, "utf8") :
+    legacy ? text.replace("process.env.SPARK_DESKTOP_AUTOLINK !== 'macos' || ", "") : undefined;
   layerPatches(folder, name, [{ text, applied, apply: true,
     error: relative => `${name}@${version} source changed at ${relative}. Restore the pinned sources and retry.` }]);
   if (text !== applied) fs.writeFileSync(receipt, text);

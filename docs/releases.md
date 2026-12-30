@@ -107,7 +107,7 @@ the `latest` npm channel. That identity remains experimental until the
 promotion decision.
 
 The npm package and Runner are artifacts of one SDK version. Release assembly
-verifies the five adapter recipes against local build artifacts. The published SDK
+verifies the four adapter recipes against local build artifacts. The published SDK
 contains the patches and their hashes. Apps install pinned registry versions of
 Runtimes, Nitro Modules and any selected optional backends. Spark applies the
 matching diffs after install and verifies them again before native preparation.

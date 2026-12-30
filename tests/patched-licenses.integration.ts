@@ -7,7 +7,7 @@ import path from "node:path";
 const manifestFile = path.resolve(process.argv[2]!);
 const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
 const root = path.resolve(import.meta.dirname, "..");
-for (const name of ["expo-audio", "react-native-nitro-modules"]) {
+for (const name of ["react-native-nitro-modules"]) {
   const archive = path.join(path.dirname(manifestFile), manifest[name]);
   const metadata = JSON.parse(execFileSync("tar", ["-xOzf", archive, "package/package.json"], { encoding: "utf8" }));
   const provenance = execFileSync("tar", ["-xOzf", archive, "package/LICENSE.provenance"], { encoding: "utf8" });

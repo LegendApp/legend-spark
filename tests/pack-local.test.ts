@@ -5,7 +5,6 @@ import path from "node:path";
 
 vi.mock("../scripts/prepare-runtimes.ts", () => ({ packRuntimes: async () => ({}) }));
 vi.mock("../scripts/prepare-windows-libraries.ts", () => ({ packWindowsLibraries: async () => ({}) }));
-vi.mock("../scripts/prepare-audio.ts", () => ({ packAudio: async () => ({}) }));
 vi.mock("../scripts/pack-spark.ts", () => ({ packSpark: async () => "spark.tgz" }));
 vi.mock("../scripts/pack-create-spark.ts", () => ({ packCreateSpark: async () => "create-spark.tgz" }));
 vi.mock("../scripts/patch-inventory.ts", () => ({ patchedPackageNames: [] }));

@@ -6,6 +6,26 @@ const { createRequire } = require("node:module");
 const { spawnSync } = require("node:child_process");
 const { validatePackageSettings } = require("./validation.cjs");
 
+// An install or Expo config read has no implicit desktop target in a shared project.
+function desktopPatchesEnabled(root, install = false) {
+  const target = process.env.SPARK_PLATFORM;
+  if (target && target !== "macos" && target !== "windows") return false;
+  if (target && !install) return true;
+  const desktop = path.join(root, "desktop.config.json");
+  const app = path.join(root, "app.json");
+  try {
+    const config = fs.existsSync(desktop) ? read(desktop) : undefined;
+    if (config?.extends) return false;
+    const platforms = config ? config.platforms ?? ["macos"] : fs.existsSync(app) && read(app).expo?.platforms;
+    if (platforms) return Array.isArray(platforms) && platforms.length > 0 && platforms.every(p => p === "macos" || p === "windows");
+  } catch (error) {
+    // Let the config loader report invalid input. Never infer desktop from it during install.
+    if (error instanceof SyntaxError) return false;
+    throw error;
+  }
+  return !install;
+}
+
 const sources = new Map();
 const offeredUpgrades = new Set();
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -273,6 +293,7 @@ async function question(message) {
   try { return await input.question(message); } finally { input.close(); }
 }
 async function ensurePatchRegistry(root, options = {}) {
+  if (!desktopPatchesEnabled(root)) return;
   object(options, ["fetcher", "cache", "notice", "writeCache", "tty", "ask", "install"], "options");
   const source = await fetchRegistry(root, options);
   if (!source) return;
@@ -330,4 +351,4 @@ async function ensurePatchRegistry(root, options = {}) {
   assertRegistryVersions(root);
 }
 function patchSourceSHA(root) { return sourceFor(root)?.sha ?? "bundled"; }
-module.exports = { validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };
+module.exports = { desktopPatchesEnabled, validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };

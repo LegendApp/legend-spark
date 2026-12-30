@@ -139,7 +139,6 @@ function merge(base, override) {
 // Expo tools read this generated transport file. All framework consumers resolve
 // the canonical source; the generated file is never edited by SDK commands.
 function prepareConfig(root) {
-  require("./native-patches.cjs").prepareNativePatches(root);
   if (isExpoProject(root)) return readConfig(root);
   if (isUniversal(root)) {
     const file = path.join(root, "app.config.js");

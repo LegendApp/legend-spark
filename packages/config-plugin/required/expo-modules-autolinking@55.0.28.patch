@@ -10,7 +10,7 @@ diff --git a/build/utils.js b/build/utils.js
 +        const files = await Promise.all(entries.map(async (entry) => {
 +            if (!filter(entry.name)) return null;
 +            if (entry.isFile()) return entry;
-+            if (!entry.isSymbolicLink()) return null;
++            if (process.env.SPARK_DESKTOP_AUTOLINK !== 'macos' || !entry.isSymbolicLink()) return null;
 +            const stat = await fs_1.default.promises.stat(path_1.default.join(targetPath, entry.name)).catch(() => null);
 +            return stat?.isFile() ? entry : null;
 +        }));

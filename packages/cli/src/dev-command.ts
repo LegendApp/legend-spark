@@ -37,31 +37,29 @@ export function devArguments(args: string[]) {
 
 export function devTargets(platforms: string[], initial?: string, host = hostPlatform()) {
   if (initial && !platforms.includes(initial)) throw new Error(`Platform ${initial} is not supported by this project`);
-  const desktop = initial && ["macos", "windows"].includes(initial) ? initial
-    : platforms.includes(host) ? host : platforms.find(p => ["macos", "windows"].includes(p));
-  return { desktop, initial: selectTarget(platforms, initial) };
+  const selected = selectTarget(platforms, initial ?? (platforms.includes(host) ? host : undefined));
+  return { desktop: ["macos", "windows"].includes(selected) ? selected : undefined, initial: selected };
 }
 
 export async function devCommand(args: string[]) {
   const options = devArguments(args);
   const start = path.resolve(options.project ?? process.cwd());
   if (options.expo.includes("--help") || options.expo.includes("-h")) {
-    console.log("spark dev options:\n  --project <directory>    Application directory\n  --platform <platform>    Initial launch target; all declared platforms stay available\n  --runner-binary <path>  Register and use a Spark Runner\n  --app-arg <value>        Pass a desktop launch argument (repeatable)\n  --no-open                Wait for a launch key (explicit Expo launch flags still apply)\n\nAll other options belong to expo start:\n");
+    console.log("spark dev options:\n  --project <directory>    Application directory\n  --platform <platform>    Mobile and web targets use Expo without desktop preparation\n  --runner-binary <path>  Register and use a Spark Runner\n  --app-arg <value>        Pass a desktop launch argument (repeatable)\n  --no-open                Wait for a launch key (explicit Expo launch flags still apply)\n\nAll other options belong to expo start:\n");
     const child = spawnProcess(nodeCommand(start, "expo", "expo", ["start", "--help"]), { cwd: start, stdin: "inherit", stdout: "inherit", stderr: "inherit" });
     process.exitCode = await child.exited;
     return;
   }
   const root = findProject(start);
   ensureProjectVersion(root);
-  await ensurePatchRegistry(root);
-  const { desktop, initial } = devTargets(supportedPlatforms(root), options.platform ?? process.env.SPARK_PLATFORM);
-  // This selects only desktop build/signature state in the supervisor. Expo's
-  // child uses shared development config and chooses each JS graph per request.
-  process.env.SPARK_PLATFORM = desktop ?? initial;
+  const expoTarget = options.expo.find(arg => ["--ios", "--android", "--web"].includes(arg))?.slice(2);
+  const { desktop, initial } = devTargets(supportedPlatforms(root), options.platform ?? expoTarget ?? process.env.SPARK_PLATFORM);
+  process.env.SPARK_PLATFORM = initial;
   const expo = [...options.expo];
-  if (!options.noOpen && ["ios", "android", "web"].includes(initial)) expo.push(`--${initial}`);
+  if (!options.noOpen && !expoTarget && ["ios", "android", "web"].includes(initial)) expo.push(`--${initial}`);
   if (desktop) {
-    await dev(root, options.prebuiltBinary, expo, !!options.noOpen || initial !== desktop || (desktop === "windows" ? process.platform !== "win32" : process.platform !== "darwin"), options.appArgs);
+    await ensurePatchRegistry(root);
+    await dev(root, options.prebuiltBinary, expo, !!options.noOpen || (desktop === "windows" ? process.platform !== "win32" : process.platform !== "darwin"), options.appArgs);
   } else {
     if (options.prebuiltBinary) throw new Error("--runner-binary needs a desktop platform in desktop.config.json");
     prepareConfig(root);

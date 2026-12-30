@@ -110,7 +110,7 @@ try {
   // Since #524 enriched-html is an app-owned optional backend; install it to exercise web pin repair.
   const consumerManifest = manifest(archive, "19.2.0");
   const pins = sdkPins();
-  writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ ...consumerManifest, overrides: { ...pins, "expo-asset": "55.0.20" }, dependencies: { ...consumerManifest.dependencies, ...pins, "react-native-enriched-html": "1.1.1" } }, null, 2) + "\n");
+  writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ ...consumerManifest, overrides: { ...pins, "expo-asset": "55.0.20" }, dependencies: { ...consumerManifest.dependencies, ...pins, "expo-audio": "55.0.18", "react-native-enriched-html": "1.1.1" } }, null, 2) + "\n");
   const install = await runNpm(consumer, managerInstallArgs("npm"));
   if (install.status !== 0) throw new Error(`Compatible packed consumer install failed (${install.status}):\n${install.output}`);
 
@@ -181,6 +181,9 @@ try {
     throw new Error("Disabling WebView did not undo its SDK patch");
   writeFileSync(appFile, JSON.stringify(app));
   assertNativePatchPreflight(consumer);
+  const audio = path.join(consumer, "node_modules/expo-audio");
+  if (existsSync(path.join(audio, ".spark-base.patch")) || JSON.parse(readFileSync(path.join(audio, "package.json"), "utf8")).spark)
+    throw new Error("Spark modified Expo Audio");
   if (existsSync(path.join(consumer, "spark-packages"))) throw new Error("Unexpected vendored dependency archives");
 
   const incompatible = path.join(root, "incompatible"); mkdirSync(incompatible);
@@ -226,7 +229,7 @@ try {
     }
   }
 
-  console.log(`PASS: full ${VERSION} Spark archive ${archiveName} (sha256 ${archiveHash}) installed with ${managerResults.map(result => `${result.manager}@${result.version}${result.singletonVerified ? " (single React/RN/Expo paths)" : " (not tested)"}`).join(", ")}; packed CLI ran on Node and Bun for all installed managers and resolved npm ${cliToolchain.npm} with tar ${cliToolchain.tar} and ws ${cliToolchain.ws}; React DOM public peer remained optional and the fixture supplied its matching web renderer; complete public declarations typechecked with npm; npm rejected React 18.2.0 peer conflict; installed CLI applied all five SDK patches twice. Lifecycle scripts and native compilation were intentionally skipped.`);
+  console.log(`PASS: full ${VERSION} Spark archive ${archiveName} (sha256 ${archiveHash}) installed with ${managerResults.map(result => `${result.manager}@${result.version}${result.singletonVerified ? " (single React/RN/Expo paths)" : " (not tested)"}`).join(", ")}; packed CLI ran on Node and Bun for all installed managers and resolved npm ${cliToolchain.npm} with tar ${cliToolchain.tar} and ws ${cliToolchain.ws}; React DOM public peer remained optional and the fixture supplied its matching web renderer; complete public declarations typechecked with npm; npm rejected React 18.2.0 peer conflict; installed CLI applied all four SDK patches twice. Lifecycle scripts and native compilation were intentionally skipped.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

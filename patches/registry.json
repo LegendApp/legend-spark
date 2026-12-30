@@ -101,17 +101,6 @@
         }
       ]
     },
-    "expo-audio": {
-      "kind": "sdk",
-      "versions": [
-        {
-          "version": "55.0.18",
-          "minSpark": "0.0.4",
-          "patch": "workspace/expo-audio@55.0.18.patch",
-          "sha256": "ebc77529eb82f23c2d50cc92fff5f1a88e45f615e37c819b6847f37c5250bd88"
-        }
-      ]
-    },
     "expo-blur": {
       "kind": "patch",
       "versions": [

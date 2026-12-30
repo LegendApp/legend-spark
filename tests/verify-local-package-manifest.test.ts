@@ -5,7 +5,7 @@ import path from "node:path";
 import { expect, test } from "vitest";
 import { run } from "../packages/cli/src/commands.ts";
 import { VERSION } from "../packages/cli/src/project.ts";
-import { nativePatchRequirements } from "../scripts/native-patch-requirements.ts";
+import { bundledPatchRequirements, nativePatchRequirements } from "../scripts/native-patch-requirements.ts";
 import { patchedPackageNames } from "../scripts/patch-inventory.ts";
 import { verifyLocalPackageManifest } from "../scripts/verify-local-package-manifest.ts";
 
@@ -27,7 +27,7 @@ test("local manifest acceptance checks all archives against current provenance a
       manifest[name] = filename;
       provenance[name] = { file: filename, sha256: hash(readFileSync(archive)), patchHash: expected.patchHash, version: expected.version };
     }
-    const temporarySdk = await pack(root, output, "fixture-spark.tgz", { name: "@legendapp/spark", version: VERSION, spark: { nativePatchRequirements: requirements } });
+    const temporarySdk = await pack(root, output, "fixture-spark.tgz", { name: "@legendapp/spark", version: VERSION, spark: { nativePatchRequirements: bundledPatchRequirements(framework, VERSION) } });
     const sdkFile = `legendapp-spark-${VERSION}-${hash(readFileSync(temporarySdk)).slice(0, 12)}.tgz`;
     const sdk = path.join(output, sdkFile);
     renameSync(temporarySdk, sdk);
@@ -46,7 +46,7 @@ test("local manifest acceptance checks all archives against current provenance a
     await expect(verifyLocalPackageManifest(framework, path.join(output, "manifest.json"))).rejects.toThrow("name or content hash");
     writeFileSync(sdk, originalSdk);
 
-    const staleSdk = await pack(root, output, "fixture-stale-spark.tgz", { name: "@legendapp/spark", version: "0.0.0", spark: { nativePatchRequirements: requirements } });
+    const staleSdk = await pack(root, output, "fixture-stale-spark.tgz", { name: "@legendapp/spark", version: "0.0.0", spark: { nativePatchRequirements: bundledPatchRequirements(framework, VERSION) } });
     const staleFile = `legendapp-spark-${VERSION}-${hash(readFileSync(staleSdk)).slice(0, 12)}.tgz`;
     const renamedStale = path.join(output, staleFile);
     renameSync(staleSdk, renamedStale);
@@ -54,8 +54,8 @@ test("local manifest acceptance checks all archives against current provenance a
     await expect(verifyLocalPackageManifest(framework, path.join(output, "manifest.json"))).rejects.toThrow("unexpected package identity or version");
     writeFileSync(path.join(output, "manifest.json"), JSON.stringify(manifest));
 
-    writeFileSync(path.join(output, manifest["expo-audio"]!), "modified archive");
-    await expect(verifyLocalPackageManifest(framework, path.join(output, "manifest.json"))).rejects.toThrow("modified after packing: expo-audio");
+    writeFileSync(path.join(output, manifest["react-native-webview"]!), "modified archive");
+    await expect(verifyLocalPackageManifest(framework, path.join(output, "manifest.json"))).rejects.toThrow("modified after packing: react-native-webview");
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

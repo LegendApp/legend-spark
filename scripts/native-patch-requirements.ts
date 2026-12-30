@@ -1,4 +1,4 @@
-import { audioPatchHash } from "./prepare-audio.ts";
+import { selectPatch, validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { runtimesPatchHash, runtimesRevision } from "./prepare-runtimes.ts";
 import { windowsPatchHash } from "./prepare-windows-libraries.ts";
 import { readJson } from "../packages/cli/src/project.ts";
@@ -10,7 +10,7 @@ export function assertRuntimesRevision(workspaceRevision: string) {
   }
 }
 
-/** Exact patch recipe metadata embedded in the public SDK manifest for consumers. */
+/** Maintainer archives use recipe hashes. The distributed SDK uses the actual diff hashes. */
 export function nativePatchRequirements(root: string, frameworkVersion: string) {
   const workspace = readJson(path.join(root, "patches/workspace/upstream.json")) as Record<string, { version: string; integrity: string; revision?: string }>;
   const windows = readJson(path.join(root, "patches/windows/upstream.json")) as Record<string, { version: string; integrity: string }>;
@@ -36,11 +36,18 @@ export function nativePatchRequirements(root: string, frameworkVersion: string) 
       patchHash: windowsPatchHash("react-native-webview", windows["react-native-webview"], root),
       upstreamIntegrity: windows["react-native-webview"].integrity,
     },
-    "expo-audio": {
-      version: workspace["expo-audio"].version,
-      patchHash: audioPatchHash(root),
-      upstreamIntegrity: workspace["expo-audio"].integrity,
-    },
   };
   return { schema: 1 as const, frameworkVersion, packages };
+}
+
+export function bundledPatchRequirements(root: string, version: string) {
+  const registry = validateRegistry(readJson(path.join(root, "patches/registry.json")));
+  const result = nativePatchRequirements(root, version);
+  for (const [name, requirement] of Object.entries(result.packages)) {
+    const pin = selectPatch(registry.libraries[name]!, requirement.version, version);
+    const digest = pin?.sdkSha256 ?? pin?.sha256;
+    if (!digest) throw new Error(`Missing bundled SDK patch for ${name}@${requirement.version}`);
+    requirement.patchHash = digest;
+  }
+  return result;
 }

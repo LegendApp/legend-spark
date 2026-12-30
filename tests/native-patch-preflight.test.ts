@@ -11,7 +11,7 @@ import { VERSION } from "../packages/cli/src/project.ts";
 import { build } from "../packages/cli/src/build.ts";
 
 const requiredNames = ["@react-native-runtimes/core", "react-native-nitro-modules"];
-const optionalNames = ["@op-engineering/op-sqlite", "react-native-webview", "expo-audio"];
+const optionalNames = ["@op-engineering/op-sqlite", "react-native-webview"];
 const fixtureRequirements = {
   schema: 1 as const,
   frameworkVersion: VERSION,
@@ -67,13 +67,9 @@ test("packed preflight accepts matching patches and rejects absent, wrong-versio
   expect(validatePackedNativePatches(stale, fixtureRequirements).join(" ")).toContain("matching patched");
 });
 
-test("optional Expo Audio is checked only when it is present in the selected native graph", () => {
-  expect(validatePackedNativePatches(packedFixtures(), fixtureRequirements)).toEqual([]);
-  const audio = { name: "expo-audio", version: "1.1.1", spark: { sdk: true, patchHash: "b".repeat(64), upstreamIntegrity: "sha512-upstream" } };
-  expect(validatePackedNativePatches([...packedFixtures(), { name: "expo-audio", json: audio } as any], {
-    ...fixtureRequirements,
-    packages: { ...fixtureRequirements.packages, "expo-audio": { version: "1.1.1", patchHash: "a".repeat(64), upstreamIntegrity: "sha512-upstream" } },
-  }).join(" ")).toContain("expo-audio@1.1.1");
+test("Expo Audio requires no Spark adapter or receipt", () => {
+  const audio = { name: "expo-audio", json: { name: "expo-audio", version: "55.0.18" } };
+  expect(validatePackedNativePatches([...packedFixtures(), audio], fixtureRequirements)).toEqual([]);
 });
 
 test("workspace adapter stamps only after every patch hunk is applied and verifies idempotently", () => {

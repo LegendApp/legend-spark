@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { run } from "../packages/cli/src/commands.ts";
 import { readJson, VERSION } from "../packages/cli/src/project.ts";
-import { nativePatchRequirements } from "./native-patch-requirements.ts";
+import { bundledPatchRequirements, nativePatchRequirements } from "./native-patch-requirements.ts";
 import { patchedPackageNames, validatePatchedArchive, type PackageProvenance } from "./patch-inventory.ts";
 
 export async function verifyLocalPackageManifest(root: string, manifestPath: string) {
@@ -29,7 +29,7 @@ export async function verifyLocalPackageManifest(root: string, manifestPath: str
   const sdk = JSON.parse(await run(root, ["tar", "-xOzf", sdkPath, "package/package.json"], { capture: true }));
   if (sdk.name !== "@legendapp/spark" || sdk.version !== VERSION) throw new Error("Local Spark archive has an unexpected package identity or version.");
   const requirements = nativePatchRequirements(root, VERSION);
-  if (JSON.stringify(sdk.spark?.nativePatchRequirements) !== JSON.stringify(requirements)) throw new Error("Local Spark archive native patch requirements do not match the checked-in recipes.");
+  if (JSON.stringify(sdk.spark?.nativePatchRequirements) !== JSON.stringify(bundledPatchRequirements(root, VERSION))) throw new Error("Local Spark archive native patch requirements do not match the checked-in recipes.");
 
   for (const name of patchedPackageNames) {
     const filename = manifest[name];

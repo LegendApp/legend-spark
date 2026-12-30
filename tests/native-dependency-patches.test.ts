@@ -259,17 +259,23 @@ test("wrong and missing versions fail before native files or receipts are writte
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-test("mobile native configuration discovers cameras without a direct application dependency", () => {
+test.each(["ios", "android", "web"])("%s leaves Expo configuration and transitive dependencies untouched", async target => {
   const { root, packages } = fixture(true);
   const previous = process.env.SPARK_PLATFORM;
   try {
-    process.env.SPARK_PLATFORM = "ios";
-    const require = createRequire(import.meta.url);
-    const { withSparkNative } = require("../packages/cli/src/expo-native.cjs");
-    const config = withSparkNative({ dependencies: { "other-library": { root: "/other" } } }, root);
-    expect(config.dependencies[names[1]].root).toBe(realpathSync(path.join(packages, names[1])));
-    expect(config.dependencies["react-native-nitro-modules"].root).toBe(realpathSync(path.join(packages, "react-native-nitro-modules")));
-    expect(config.dependencies["other-library"]).toEqual({ root: "/other" });
+    process.env.SPARK_PLATFORM = target;
+    const req = createRequire(import.meta.url);
+    const { withSparkNative } = req("../packages/cli/src/expo-native.cjs");
+    const { withSparkExpo } = req("../packages/config-plugin/expo.cjs");
+    const original = { dependencies: { "other-library": { root: "/other" } } };
+    expect(withSparkNative(original, root)).toBe(original);
+    expect(withSparkExpo(original, root)({})).toBe(original);
+    await req("../packages/config-plugin/patch-registry.cjs").ensurePatchRegistry(root, { fetcher: () => { throw new Error("unexpected registry access"); } });
+    expect(prepareNativePatches(root)).toEqual({});
+    for (const name of [...names, "react-native-nitro-modules"]) {
+      expect(readFileSync(path.join(packages, name, "Native.podspec"), "utf8")).toBe("upstream\n");
+      expect(existsSync(path.join(packages, name, ".spark-base.patch"))).toBe(false);
+    }
   } finally {
     if (previous === undefined) delete process.env.SPARK_PLATFORM; else process.env.SPARK_PLATFORM = previous;
     rmSync(root, { recursive: true, force: true });
@@ -422,4 +428,25 @@ test("optional pins patch packages whose exports map hides package.json", () => 
     prepareNativePatches(root);
     expect(readFileSync(path.join(directory, "Native.podspec"), "utf8")).toBe("patched\n");
   } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test("universal installs defer dependency patches until desktop preparation", () => {
+  const { root, packages } = fixture();
+  const previous = process.env.SPARK_PLATFORM;
+  const { desktopPatchesEnabled } = createRequire(import.meta.url)("../packages/config-plugin/patch-registry.cjs");
+  try {
+    writeFileSync(path.join(root, "desktop.config.json"), JSON.stringify({ platforms: ["macos", "ios", "android"] }));
+    delete process.env.SPARK_PLATFORM;
+    expect(desktopPatchesEnabled(root, true)).toBe(false);
+    expect(prepareNativePatches(root)).toEqual({});
+    const file = path.join(packages, names[0], "Native.podspec");
+    expect(readFileSync(file, "utf8")).toBe("upstream\n");
+    process.env.SPARK_PLATFORM = "macos";
+    expect(desktopPatchesEnabled(root, true)).toBe(false);
+    prepareNativePatches(root);
+    expect(readFileSync(file, "utf8")).toBe("patched\n");
+  } finally {
+    if (previous === undefined) delete process.env.SPARK_PLATFORM; else process.env.SPARK_PLATFORM = previous;
+    rmSync(root, { recursive: true, force: true });
+  }
 });

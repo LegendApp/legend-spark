@@ -19,10 +19,5 @@
     "revision": "58710c25c6e505dcc1292ee54d855408a6f7a42d",
     "url": "https://registry.npmjs.org/@react-native-runtimes/core/-/core-0.1.0-alpha.2.tgz",
     "integrity": "sha512-of6A8BXTnIziF/+CaDQmIY0saC+5TpegJhs4CCkRXIhspWluSt3AcI/hYBwgHimJxH8BIsXpQ6JJT0EFZfq25g=="
-  },
-  "expo-audio": {
-    "version": "55.0.18",
-    "url": "https://registry.npmjs.org/expo-audio/-/expo-audio-55.0.18.tgz",
-    "integrity": "sha512-izDr80hhHXkfIZn0TXdCheUhWEVRV205a6j0gdhgJ9se36C9Yo+REyaqFrEI1La4p95vPXvaH7UkAx/EGRKNHQ=="
   }
 }

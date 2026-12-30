@@ -17,10 +17,10 @@ test("dev consumes spark options and forwards Expo flags and aliases unchanged",
   for (const args of [["--runner-binary"], ["--platform", "--clear"], ["--project="], ["--no-open=false"]]) expect(() => devArguments(args)).toThrow();
 });
 
-test("initial mobile launch keeps host desktop actions available", () => {
+test("mobile launch does not prepare a desktop runtime", () => {
   const platforms = ["ios", "android", "web", "macos", "windows"];
-  expect(devTargets(platforms, "ios", "macos")).toEqual({ initial: "ios", desktop: "macos" });
-  expect(devTargets(platforms, "web", "windows")).toEqual({ initial: "web", desktop: "windows" });
+  expect(devTargets(platforms, "ios", "macos")).toEqual({ initial: "ios", desktop: undefined });
+  expect(devTargets(platforms, "web", "windows")).toEqual({ initial: "web", desktop: undefined });
   expect(devTargets(platforms, "windows", "macos")).toEqual({ initial: "windows", desktop: "windows" });
   expect(devTargets(["ios", "android", "web"], "android")).toEqual({ initial: "android", desktop: undefined });
   expect(() => devTargets(["macos"], "ios")).toThrow("not supported");

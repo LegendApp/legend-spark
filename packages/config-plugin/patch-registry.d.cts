@@ -4,6 +4,7 @@ export type PatchRegistry = { schema: 1; libraries: Record<string, RegistryLibra
 export type RegistrySource = { registry: PatchRegistry; directory: string; sha: string; sparkVersion: string; sparkFile: string; bytes?: Map<string, string> };
 export type RegistryFinding = { name: string; version: string; file: string; root: string; owner: string; selected?: RegistryVersion; latest?: RegistryVersion; versions: string[]; fix: string; message: string };
 export type FetchOptions = { fetcher?: typeof fetch; cache?: string; notice?: (message: string) => void; writeCache?: boolean };
+export function desktopPatchesEnabled(root: string, install?: boolean): boolean;
 export function validateRegistry(value: unknown): PatchRegistry;
 export function compareVersions(a: string, b: string): number;
 export function selectPatch(library: RegistryLibrary, version: string, sparkVersion: string): RegistryVersion | undefined;

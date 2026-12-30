@@ -30,7 +30,7 @@ Expo retains `r` for reload, `j` for debugging, `m` for the dev menu, `w` for we
 
 The extension uses a process-local patch to `@expo/cli@54.0.27`, verified against the exact upstream source before startup. It does not modify installed Expo files or affect ordinary `expo start` calls. See [Expo Desktop integration](expo-desktop-integration.md#expo-development-terminal-patch) for patch maintenance.
 
-A universal project's single dev session serves iOS, Android, web, macOS, and Windows. Use Expo's `i`, `a`, and `w` keys alongside spark's `d`. `--platform ios` requests an initial iOS launch while keeping the host desktop keys. LAN is Expo's default, so a phone and the local desktop app can use the same server. The declared `platforms` list controls availability; dev does not add platform support to a desktop-only application.
+A universal project's single dev session serves iOS, Android, web, macOS, and Windows. Use Expo's `i`, `a`, and `w` keys alongside spark's `d`. An explicit `--platform ios`, `--platform android` or `--platform web` starts Expo without the desktop supervisor or desktop patch preparation. LAN is Expo's default, so a phone and the local desktop app can use the same server. The declared `platforms` list controls availability; dev does not add platform support to a desktop-only application.
 
 Native signatures and prebuilt compatibility remain desktop-specific. A missing or stale desktop runtime blocks only that desktop's bundle requests; mobile and web continue serving and receiving Fast Refresh. Native build/prebuild commands still select one target and preserve the other generated projects. A config/dependency change can restart the shared server even while desktop is incompatible.
 
@@ -119,7 +119,7 @@ Normal app development needs no flags. These remain available for automation and
 - `--project <directory>`: choose another application directory.
 - `dev --port <number>` (or `-p`): Expo chooses the port, defaulting to 8081, and handles occupied-port prompts. Desktop launches use the port Expo reports.
 - `dev --no-open`: start the server without an automatic launch. Explicit Expo flags such as `--web` still open their targets.
-- `dev --platform ios|android|web|macos|windows`: choose the initial launch target; all declared platforms stay available.
+- `dev --platform ios|android|web|macos|windows`: choose the initial launch target. Explicit mobile and web launches run Expo without preparing desktop modules. Start a desktop session separately to use the Runner.
 - `dev --clear`, `--offline`, `--lan`, `--localhost`, `--tunnel`, `--max-workers`, and other Expo start options pass through unchanged. `dev --help` includes Expo’s help.
 - `dev --go` / `--dev-client`: choose the **mobile** Expo runtime; these do not select the Spark Runner.
 - `build --dev`: build a custom Debug runtime and remember it for the next `dev` session.

@@ -1,5 +1,5 @@
 import { validateRegistryFiles } from "./patch-registry.ts";
-import { selectPatch, validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
+import { validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
 // @ts-ignore JavaScript build utility shared with the Node launcher.
 import { buildCLI } from "./build-node.mjs";
@@ -10,7 +10,7 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import os from "node:os";
-import { nativePatchRequirements } from "./native-patch-requirements.ts";
+import { bundledPatchRequirements } from "./native-patch-requirements.ts";
 
 /** One published archive; native modules retain private identities for codegen and pruning. */
 export async function packSpark(root: string, output: string, release?: ReleaseManifest) {
@@ -64,16 +64,9 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
     }
     cpSync(path.join(root, "patches/fixes"), path.join(stage, "patches/fixes"), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(stage, "package.json"), "utf8"));
-    manifest.spark = { ...manifest.spark, nativePatchRequirements: nativePatchRequirements(root, manifest.version) };
-    const pins: Record<string, string> = {};
-    for (const [name, requirement] of Object.entries(manifest.spark.nativePatchRequirements.packages) as [string, { version: string; patchHash: string }][]) {
-      const pin = selectPatch(registry.libraries[name]!, requirement.version, manifest.version);
-      const digest = pin?.sdkSha256 ?? pin?.sha256;
-      if (!digest) throw new Error(`Missing bundled SDK patch for ${name}@${requirement.version}`);
-      // Consumers apply the checked-in diff, so verify its bytes rather than the archive recipe.
-      requirement.patchHash = digest;
-      pins[name] = requirement.version;
-    }
+    const requirements = bundledPatchRequirements(root, manifest.version);
+    manifest.spark = { ...manifest.spark, nativePatchRequirements: requirements };
+    const pins = Object.fromEntries(Object.entries(requirements.packages).map(([name, pin]) => [name, pin.version]));
     const bundled = packages.filter(pkg => pkg !== publicPackage);
     if (bundled.some(pkg => pkg.json.private !== true)) throw new Error("Implementation packages must be private");
     const names = new Set(packages.map(pkg => pkg.json.name));

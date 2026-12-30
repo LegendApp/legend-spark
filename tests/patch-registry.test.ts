@@ -188,7 +188,7 @@ test("opt-out skips mismatched patched and redirected libraries and rejects unkn
 test("the registry keeps the approved existing Expo integrations without expanding ownership", () => {
   const registry = JSON.parse(readFileSync(path.join(repository, "patches/registry.json"), "utf8"));
   expect(Object.keys(registry.libraries).filter(name => /^(expo-|@expo\/)/.test(name)).sort()).toEqual([
-    "expo-application", "expo-audio", "expo-blur", "expo-clipboard", "expo-device", "expo-document-picker", "expo-font", "expo-glass-effect", "expo-haptics", "expo-image", "expo-image-manipulator", "expo-image-picker", "expo-keep-awake", "expo-localization", "expo-location", "expo-symbols", "expo-system-ui", "expo-web-browser",
+    "expo-application", "expo-blur", "expo-clipboard", "expo-device", "expo-document-picker", "expo-font", "expo-glass-effect", "expo-haptics", "expo-image", "expo-image-manipulator", "expo-image-picker", "expo-keep-awake", "expo-localization", "expo-location", "expo-symbols", "expo-system-ui", "expo-web-browser",
   ]);
 });
 

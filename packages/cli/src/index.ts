@@ -51,8 +51,9 @@ async function main() {
   if (!values.help && ["build", "prebuild"].includes(command ?? "")) {
     const root = project();
     ensureProjectVersion(root);
-    await ensurePatchRegistry(root);
     const selected = readConfig(root).expo.platforms[0];
+    process.env.SPARK_PLATFORM = selected;
+    if (selected === "macos" || selected === "windows") await ensurePatchRegistry(root);
     if (!["ios", "android", "web"].includes(selected) && (values.device || values.port)) throw new Error("--device and --port are mobile build options; use spark dev for desktop launch options.");
     if (["ios", "android", "web"].includes(selected)) {
       if (values.force) throw new Error("--force is a desktop build option.");

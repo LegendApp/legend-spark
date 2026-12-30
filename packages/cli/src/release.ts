@@ -55,7 +55,8 @@ export function packageSources(manifest?: string, release = installedRelease()):
   validateRelease(release);
   const packages = Object.entries(release.packages);
   const pins = packages.length ? Object.fromEntries(packages.map(([name, asset]) => [name, `file:./spark-packages/${packageArchiveName(name, asset)}`])) : sdkPins();
-  return { ...pins, "@legendapp/spark": VERSION };
+  // Older upgraders use this map to replace the retired Expo Audio archive.
+  return { ...(!packages.length ? { "expo-audio": "55.0.18" } : {}), ...pins, "@legendapp/spark": VERSION };
 }
 
 function packageArchiveName(name: string, asset: ReleaseAsset) {

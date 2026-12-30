@@ -1,9 +1,5 @@
 exports.withSparkNative = (original, root) => {
-  if (!['macos', 'windows'].includes(process.env.SPARK_PLATFORM)) {
-    const patched = require('@legendapp/spark-desktop-config/native-patches.cjs').prepareNativePatches(root);
-    if (!Object.keys(patched).length) return original;
-    return { ...original, dependencies: { ...patched, ...original.dependencies } };
-  }
+  if (!['macos', 'windows'].includes(process.env.SPARK_PLATFORM)) return original;
   const generated = require('./universal.cjs').nativeConfig(root);
   const dependencies = { ...original.dependencies };
   for (const [name, config] of Object.entries(generated.dependencies ?? {})) {
