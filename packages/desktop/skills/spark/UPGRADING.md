@@ -914,3 +914,44 @@ Run `spark analyze` and inspect `appEntry`, `expoNative` and, when installed,
 startup, workers, URL handling, text decoding and any Expo or Worklets features.
 For search fields, test typing, clearing and submitting. For FFF, confirm a
 known file appears after the initial scan.
+
+## 0.0.12
+
+### Upgrade desktop dependencies
+
+Run `spark upgrade --dry-run`, review the proposed pins, then run
+`spark upgrade`. The CLI replaces Spark's local archive pins with registry
+versions. Keep the existing lockfile and commit the updated manifest and
+lockfile together. Keep `spark-packages/` until you have checked that no
+workspace, override or lockfile still references those archives.
+
+If a workspace or catalog owns Spark, update the owning manifest first.
+Look for old Spark release URLs and `file:./spark-packages/` entries in
+dependencies, overrides, resolutions and pnpm overrides. Match the new
+starter pins for your platforms, including React Native macOS 0.83.2.
+If Bun keeps a patched package with the same version, move the stale
+installed copy aside and reinstall from the updated lockfile.
+
+### Review app patches
+
+Desktop builds now prepare private copies in `.spark/macos/node_modules`
+and `.spark/windows/node_modules`. A universal app prepares them when you
+build for desktop. Spark leaves mobile and web dependencies alone, including
+Expo Audio's Android notification artwork. Package-manager patches still
+affect every platform sharing that installation.
+
+Run `spark doctor`. Check existing patches for React Native macOS and
+Lottie 7.3.8 first. If an app patch only enables Lottie's macOS pod, Spark
+already includes that fix. Back up your patch, remove the duplicate file and
+its package-manager entry, then reinstall. For patches that include custom
+changes, run `spark patch <library>`, reapply only your changes in the
+temporary directory, and run `spark patch <library> --done`. Keep the
+generated patch under version control. Do not edit generated desktop copies.
+
+### Verify the upgrade
+
+Run `spark doctor` again, then rebuild each desktop runtime. Prepare once
+online so Spark can cache the verified patches for installed optional
+libraries. In a shared workspace, also launch the mobile app and check any
+features that previously relied on a desktop patch. On macOS, verify menu
+updates while a menu is open and check settings page titles while scrolling.
