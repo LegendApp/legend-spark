@@ -1,3 +1,4 @@
+import { assertCleanInstallation } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { initializeTemplate } from "./init-template.cjs";
 import { installedSparkVersion, migrateProject, planMigrations } from "./migrations.cjs";
 import { fileURLToPath } from "node:url";
@@ -11,8 +12,9 @@ export function projectSparkVersion(root: string) {
   return installed;
 }
 
-export function ensureProjectVersion(root: string, { readOnly = false } = {}) {
+export function ensureProjectVersion(root: string, { readOnly = false, startup = false } = {}) {
   const version = projectSparkVersion(root);
+  assertCleanInstallation(root, { startup });
   if (readOnly) planMigrations(root, version);
   else {
     migrateProject(root, version);

@@ -51,7 +51,7 @@ export async function devCommand(args: string[]) {
     return;
   }
   const root = findProject(start);
-  ensureProjectVersion(root);
+  ensureProjectVersion(root, { startup: true });
   const expoTarget = options.expo.find(arg => ["--ios", "--android", "--web"].includes(arg))?.slice(2);
   const { desktop, initial } = devTargets(supportedPlatforms(root), options.platform ?? expoTarget ?? process.env.SPARK_PLATFORM);
   process.env.SPARK_PLATFORM = initial;

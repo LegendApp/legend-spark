@@ -267,23 +267,52 @@ function libraryFixes(sparkFile) {
   }
   return fixes;
 }
-function installedRegistryPackages(root, source) {
-  const found = [], visited = new Set(), queue = [{ file: fs.realpathSync(path.join(root, "package.json")), app: true }];
+function* installedDependencies(root, startup = false) {
+  const visited = new Set(), queue = [{ file: fs.realpathSync(path.join(root, "package.json")), app: true }];
   while (queue.length) {
     const { file: real, app } = queue.shift();
     if (visited.has(real)) continue;
     visited.add(real);
     const pkg = read(real), directory = path.dirname(real);
+    if (!app) yield { pkg, file: real };
+    // Dev startup checks the app and the two owners of the shared native pins.
+    // Doctor and builds follow the entire dependency graph.
+    if (startup && !app && pkg.name !== "expo" && pkg.name !== "@legendapp/spark") continue;
     const req = createRequire(path.join(directory, pkg.spark?.bundledModuleRoot ?? ".", "package.json"));
     const dependencies = { ...pkg.dependencies, ...pkg.optionalDependencies, ...(app ? pkg.devDependencies : {}), ...Object.fromEntries(Object.keys(pkg.peerDependencies ?? {}).filter(name => !pkg.peerDependenciesMeta?.[name]?.optional).map(name => [name, true])) };
-    if (!app && source.registry.libraries[pkg.name]) found.push({ name: pkg.name, version: pkg.version, file: real, root: directory });
     for (const name of Object.keys(dependencies)) {
       const dependency = resolveManifest(req, name);
       if (dependency) queue.push({ file: dependency, app: false });
     }
   }
+}
+function installedRegistryPackages(root, source) {
+  const found = [];
+  for (const { pkg, file } of installedDependencies(root)) {
+    if (source.registry.libraries[pkg.name]) found.push({ name: pkg.name, version: pkg.version, file, root: path.dirname(file) });
+  }
   return found;
 }
+
+// Earlier SDKs modified installed dependencies. An incremental upgrade can retain
+// those files even after the lockfile points at an upstream package.
+function assertCleanInstallation(root, { startup = false } = {}) {
+  root = fs.realpathSync(root);
+  const req = createRequire(path.join(root, "package.json"));
+  const sdk = resolveManifest(req, "@legendapp/spark");
+  // The Spark source workspace deliberately builds its own adapters in place.
+  if (!sdk || !read(sdk).spark?.bundledModuleRoot) return;
+  const stale = [];
+  for (const { pkg, file } of installedDependencies(root, startup)) {
+    const receipt = pkg.spark;
+    if (receipt?.dependencyPatch?.schema === 1 || receipt?.workspacePatch?.schema === 1 ||
+        (receipt?.sdk === true && receipt.patchHash && (receipt.upstreamRevision || receipt.upstreamIntegrity))) {
+      stale.push(path.relative(root, path.dirname(file)));
+    }
+  }
+  if (stale.length) throw new Error(`Stale Spark patches in installed dependencies:\n${stale.sort().join("\n")}\nFix: Stop Metro, move the affected node_modules aside and reinstall from the updated lockfile at the workspace root. Then run spark doctor.`);
+}
+
 function sharedRoot(root, file) {
   const normalized = fs.realpathSync(file).split(path.sep), index = normalized.lastIndexOf("node_modules");
   // pnpm's virtual store is beneath the actual shared installation root.
@@ -401,4 +430,4 @@ async function ensurePatchRegistry(root, options = {}) {
   if (reinstalls.size) await loadInstalled(root, source, options);
 }
 function patchSourceSHA(root) { return sourceFor(root)?.sha ?? "bundled"; }
-module.exports = { resolveManifest, desktopPatchesEnabled, validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };
+module.exports = { assertCleanInstallation, resolveManifest, desktopPatchesEnabled, validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };

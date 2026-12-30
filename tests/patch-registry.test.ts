@@ -4,7 +4,7 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { assertRegistryVersions, compareVersions, ensurePatchRegistry, fetchRegistry, hash, patchSourceSHA, registryFindings, selectPatch, validateRegistry, type PatchRegistry } from "../packages/config-plugin/patch-registry.cjs";
+import { assertCleanInstallation, assertRegistryVersions, compareVersions, ensurePatchRegistry, fetchRegistry, hash, patchSourceSHA, registryFindings, selectPatch, validateRegistry, type PatchRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { prepareNativePatches } from "../packages/config-plugin/native-patches.cjs";
 import { generateRegistry, validateRegistryFiles } from "../scripts/patch-registry.ts";
 
@@ -389,4 +389,42 @@ test("a blocked GitHub API still allows hash-checked downloads from the SDK revi
     "https://api.github.com/repos/LegendApp/legend-spark/commits/main",
     `https://raw.githubusercontent.com/LegendApp/legend-spark/${sha}/patches/example-lib@1.0.0.patch`,
   ]);
+});
+
+test("detects stale shared patches without touching nested, hoisted or private copies", () => {
+  const { root, library } = fixture();
+  const app = path.join(root, "apps/mobile");
+  json(path.join(app, "package.json"), { dependencies: { "@legendapp/spark": "*", "example-lib": "*" } });
+  const nested = path.join(library, "node_modules/expo-font/package.json");
+  const manifest = path.join(library, "package.json");
+  const clean = { name: "example-lib", version: "1.0.0", dependencies: { "expo-font": "*" } };
+  const patched = { name: "expo-font", spark: { dependencyPatch: { schema: 1, patchHash: sha } } };
+  json(path.join(app, ".spark/macos/node_modules/expo-font/package.json"), patched);
+  json(nested, patched);
+  for (const spark of [{ sdk: true, upstreamIntegrity: "sha512-test", patchHash: sha }, { sdk: true, upstreamRevision: sha, patchHash: sha }, { workspacePatch: { schema: 1 } }]) {
+    json(manifest, { ...clean, spark });
+    const before = readFileSync(manifest);
+    expect(() => assertCleanInstallation(app)).toThrow(/example-lib\n.*expo-font\n.*updated lockfile/);
+    expect(readFileSync(manifest)).toEqual(before);
+  }
+  json(manifest, { ...clean, spark: { sdk: true } });
+  json(nested, { name: "expo-font" });
+  expect(() => assertCleanInstallation(app)).not.toThrow();
+});
+
+test("dev detects old Expo and SDK dependencies and accepts a clean reinstall at the same versions", () => {
+  const { root, spark } = fixture();
+  const app = path.join(root, "package.json");
+  json(app, { dependencies: { "@legendapp/spark": "*", expo: "*" } });
+  json(path.join(spark, "package.json"), { name: "@legendapp/spark", spark: { bundledModuleRoot: "vendor" }, dependencies: { "react-native-nitro-modules": "*" } });
+  json(path.join(root, "node_modules/expo/package.json"), { name: "expo", dependencies: { "expo-font": "*" } });
+  const expo = path.join(root, "node_modules/expo/node_modules/expo-font/package.json");
+  const nitro = path.join(root, "node_modules/react-native-nitro-modules/package.json");
+  const font = { name: "expo-font", version: "55.0.8" }, modules = { name: "react-native-nitro-modules", version: "0.37.0" };
+  json(expo, { ...font, spark: { dependencyPatch: { schema: 1 } } });
+  json(nitro, { ...modules, spark: { sdk: true, upstreamIntegrity: "sha512-test", patchHash: sha } });
+  expect(() => assertCleanInstallation(root, { startup: true })).toThrow(/expo-font\n.*react-native-nitro-modules\nFix: .*spark doctor/);
+  json(expo, font);
+  json(nitro, modules);
+  expect(() => assertCleanInstallation(root, { startup: true })).not.toThrow();
 });

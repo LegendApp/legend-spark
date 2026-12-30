@@ -1,4 +1,4 @@
-import { ensurePatchRegistry, fetchRegistry, registryFindings } from "@legendapp/spark-desktop-config/patch-registry.cjs";
+import { assertCleanInstallation, ensurePatchRegistry, fetchRegistry, registryFindings } from "@legendapp/spark-desktop-config/patch-registry.cjs";
 import { enrichedHtmlPinIssues } from "./enriched-html-pins.ts";
 import { publishCustomize } from "./customize-artifacts.ts";
 import type { PackageManager } from "./package-manager.ts";
@@ -258,6 +258,7 @@ Overrides: --project <directory>, --port <number>, dev --runner-binary <runtime 
       break;
     case "package": {
       if (process.platform !== "darwin") throw new Error("macOS packaging requires macOS.");
+      assertCleanInstallation(project());
       const result = await packageApp(project(), { force: !!values.force, submissionId: values["submission-id"] as string | undefined });
       if (result.pending) process.exitCode = 2;
       break;

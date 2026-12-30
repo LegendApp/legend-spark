@@ -942,6 +942,11 @@ files in place. An incremental install can keep those changes in Expo Font
 and Keep Awake even when the upgrade reports success. Keep any local edits
 backed up until you verify the clean installation.
 
+Run `spark doctor` to check for old Spark patch records. If it lists stale
+packages, check the paths for nested or hoisted installations you missed.
+Spark stops development, build and packaging commands until those records
+are gone. Direct Expo commands bypass this check.
+
 ### Review app patches
 
 Desktop builds now prepare private copies in `.spark/macos/node_modules`

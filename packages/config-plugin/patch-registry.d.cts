@@ -22,3 +22,4 @@ export function readPatch(source: RegistrySource, entry: RegistryVersion): Buffe
 export function bundledPatches(sparkFile: string): string;
 export function libraryFixes(sparkFile: string): Record<string, Record<string, string>>;
 export function resolveManifest(req: NodeJS.Require, name: string): string | undefined;
+export function assertCleanInstallation(root: string, options?: { startup?: boolean }): void;
