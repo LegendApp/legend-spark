@@ -62,7 +62,7 @@ export function optionalBackendIssues(root: string, inherited = false): Dependen
           if (!dependencies[name] || !installed) issues.set(name, {
             package: name, found: dependencies[name] ? "(not installed)" : "(not declared)",
             expected: defaults.overrides[name], missing: true,
-            where: ["dependencies", name, `Install for ${imported.fileName} in ${path.relative(root, file)}${["react-native-webview", "@op-engineering/op-sqlite"].includes(name) ? ", keeping the SDK archive override (spark upgrade)" : ""}`],
+            where: ["dependencies", name, `Install for ${imported.fileName} in ${path.relative(root, file)}${["react-native-webview", "@op-engineering/op-sqlite"].includes(name) ? ", keeping the SDK version pin (spark upgrade)" : ""}`],
           });
         }
       }

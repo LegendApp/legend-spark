@@ -14,7 +14,7 @@ cd MyApp
 npm run macos
 ```
 
-The published CLI uses matching GitHub release assets for patched native dependencies and automatically downloads the macOS ARM64 Spark Runner on first desktop launch. JavaScript edits use Fast Refresh. Native changes require a compatible runtime rebuild and native build tools.
+Spark applies bundled patches to pinned npm dependencies. The published CLI automatically downloads the macOS ARM64 Spark Runner on first desktop launch. JavaScript edits use Fast Refresh. Native changes require a compatible runtime rebuild and native build tools.
 
 Source/local archives without embedded release metadata require a registered local SDK; see the repository setup guide.
 

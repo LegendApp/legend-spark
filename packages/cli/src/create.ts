@@ -3,7 +3,7 @@ import { writePackageConfig } from "./package-manager-config.ts";
 import { initializeTemplate } from "./init-template.cjs";
 import { installedSparkVersion, migrateProject, refreshPointers } from "./migrations.cjs";
 import { creationManifest } from "./local.ts";
-import { installedRelease, materializeReleasePackages, packageSources, verifyMaterializedReleasePackages } from "./release.ts";
+import { installedRelease, materializeReleasePackages, packageSources, sdkPins, verifyMaterializedReleasePackages } from "./release.ts";
 import { packageManager, applyOverrides, localArchive, managerCommand, type PackageManager } from "./package-manager.ts";
 import { run } from "./commands.ts";
 import { packArchive } from "./pack-archive.ts";
@@ -34,11 +34,12 @@ export async function refreshLocalPackages(root: string, manifest: string, selec
   }
   const manager = packageManager(root, selectedManager);
   const overrides = { ...pins };
+  const adapters = sdkPins();
   for (const [name, file] of Object.entries(readJson(manifest))) {
-    const archive = localArchive(path.resolve(path.dirname(manifest), file as string));
+    const archive = adapters[name] ?? localArchive(path.resolve(path.dirname(manifest), file as string));
     overrides[name] = archive;
     if (pkg.dependencies?.[name]) pkg.dependencies[name] = archive;
-    if (pkg.allowScripts?.[name]) pkg.allowScripts[archive] = true;
+    if (pkg.allowScripts?.[name] && archive.startsWith("file:")) pkg.allowScripts[archive] = true;
   }
   applyOverrides(pkg, overrides, manager);
   writePackageConfig(root, pkg, manager, root, [...Object.keys(enrichedHtmlPins), "react-dom"]);
@@ -66,7 +67,7 @@ export async function create(root: string, archiveManifest: string | undefined, 
     const pkg = readJson(path.join(temporary, "package.json"));
     const release = archiveManifest ? undefined : installedRelease();
     const archives = packageSources(archiveManifest, release);
-    if (pkg.dependencies["@react-native-runtimes/core"] && !archives["@react-native-runtimes/core"]) throw new Error("This SDK lacks the patched Runtimes archive. Repack or install the complete SDK.");
+    if (pkg.dependencies["@react-native-runtimes/core"] && !archives["@react-native-runtimes/core"]) throw new Error("This SDK lacks the Runtimes version pin. Repack or install the complete SDK.");
     if (release) await materializeReleasePackages(release, temporary);
     const overrides: Record<string, string> = {};
     for (const [name, file] of Object.entries(archives)) {
@@ -108,7 +109,7 @@ export async function create(root: string, archiveManifest: string | undefined, 
       await run(root, managerCommand(manager, ["install"]));
     }
   } finally { rmSync(temporary, { recursive: true, force: true }); }
-  if (!archiveManifest) {
+  if (!archiveManifest && Object.keys(installedRelease()?.packages ?? {}).length) {
     const release = installedRelease();
     if (release) verifyMaterializedReleasePackages(release, root);
     const ignoreFile = path.join(root, ".gitignore");

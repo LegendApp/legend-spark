@@ -32,21 +32,30 @@ export function installedRelease(): ReleaseManifest | undefined {
   const file = path.join(import.meta.dirname, "release.json");
   return existsSync(file) ? validateRelease(readJson(file)) : undefined;
 }
-/** Local SDK archives keep their manifest-relative paths; release archives become portable project-relative files. */
+export function sdkPins(): Record<string, string> {
+  const file = path.join(import.meta.dirname, "sdk-pins.json");
+  if (existsSync(file)) return readJson(file);
+  const workspace = path.resolve(import.meta.dirname, "../../../patches/workspace/upstream.json");
+  const pins = readJson(workspace) as Record<string, { version: string }>;
+  return Object.fromEntries(Object.entries(pins).map(([name, pin]) => [name, pin.version]));
+}
+// Older upgraders load this function from the target CLI to replace their file: overrides.
 export function packageSources(manifest?: string, release = installedRelease()): Record<string, string> {
-  let sources: Record<string, string>;
   if (manifest) {
-    sources = Object.fromEntries(Object.entries(readJson(manifest)).map(([name, relative]) => {
+    const sources = sdkPins();
+    for (const [name, relative] of Object.entries(readJson(manifest))) {
+      if (Object.hasOwn(sources, name)) continue;
       const file = path.resolve(path.dirname(manifest), relative as string);
       if (!existsSync(file)) throw new Error(`Missing SDK archive: ${file}`);
-      return [name, localArchive(file)];
-    }));
-  } else {
-    if (!release) throw new Error("This SDK has no published release metadata. Pack or register a local SDK first.");
-    validateRelease(release);
-    sources = { ...Object.fromEntries(Object.entries(release.packages).map(([name, asset]) => [name, `file:./spark-packages/${packageArchiveName(name, asset)}`])), "@legendapp/spark": VERSION };
+      sources[name] = localArchive(file);
+    }
+    return sources;
   }
-  return sources;
+  if (!release) throw new Error("This SDK has no published release metadata. Pack or register a local SDK first.");
+  validateRelease(release);
+  const packages = Object.entries(release.packages);
+  const pins = packages.length ? Object.fromEntries(packages.map(([name, asset]) => [name, `file:./spark-packages/${packageArchiveName(name, asset)}`])) : sdkPins();
+  return { ...pins, "@legendapp/spark": VERSION };
 }
 
 function packageArchiveName(name: string, asset: ReleaseAsset) {
@@ -56,6 +65,7 @@ function packageArchiveName(name: string, asset: ReleaseAsset) {
 /** Download and verify release bytes before installing; relative vendored files survive moves and ordinary clones. */
 export async function materializeReleasePackages(release: ReleaseManifest, projectRoot: string, fetcher: typeof fetch = fetch) {
   validateRelease(release);
+  if (!Object.keys(release.packages).length) return;
   const directory = path.join(projectRoot, "spark-packages");
   mkdirSync(directory, { recursive: true });
   const pending = Object.entries(release.packages).map(([name, asset]) => ({ name, asset, file: path.join(directory, packageArchiveName(name, asset)) }));
@@ -102,6 +112,7 @@ export async function materializeReleasePackages(release: ReleaseManifest, proje
 /** Recheck vendored bytes immediately before a package manager can run lifecycle scripts. */
 export function verifyMaterializedReleasePackages(release: ReleaseManifest, projectRoot: string) {
   validateRelease(release);
+  if (!Object.keys(release.packages).length) return;
   const directory = path.join(projectRoot, "spark-packages");
   for (const [name, asset] of Object.entries(release.packages)) {
     const file = path.join(directory, packageArchiveName(name, asset));

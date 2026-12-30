@@ -115,8 +115,10 @@ test("single Spark archive resolves public exports and preserves private native 
     writeFileSync(path.join(app, "desktop.config.json"), JSON.stringify({ name: "Packed", version: "1.0.0", projectId: "packed-test", macos: { bundleIdentifier: "org.example.packed" }, platforms: ["macos"] }));
     const req = createRequire(path.join(app, "package.json"));
     const producer = createRequire(path.join(framework, "package.json"));
-    for (const name of ["react-native-vision-camera", "react-native-nitro-image", "react-native-nitro-modules", "react-native-enriched-markdown", "react-native-enriched-html", "diff"])
+    for (const name of ["@react-native-runtimes/core", "react-native-vision-camera", "react-native-nitro-image", "react-native-nitro-modules", "react-native-enriched-markdown", "react-native-enriched-html", "diff"])
       cpSync(path.dirname(producer.resolve(`${name}/package.json`)), path.join(app, "node_modules", name), { recursive: true });
+    // The workspace stores the camera-only receipt separately from the full Nitro adapter.
+    rmSync(path.join(app, "node_modules/react-native-nitro-modules/.spark-base.patch"), { force: true });
     const manifest = req("@legendapp/spark/package.json");
     expect(readFileSync(path.join(destination, "skills/spark/SKILL.md"))).toEqual(readFileSync(path.join(framework, "packages/desktop/skills/spark/SKILL.md")));
     expect(readFileSync(path.join(destination, "skills/spark/UPGRADING.md"))).toEqual(readFileSync(path.join(framework, "packages/desktop/skills/spark/UPGRADING.md")));
@@ -296,6 +298,10 @@ test("Create Spark archive is peer-free and runs without installing the framewor
     expect(existsSync(path.join(destination, "README.md"))).toBe(true);
     expect(existsSync(path.join(destination, "LICENSE"))).toBe(true);
     expect(manifest.name).toBe("@legendapp/create-spark");
+    expect(JSON.parse(readFileSync(path.join(destination, "dist/sdk-pins.json"), "utf8"))).toMatchObject({
+      "@react-native-runtimes/core": "0.1.0-alpha.2", "react-native-nitro-modules": "0.37.0",
+      "react-native-webview": "16.0.0", "@op-engineering/op-sqlite": "18.2.1", "expo-audio": "55.0.18",
+    });
     expect(manifest.version).toBe(VERSION);
     expect(manifest.private).toBeUndefined();
     expect(manifest.publishConfig).toEqual({ access: "public", tag: "next" });

@@ -1,3 +1,4 @@
+import { sdkPins } from "../packages/cli/src/release.ts";
 import { packArchive } from "../packages/cli/src/pack-archive.ts";
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, copyFileSync, mkdirSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -7,13 +8,12 @@ import { readJson, writeJson } from "../packages/cli/src/project.ts";
 
 export async function packTemplates(root: string, output: string, packages: Record<string, string>) {
   const templates: Record<string, string> = {};
-  const sdk = Object.entries(packages);
-  const local = Object.fromEntries(sdk.map(([name, file]) => [name, `file:./sdk/${file}`]));
+  const pins = sdkPins();
+  const sdk = Object.entries(packages).filter(([name]) => !pins[name]);
+  const local = { ...pins, ...Object.fromEntries(sdk.map(([name, file]) => [name, `file:./sdk/${file}`])) };
   for (const [variant, folder] of Object.entries({ macos: "blank-typescript", windows: "windows", universal: "universal" })) {
     const source = path.join(root, "packages/cli/templates", folder);
     const pkg = readJson(path.join(source, "package.json"));
-    // Every desktop SDK carries the pinned cross-platform Runtimes archive.
-    if (pkg.dependencies["@react-native-runtimes/core"] && !local["@react-native-runtimes/core"]) continue;
     const temporary = mkdtempSync(path.join(os.tmpdir(), "spark-template-"));
     try {
       cpSync(source, temporary, { recursive: true });

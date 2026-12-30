@@ -107,13 +107,10 @@ the `latest` npm channel. That identity remains experimental until the
 promotion decision.
 
 The npm package and Runner are artifacts of one SDK version. Release assembly
-validates source/recipe provenance, the five required patched native packages,
-archive hashes, size and version metadata. Patched dependency archives are staged
-under project-relative `spark-packages/` paths so generated projects and ordinary
-clones retain the exact verified inputs. Installation verifies those bytes before
-invoking the selected package manager. See the packer and release tests for the
-current implementation; do not substitute an unverified cache or producer
-workspace path.
+verifies the five adapter recipes against local build artifacts. The published SDK
+contains the patches and their hashes. Apps install pinned registry versions of
+Runtimes, Nitro Modules and any selected optional backends. Spark applies the
+matching diffs after install and verifies them again before native preparation.
 
 ## Automated release
 
@@ -328,7 +325,7 @@ It refuses to overwrite `artifacts/releases/<version>`; preserve staged bytes
 and use a new version when inputs change.
 
 Successful assembly writes `artifacts/releases/<version>` with the public npm
-tarball, patched dependency tarballs, Runner ZIP, `runner-manifest.json`,
+tarball, Runner ZIP, `runner-manifest.json`,
 `checksums.txt`, and source/artifact provenance. Do not replace existing release
 bytes to recover from a checksum mismatch; investigate and stage a new candidate
 when inputs change.

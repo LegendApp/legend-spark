@@ -56,7 +56,7 @@ Only source modules reachable from the app are worker entry points in production
 
 ## Existing projects
 
-Replace `@legendapp/spark/runtimes` imports with `@react-native-runtimes/core`. The previous framework `createRuntime` helper has been removed; use upstream `ThreadedRuntime.run(name, task, ...args)` and `ThreadedRuntime.destroy(name)` as above. Declare core in the app dependencies when migrating an older project with `npm install @react-native-runtimes/core@0.1.0-alpha.2`; retain the SDK-pinned archive override installed by the SDK refresh.
+Replace `@legendapp/spark/runtimes` imports with `@react-native-runtimes/core`. The previous framework `createRuntime` helper has been removed; use upstream `ThreadedRuntime.run(name, task, ...args)` and `ThreadedRuntime.destroy(name)` as above. Declare core in the app dependencies when migrating an older project with `npm install @react-native-runtimes/core@0.1.0-alpha.2`. Keep the registry version pinned by Spark.
 
 Refreshing local SDK packages upgrades the exact original generated entry/Metro pair. For customized projects, compose these changes manually while retaining your other configuration:
 
@@ -150,7 +150,7 @@ To force inclusion, add `"react-native-worklets"` to `include` in `desktop.confi
 
 ## Pinned source and local distribution
 
-The SDK pack step fetches Margelo's repository at `58710c25c6e505dcc1292ee54d855408a6f7a42d`, applies the checked-in patches, and includes a normal patched core tarball in the SDK manifest. App installation needs no patch hook or upstream checkout. Core is `0.1.0-alpha.2`; Nitro is pinned to `0.37.0`.
+Apps install `@react-native-runtimes/core@0.1.0-alpha.2` and `react-native-nitro-modules@0.37.0` from npm. Spark applies the matching bundled patches after install and before native builds. Only maintainers need the pinned upstream checkout to regenerate the adapter.
 
 `patches/react-native-runtimes-macos.patch` contains the five-file macOS port for an upstream PR. `patches/react-native-runtimes-integration.patch` separately adds graph-selected entry generation, dispatcher cleanup and a worker-only event fallback. The packaging recipe and patches participate in the archive cache key; generated Nitro sources participate in native compatibility fingerprints. Keep these pins together until an upstream version replaces the patches.
 

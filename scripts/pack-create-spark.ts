@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { packArchive } from "../packages/cli/src/pack-archive.ts";
 import { run } from "../packages/cli/src/commands.ts";
-import { validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
+import { sdkPins, validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
 
 export async function packCreateSpark(root: string, output: string, release?: ReleaseManifest) {
   const temporary = mkdtempSync(path.join(os.tmpdir(), "create-spark-package-"));
@@ -22,6 +22,7 @@ export async function packCreateSpark(root: string, output: string, release?: Re
     cpSync(path.join(source, "README.md"), path.join(temporary, "README.md"));
     cpSync(path.join(root, "LICENSE"), path.join(temporary, "LICENSE"));
     writeFileSync(path.join(temporary, "package.json"), JSON.stringify(manifest, null, 2) + "\n");
+    writeFileSync(path.join(temporary, "dist/sdk-pins.json"), JSON.stringify(sdkPins(), null, 2) + "\n");
     if (release) writeFileSync(path.join(temporary, "dist/release.json"), JSON.stringify(validateRelease(release), null, 2) + "\n");
     const archive = path.join(temporary, "create-spark.tgz");
     await packArchive(temporary, archive);

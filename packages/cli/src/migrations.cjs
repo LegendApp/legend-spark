@@ -141,6 +141,20 @@ function planMigrations(root, version, { automatic = false, fromVersion } = {}) 
   /** @type {import('./migration-helpers.cjs').ManualStep[]} */
   const manualSteps = [];
   for (const step of pending) step.apply(createMigrationContext(root, step.version, changes, manualSteps));
+  // npm retains file: resolutions when the registry version is the same. Only
+  // invalidate Spark-generated archives during an upgrade that will run install.
+  if (!automatic && fromVersion !== undefined && fromVersion !== version) {
+    const context = createMigrationContext(root, version, changes, manualSteps);
+    context.editJson('package-lock.json', lock => {
+      const packages = /** @type {Record<string, {resolved?: string}>} */ (lock.packages);
+      for (const [key, entry] of Object.entries(packages ?? {})) {
+        const name = key.split('node_modules/').pop();
+        if (!name || !['@react-native-runtimes/core', 'react-native-nitro-modules', 'expo-audio', '@op-engineering/op-sqlite', 'react-native-webview'].includes(name)) continue;
+        const prefix = 'file:spark-packages/' + name.replace(/^@/, '').replace('/', '-') + '-';
+        if (entry.resolved?.startsWith(prefix) && /^[a-f0-9]{64}\.tgz$/.test(entry.resolved.slice(prefix.length))) delete packages[key];
+      }
+    });
+  }
   planPointers(createMigrationContext(root, version, changes, manualSteps));
   if (manualSteps.length) {
     const context = createMigrationContext(root, version, changes, manualSteps);

@@ -65,7 +65,7 @@ The archive bundles the private implementation modules, including the CLI,
 configuration plugin, and native sources. Their private package identities remain
 available to codegen, autolinking, and production pruning; they are not separate
 public dependencies to install. Internal source packages are marked private.
-SDK manifests also retain patched third-party archives and test fixtures.
+Local SDK manifests retain patched third-party archives for build verification and test fixtures. Consumer templates use registry versions and the patches bundled in Spark.
 
 Changing the packed native metadata changes compatibility signatures. Rebuild
 Spark Runner from the matching SDK before testing an application with this layout.

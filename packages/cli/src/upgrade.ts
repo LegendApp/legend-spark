@@ -65,7 +65,7 @@ export async function upgrade(root: string, dryRun = false) {
       console.log("No app files changed.");
       return;
     }
-    // Verified patched packages must be present before changing their file: pins.
+    // Older targets need their archives before changing file: pins.
     await releaseTools.materializeReleasePackages(manifest, root);
     releaseTools.verifyMaterializedReleasePackages(manifest, root);
     // Scripts and native dependency declarations must reach the installer too.

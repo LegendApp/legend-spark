@@ -176,3 +176,20 @@ test("0.0.11 warns about both macOS MMKV stores once and leaves migration to the
   expect(notes).toContain("<bundle id>/Spark/mmkv");
   expect(planMigrations(root, "0.0.11").versions).toEqual([]);
 });
+
+test("upgrading invalidates only Spark's old npm archive resolutions, including nested copies", () => {
+  const root = app("0.0.11");
+  const file = path.join(root, "package-lock.json");
+  const resolved = `file:spark-packages/react-native-webview-${"a".repeat(64)}.tgz`;
+  const keep = {
+    "node_modules/other": { resolved },
+    "node_modules/react-native-webview": { resolved: "file:spark-packages/my-webview.tgz" },
+    "node_modules/react-native-nitro-modules": { resolved: "https://registry.npmjs.org/nitro.tgz" },
+  };
+  const lock = { lockfileVersion: 3, packages: { ...keep, "node_modules/expo/node_modules/react-native-webview": { resolved } } };
+  writeFileSync(file, JSON.stringify(lock));
+  const plan = planMigrations(root, "0.0.12", { fromVersion: "0.0.11" });
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(lock);
+  expect(JSON.parse(plan.changes.find(change => change.file === "package-lock.json")!.after!)).toEqual({ lockfileVersion: 3, packages: keep });
+  expect(planMigrations(root, "0.0.11", { automatic: true, fromVersion: "0.0.11" }).changes.some(change => change.file === "package-lock.json")).toBe(false);
+});

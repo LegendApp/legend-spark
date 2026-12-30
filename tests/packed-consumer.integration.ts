@@ -1,9 +1,10 @@
+import { sdkPins } from "../packages/cli/src/release.ts";
 import { VERSION } from "../packages/cli/src/project.ts";
 import { spawnProcess, which } from "../packages/cli/src/process.ts";
 import { packSpark } from "../scripts/pack-spark.ts";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
@@ -108,7 +109,8 @@ try {
   const consumer = path.join(root, "consumer"); mkdirSync(consumer);
   // Since #524 enriched-html is an app-owned optional backend; install it to exercise web pin repair.
   const consumerManifest = manifest(archive, "19.2.0");
-  writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ ...consumerManifest, dependencies: { ...consumerManifest.dependencies, "react-native-enriched-html": "1.1.1" } }, null, 2) + "\n");
+  const pins = sdkPins();
+  writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ ...consumerManifest, overrides: { ...pins, "expo-asset": "55.0.20" }, dependencies: { ...consumerManifest.dependencies, ...pins, "react-native-enriched-html": "1.1.1" } }, null, 2) + "\n");
   const install = await runNpm(consumer, managerInstallArgs("npm"));
   if (install.status !== 0) throw new Error(`Compatible packed consumer install failed (${install.status}):\n${install.output}`);
 
@@ -151,21 +153,35 @@ try {
   // Fresh and upgraded apps record their installed version before native preflight.
   mkdirSync(path.join(consumer, ".spark"));
   writeFileSync(path.join(consumer, ".spark/version"), VERSION + "\n");
-  const cli = path.join(consumer, "node_modules/.bin/spark");
   const webPins = await runNpm(consumer, ["exec", "--", "spark", "build", "--dev"]);
   if (webPins.status === 0 || !webPins.output.includes("Run npm install")) throw new Error(`Installed CLI did not repair outdated enriched-html web pins:\n${webPins.output}`);
   const reinstall = await runNpm(consumer, managerInstallArgs("npm"));
   if (reinstall.status !== 0) throw new Error(`Web pin reinstall failed:\n${reinstall.output}`);
-  const before = new Set([".spark", "macos", "windows"].filter(name => existsSync(path.join(consumer, name))));
-  const rejected = await spawnProcess([cli, "build", "--dev"], { cwd: consumer, env: { ...process.env, CI: "1" }, stdout: "pipe", stderr: "pipe" });
-  const [rejectStatus, rejectOut, rejectErr] = await Promise.all([rejected.exited, new Response(rejected.stdout!).text(), new Response(rejected.stderr!).text()]);
-  const rejectOutput = `${rejectOut}\n${rejectErr}`;
-  if (rejectStatus === 0 || !/Native patch preparation stopped before changing project files:/m.test(rejectOutput)) throw new Error(`Installed CLI did not reject missing patch receipts with an actionable preflight error:\n${rejectOutput}`);
-  if (readFileSync(path.join(consumer, ".spark/version"), "utf8") !== VERSION + "\n" ||
-      readdirSync(path.join(consumer, ".spark")).some(entry => entry !== "version" && entry !== "logs"))
-    throw new Error("Native preflight rejection changed recorded project state");
-  const after = new Set([".spark", "macos", "windows"].filter(name => existsSync(path.join(consumer, name))));
-  if ([...after].some(name => !before.has(name))) throw new Error(`Native preflight rejection wrote project state: ${[...after].filter(name => !before.has(name)).join(", ")}`);
+  // With lifecycle scripts disabled, native preparation must repair a plain registry install.
+  const cliRoot = path.join(consumer, "node_modules/@legendapp/spark/vendor/node_modules/@legendapp/spark-cli/dist");
+  const { assertNativePatchPreflight } = await import(path.join(cliRoot, "native-patch-preflight.js"));
+  const { installedRelease, packageSources } = await import(path.join(cliRoot, "release.js"));
+  const sources = packageSources(undefined, installedRelease());
+  for (const [name, version] of Object.entries(pins)) {
+    if (sources[name] !== version) throw new Error(`Upgrade would not replace the archive for ${name}`);
+  }
+  assertNativePatchPreflight(consumer);
+  assertNativePatchPreflight(consumer);
+  for (const name of Object.keys(pins)) {
+    const installed = JSON.parse(readFileSync(path.join(consumer, "node_modules", name, "package.json"), "utf8"));
+    if (!installed.spark?.workspacePatch?.patchHash || installed.spark.workspacePatch.patchHash !== pkg.spark.nativePatchRequirements.packages[name].patchHash)
+      throw new Error(`Missing SDK patch receipt for ${name}`);
+  }
+  const appFile = path.join(consumer, "package.json");
+  const app = JSON.parse(readFileSync(appFile, "utf8"));
+  writeFileSync(appFile, JSON.stringify({ ...app, spark: { patches: { "react-native-webview": false } } }));
+  assertNativePatchPreflight(consumer);
+  const webview = path.join(consumer, "node_modules/react-native-webview");
+  if (existsSync(path.join(webview, ".spark-base.patch")) || JSON.parse(readFileSync(path.join(webview, "package.json"), "utf8")).spark?.workspacePatch)
+    throw new Error("Disabling WebView did not undo its SDK patch");
+  writeFileSync(appFile, JSON.stringify(app));
+  assertNativePatchPreflight(consumer);
+  if (existsSync(path.join(consumer, "spark-packages"))) throw new Error("Unexpected vendored dependency archives");
 
   const incompatible = path.join(root, "incompatible"); mkdirSync(incompatible);
   writeFileSync(path.join(incompatible, "package.json"), JSON.stringify(manifest(archive, "18.2.0"), null, 2) + "\n");
@@ -193,6 +209,14 @@ try {
       verifyCliToolchain(directory);
       await verifyCliRuntimes(directory);
       const managerRequire = createRequire(path.join(directory, "package.json"));
+      const sdkFile = managerRequire.resolve("@legendapp/spark/package.json");
+      const sdkRequire = createRequire(sdkFile);
+      const { prepareNativePatches } = sdkRequire("./vendor/node_modules/@legendapp/spark-desktop-config/native-patches.cjs");
+      prepareNativePatches(directory);
+      prepareNativePatches(directory);
+      const runtimes = sdkRequire.resolve("@react-native-runtimes/core/package.json");
+      if (!JSON.parse(readFileSync(runtimes, "utf8")).spark?.workspacePatch) throw new Error(`${manager} missed Runtimes patch`);
+      createRequire(runtimes)("./metro.js");
       if (managerRequire("@legendapp/spark/config").readConfig === undefined || managerRequire("@legendapp/spark/metro").withDesktop === undefined) throw new Error(`${manager} packed config/Metro exports did not resolve`);
       if (new Set(Object.values(resolved)).size !== 3) throw new Error(`${manager} did not resolve one consumer path each for React, React Native, and Expo`);
       managerResults.push({ manager, version: version.output.trim(), singletonVerified: true });
@@ -202,7 +226,7 @@ try {
     }
   }
 
-  console.log(`PASS: full ${VERSION} Spark archive ${archiveName} (sha256 ${archiveHash}) installed with ${managerResults.map(result => `${result.manager}@${result.version}${result.singletonVerified ? " (single React/RN/Expo paths)" : " (not tested)"}`).join(", ")}; packed CLI ran on Node and Bun for all installed managers and resolved npm ${cliToolchain.npm} with tar ${cliToolchain.tar} and ws ${cliToolchain.ws}; React DOM public peer remained optional and the fixture supplied its matching web renderer; complete public declarations typechecked with npm; npm rejected React 18.2.0 peer conflict; installed CLI rejected an unpatched native graph before project writes. Lifecycle scripts and native compilation were intentionally skipped.`);
+  console.log(`PASS: full ${VERSION} Spark archive ${archiveName} (sha256 ${archiveHash}) installed with ${managerResults.map(result => `${result.manager}@${result.version}${result.singletonVerified ? " (single React/RN/Expo paths)" : " (not tested)"}`).join(", ")}; packed CLI ran on Node and Bun for all installed managers and resolved npm ${cliToolchain.npm} with tar ${cliToolchain.tar} and ws ${cliToolchain.ws}; React DOM public peer remained optional and the fixture supplied its matching web renderer; complete public declarations typechecked with npm; npm rejected React 18.2.0 peer conflict; installed CLI applied all five SDK patches twice. Lifecycle scripts and native compilation were intentionally skipped.`);
 } finally {
   rmSync(root, { recursive: true, force: true });
 }

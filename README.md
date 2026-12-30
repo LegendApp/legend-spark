@@ -70,7 +70,7 @@ New apps include thin AI instruction pointers in `AGENTS.md`, `CLAUDE.md`, and `
 
 Run the app's installed `spark upgrade --dry-run` to preview the newest release on its current channel (`next` for preview versions, `latest` for stable versions). `spark upgrade` updates the SDK and tested pins, installs with the app's detected npm/pnpm/Yarn/Bun manager, then applies versioned migrations and refreshes the AI pointers. `spark dev`, `spark build`, and `spark doctor` repair safe migration drift automatically; other pending changes stop with upgrade guidance. See [upgrading apps](docs/development.md#upgrade-an-app).
 
-The published CLI resolves patched dependencies from the matching GitHub release and downloads the macOS ARM64 Spark Runner from that GitHub release on first desktop launch. A source/local archive without embedded release metadata still needs a registered local SDK. Windows preview, not yet verified; this release workflow does not supply a Windows Runner.
+Apps install pinned dependencies from npm. Spark applies the bundled patches after installation and before native builds. The published CLI downloads the macOS ARM64 Spark Runner from that GitHub release on first desktop launch. A source/local archive without embedded release metadata still needs a registered local SDK. Windows preview, not yet verified; this release workflow does not supply a Windows Runner.
 
 ## Quick start from source
 

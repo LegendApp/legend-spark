@@ -1,5 +1,5 @@
 import { validateRegistryFiles } from "./patch-registry.ts";
-import { validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
+import { selectPatch, validateRegistry } from "../packages/config-plugin/patch-registry.cjs";
 import { validateRelease, type ReleaseManifest } from "../packages/cli/src/release.ts";
 // @ts-ignore JavaScript build utility shared with the Node launcher.
 import { buildCLI } from "./build-node.mjs";
@@ -65,10 +65,20 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
     cpSync(path.join(root, "patches/fixes"), path.join(stage, "patches/fixes"), { recursive: true });
     const manifest = JSON.parse(readFileSync(path.join(stage, "package.json"), "utf8"));
     manifest.spark = { ...manifest.spark, nativePatchRequirements: nativePatchRequirements(root, manifest.version) };
+    const pins: Record<string, string> = {};
+    for (const [name, requirement] of Object.entries(manifest.spark.nativePatchRequirements.packages) as [string, { version: string; patchHash: string }][]) {
+      const pin = selectPatch(registry.libraries[name]!, requirement.version, manifest.version);
+      const digest = pin?.sdkSha256 ?? pin?.sha256;
+      if (!digest) throw new Error(`Missing bundled SDK patch for ${name}@${requirement.version}`);
+      // Consumers apply the checked-in diff, so verify its bytes rather than the archive recipe.
+      requirement.patchHash = digest;
+      pins[name] = requirement.version;
+    }
     const bundled = packages.filter(pkg => pkg !== publicPackage);
     if (bundled.some(pkg => pkg.json.private !== true)) throw new Error("Implementation packages must be private");
     const names = new Set(packages.map(pkg => pkg.json.name));
-    const external: Record<string, string> = {};
+    // Runtimes' Metro plugin needs these before its package.json patch can take effect.
+    const external: Record<string, string> = { "@babel/parser": "7.28.5", "@babel/traverse": "7.28.5" };
     const peers: Record<string, string> = {};
     const requiredPeers = new Set<string>();
     for (const pkg of packages) {
@@ -100,6 +110,7 @@ export async function packSpark(root: string, output: string, release?: ReleaseM
       const destination = path.join(stage, "node_modules", pkg.json.name);
       await unpack(await pack(path.join(root, "packages", pkg.directory)), destination);
     }
+    writeFileSync(path.join(stage, "node_modules/@legendapp/spark-cli/dist/sdk-pins.json"), JSON.stringify(pins, null, 2) + "\n");
     if (release) writeFileSync(path.join(stage, "node_modules/@legendapp/spark-cli/dist/release.json"), JSON.stringify(validateRelease(release), null, 2) + "\n");
     manifest.dependencies = { ...external, ...Object.fromEntries(bundled.map(pkg => [pkg.json.name, pkg.json.version])) };
     manifest.bundledDependencies = bundled.map(pkg => pkg.json.name);

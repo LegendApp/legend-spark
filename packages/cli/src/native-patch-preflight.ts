@@ -25,9 +25,10 @@ export function validatePackedNativePatches(packages: Pick<NativePackage, "name"
     if (!actual) continue;
     const expected = requirements.packages[name];
     const spark = actual.spark;
+    const receipt = spark?.workspacePatch ?? spark;
     if (!expected || typeof expected.version !== "string" || !/^[a-f0-9]{64}$/.test(expected.patchHash) ||
-        (!expected.upstreamIntegrity && !expected.upstreamRevision) || actual.version !== expected.version || spark?.sdk !== true || spark.patchHash !== expected.patchHash ||
-        spark.upstreamIntegrity !== expected.upstreamIntegrity || spark.upstreamRevision !== expected.upstreamRevision) {
+        (!expected.upstreamIntegrity && !expected.upstreamRevision) || actual.version !== expected.version || spark?.sdk !== true || receipt.patchHash !== expected.patchHash ||
+        receipt.upstreamIntegrity !== expected.upstreamIntegrity || receipt.upstreamRevision !== expected.upstreamRevision) {
       errors.push(`${name}@${actual.version} is not the matching patched Spark SDK package.`);
     }
   }

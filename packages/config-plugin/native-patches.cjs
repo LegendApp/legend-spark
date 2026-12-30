@@ -3,7 +3,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
-const { sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
+const { bundledSource, sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
 
 const optionalBackends = ["react-native-enriched-markdown", "react-native-enriched-html", "react-native-webview", "@op-engineering/op-sqlite"];
 const cameraPackages = ["react-native-nitro-image", "react-native-vision-camera"];
@@ -69,9 +69,11 @@ function appPatches(root, app) {
 // The receipt rewrites package.json with two-space JSON, so patch hunks target that form without the receipt.
 function withoutReceipt(text) {
   const manifest = JSON.parse(text);
+  if (manifest.spark?.workspacePatch) delete manifest.spark.workspacePatch;
   if (manifest.spark?.dependencyPatch) {
     delete manifest.spark.dependencyPatch;
-    delete manifest.spark.sdk;
+    // SDK diffs include their own manifest metadata. Keep it for reverse matching.
+    if (!manifest.spark.upstreamIntegrity && !manifest.spark.upstreamRevision) delete manifest.spark.sdk;
     delete manifest.spark.requires;
     if (!Object.keys(manifest.spark).length) delete manifest.spark;
   }
@@ -169,7 +171,25 @@ function nativePatchInventory(sparkFile, hasCamera) {
       }
     }
   }
-  return { pins, patchesRoot: source?.directory ?? patchesRoot, source };
+  // SDK adapters belong to this binary release, even when the optional patch registry updates.
+  const adapters = {};
+  const requirements = readManifest(sparkFile).spark?.nativePatchRequirements?.packages;
+  const bundled = requirements && bundledSource(directory);
+  if (bundled) for (const [name, requirement] of Object.entries(requirements)) {
+    const entry = selectPatch(bundled.registry.libraries[name], requirement.version, bundled.sparkVersion);
+    const patch = entry?.sdkPatch ?? entry?.patch;
+    if (!patch || (entry.sdkSha256 ?? entry.sha256) !== requirement.patchHash) throw new Error(`Missing matching SDK patch for ${name}`);
+    adapters[name] = { ...requirement, bytes: () => readPatch(bundled, { patch, sha256: requirement.patchHash }) };
+    // Nitro’s full SDK diff already includes both camera hunks.
+    pins[name] = adapters[name];
+  }
+  return { pins, patchesRoot: source?.directory ?? patchesRoot, source, adapters };
+}
+
+function patchBytes(inventory, name, pin) {
+  const { source, patchesRoot, adapters } = inventory;
+  if (adapters[name]) return adapters[name].bytes();
+  return source ? readPatch(source, pin) : fs.readFileSync(path.join(patchesRoot, pin.patch));
 }
 
 // A conflict must stop preparation before any files in this package change.
@@ -209,14 +229,14 @@ function appPatchIssues(root) {
       issues.push(`${own.file} patches ${name}@${own.version}, but ${manifest.version} is installed.\n  Fix: ${redo}`);
       continue;
     }
-    const candidate = inventory?.source?.registry.libraries[name]?.kind === "patch"
+    const candidate = !inventory?.adapters[name] && inventory?.source?.registry.libraries[name]?.kind === "patch"
       ? selectPatch(inventory.source.registry.libraries[name], manifest.version, inventory.source.sparkVersion) : inventory?.pins[name];
     const pin = candidate?.version === manifest.version ? candidate : undefined;
     // Package-manager patches on other libraries remain the package manager's responsibility.
     if (own.thirdParty && !pin && !fixes[name]?.[manifest.version]) continue;
     const packageRoot = fs.realpathSync(path.dirname(file));
     const enabled = app.spark?.patches?.[name] !== false, kept = file => fs.existsSync(path.join(packageRoot, file)) ? fs.readFileSync(path.join(packageRoot, file), "utf8") : undefined;
-    const text = pin && (inventory.source ? readPatch(inventory.source, pin) : fs.readFileSync(path.join(inventory.patchesRoot, pin.patch))).toString("utf8");
+    const text = pin && patchBytes(inventory, name, pin).toString("utf8");
     try {
       const spark = withFixes(text, enabled ? fixes[name]?.[manifest.version] : undefined);
       layerPatches(packageRoot, name, [
@@ -286,10 +306,11 @@ function prepareNativePatches(root, installed = []) {
   const libraries = { ...fixes, ...currentSource?.registry.libraries };
   const registryPackages = Object.keys(libraries).length ? installedRegistryPackages(root, { registry: { libraries } }) : [];
   const hasCamera = cameraPackages.some(name => dependencies[name] || registryPackages.some(pkg => pkg.name === name));
-  const { pins, patchesRoot, source } = nativePatchInventory(sparkFile, hasCamera);
+  const inventory = nativePatchInventory(sparkFile, hasCamera);
+  const { pins, adapters, source } = inventory;
   if (source) {
     for (const pkg of registryPackages) {
-      if (source.registry.libraries[pkg.name]?.kind !== "patch" || pkg.name === "react-native-nitro-modules" && !hasCamera) continue;
+      if (!adapters[pkg.name] && (source.registry.libraries[pkg.name]?.kind !== "patch" || pkg.name === "react-native-nitro-modules" && !hasCamera)) continue;
       dependencies[pkg.name] = true;
       pins[pkg.name] ??= source.registry.libraries[pkg.name].versions[0];
       if (!installed.some(entry => entry.root === pkg.root)) installed.push({ name: pkg.name, root: pkg.root, json: readManifest(pkg.file) });
@@ -346,6 +367,8 @@ function prepareNativePatches(root, installed = []) {
   const layered = new Set(), skipped = new Set();
   const queue = [appRequire, createRequire(sparkFile)].map(req => ({ req, optionalOnly: false }));
   if (source || hasCamera || optionalBackends.some(name => dependencies[name])) queue.push(...installed.map(pkg => ({ req: createRequire(path.join(pkg.root, "package.json")), optionalOnly: true })));
+  // Resolving from unrelated installed modules can find another workspace's copy.
+  const adapterRoots = new Set(registryPackages.filter(pkg => adapters[pkg.name]).map(pkg => pkg.root));
   const visited = new Set();
   const packages = {};
   for (const { req, optionalOnly } of queue) {
@@ -359,12 +382,12 @@ function prepareNativePatches(root, installed = []) {
       }
       if (!fs.existsSync(file)) throw new Error(`Spark needs ${name}@${pins[name].version}. Finish installing dependencies before native preparation.`);
       const packageRoot = fs.realpathSync(path.dirname(file));
-      if (visited.has(packageRoot)) continue;
+      if (visited.has(packageRoot) || adapters[name] && !adapterRoots.has(packageRoot)) continue;
       visited.add(packageRoot);
       const manifest = JSON.parse(fs.readFileSync(file, "utf8"));
       const library = source?.registry.libraries[name];
-      const pin = library ? selectPatch(library, manifest.version, source.sparkVersion) : pins[name];
-      if (!pin && patchDisabled(root, name, file)) { skipped.add(name); continue; }
+      const pin = library && !adapters[name] ? selectPatch(library, manifest.version, source.sparkVersion) : pins[name];
+      if ((!pin || adapters[name] && manifest.version !== adapters[name].version) && patchDisabled(root, name, file)) { skipped.add(name); continue; }
       if (!pin) throw new Error(`No compatible Spark patch for ${name}@${manifest.version}. Run spark doctor.`);
       if (pin.optional && manifest.version !== pin.version) {
         if (patchDisabled(root, name, file)) continue;
@@ -376,7 +399,7 @@ function prepareNativePatches(root, installed = []) {
         const owner = readManifest(req.resolve("./package.json"));
         throw new Error(`Spark needs ${name}@${pin.version}; found ${manifest.version} at ${packageRoot}, required by ${owner.name ?? root}. Add an override/resolution for the pinned version.`);
       }
-      const bytes = source ? readPatch(source, pin) : fs.readFileSync(path.join(patchesRoot, pin.patch));
+      const bytes = patchBytes(inventory, name, pin);
       const own = appPatch(name, manifest.version);
       const ownRoot = appRoot(name, packageRoot, manifest, own);
       const enabled = !patchDisabled(root, name, file);
@@ -386,7 +409,13 @@ function prepareNativePatches(root, installed = []) {
         relative => `Cannot apply Spark's ${name} patch to ${relative}. Reinstall dependencies before retrying.`);
       layered.add(name);
       stamp(file, installed, manifest => {
-        if (name !== "react-native-nitro-modules" && !pin.optional) {
+        if (adapters[name]) {
+          if (applied) {
+            manifest.spark.sdk = true;
+            const { version, patchHash, upstreamIntegrity, upstreamRevision } = adapters[name];
+            manifest.spark.workspacePatch = { schema: 1, version, patchHash, upstreamIntegrity, upstreamRevision };
+          } else delete manifest.spark.workspacePatch;
+        } else if (name !== "react-native-nitro-modules" && !pin.optional) {
           manifest.spark.sdk = true;
           manifest.spark.requires = pin.requires ?? [];
         }

@@ -322,7 +322,7 @@ test.each([
       writeFileSync(file, source);
       const issues = optionalBackendIssues(root);
       expect(issues).toMatchObject([{ package: name, expected: version, found: "(not declared)" }]);
-      if (["webview", "sqlite"].includes(entry)) expect(issues[0].where.at(-1)).toContain("keeping the SDK archive override (spark upgrade)");
+      if (["webview", "sqlite"].includes(entry)) expect(issues[0].where.at(-1)).toContain("keeping the SDK version pin (spark upgrade)");
     }
     writeFileSync(manifest, JSON.stringify({ dependencies: { [name]: version } }));
     expect(optionalBackendIssues(root)).toMatchObject([{ package: name, found: "(not installed)" }]);

@@ -79,9 +79,9 @@ install rather than a local CLI binary. No consumer install is needed.
 
 ## 0.0.1-next.2
 
-Baseline preview for this history. Dependency archives now travel with the app
-under `spark-packages/`; keep those verified inputs available to clones and CI.
-Do not replace patched native package archives with upstream registry versions.
+This preview stored dependency archives under `spark-packages/`. Current upgrades
+replace those file references with pinned registry versions. Spark applies the
+matching patches from the installed SDK.
 
 ## 0.0.1-next.3
 
@@ -429,7 +429,7 @@ to its own `dependencies`, retaining the SDK's tested overrides:
 | `@legendapp/spark/webview` | `react-native-webview@16.0.0` |
 | `@legendapp/spark/sqlite` | `@op-engineering/op-sqlite@18.2.1` |
 
-For WebView and SQLite, keep the matching patched SDK archive override supplied
+For WebView and SQLite, keep the exact registry version supplied
 by `spark upgrade` or `spark add desktop`. Run your package manager's install,
 then `spark doctor` and rebuild custom runtimes. Native discovery and patching
 activate only for installed app dependencies; optional peers alone do not select

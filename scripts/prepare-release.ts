@@ -75,7 +75,6 @@ await releaseCommand(root, async () => {
       const expectedVersion = name === "@react-native-runtimes/core" || name === "expo-audio" ? workspacePins[name].version : windowsPins[name].version;
       const expectedSource = name === "@react-native-runtimes/core" ? { upstreamRevision: runtimesRevision } : { upstreamIntegrity: name === "expo-audio" ? workspacePins[name].integrity : windowsPins[name].integrity };
       validatePatchedArchive(name, filename, bytes, provenance[name], metadata, expectedPatchHashes[name]!, expectedVersion, expectedSource);
-      manifest.packages[name] = asset(archive);
     }
     validateRelease(manifest);
     const npm = await packSpark(root, stage, manifest);
