@@ -1,9 +1,9 @@
 import { releaseCommand } from "../packages/cli/src/errors.ts";
 import { loadReleaseEnv } from "./release-env.ts";
-import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { credentials } from "../packages/cli/src/credentials.ts";
-import { releaseHome } from "./release-home.ts";
+import { checkReleaseSpace, releaseHome } from "./release-home.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { requireNpmTerminal } from "./npm-release.ts";
 import { cleanPublishedRunner, releaseWorkflow, signingProject, type Execute } from "./release-workflow.ts";
@@ -25,14 +25,6 @@ await releaseCommand(root, async () => {
     if (!process.versions.bun) throw new Error("Run the release with Bun: bun run release");
     if (!args.includes("--finish") && !resumeFrom && (process.platform !== "darwin" || process.arch !== "arm64")) throw new Error("This automated release targets macOS Apple Silicon");
     loadReleaseEnv(root);
-    function checkSpace(headroom = 0) {
-      const destinations = args.includes("--finish") ? [root] : ["/System/Volumes/Data", root, process.env.TMPDIR ?? "/tmp", "/Users/Shared"];
-      for (const destination of destinations) {
-        const space = statfsSync(destination);
-        const available = space.bavail * space.bsize;
-        if (available <= 15_000_000_000 + headroom) throw new Error(`Insufficient disk space on ${destination}: ${(available / 1e9).toFixed(1)} GB available. Preserve the 15 GB reserve; review cleanup before resuming.`);
-      }
-    }
     mkdirSync(path.join(root, ".spark"), { recursive: true });
     const lock = path.join(root, ".spark/release-workflow.lock");
     if (existsSync(lock)) {
@@ -44,7 +36,7 @@ await releaseCommand(root, async () => {
     const fd = openSync(lock, "wx"); writeFileSync(fd, String(process.pid)); closeSync(fd);
     const execute: Execute = async (argv, capture = false) => {
       const heavy = argv[0] === "bun" && (argv[1] === "install" || argv.includes("test") || argv.includes("release:runner")) || argv.includes("tests/packed-consumer.integration.ts");
-      if (heavy) checkSpace(10_000_000_000);
+      if (heavy) checkReleaseSpace(root, args.includes("--finish"));
       if (argv[0] === "npm" && ["publish", "dist-tag"].includes(argv[1]!)) requireNpmTerminal();
       const child = spawnProcess(argv, { cwd: root, stdin: "inherit", stdout: capture ? "pipe" : "inherit", stderr: capture ? "pipe" : "inherit", detached: true });
       const stop = () => { if (child.pid) { try { process.kill(-child.pid, "SIGTERM"); } catch (error: any) { if (error.code !== "ESRCH") throw error; } } };
