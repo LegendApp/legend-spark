@@ -58,6 +58,8 @@ test.each(["direct", "hoisted", "nested"])("Spark guards the %s Windows config M
       if (process.platform !== "win32") throw new Error("Windows CLI loaded off Windows");
       module.exports = { platforms: { windows: { npmPackageName: "react-native-windows" } } };
     `);
+    writeFileSync(path.join(windows, "legacy.js"), "patched\n");
+    writeFileSync(path.join(windows, ".spark-base.patch"), "--- a/legacy.js\n+++ b/legacy.js\n@@ -1 +1 @@\n-original\n+patched\n");
     const discover = (platform: string) => JSON.parse(execFileSync("node", ["-e", `
       Object.defineProperty(process, "platform", { value: process.argv[1] });
       console.log(JSON.stringify(require("react-native-windows/react-native.config.js")));
@@ -75,6 +77,8 @@ test.each(["direct", "hoisted", "nested"])("Spark guards the %s Windows config M
     const guarded = readFileSync(config, "utf8");
     prepareNativePatches(app);
     expect(readFileSync(config, "utf8")).toBe(guarded);
+    expect(readFileSync(path.join(path.dirname(config), "legacy.js"), "utf8")).toBe("original\n");
+    expect(readFileSync(path.join(windows, "legacy.js"), "utf8")).toBe("patched\n");
     expect(discover("darwin")).toEqual({});
     expect(discover("win32").platforms.windows.npmPackageName).toBe("react-native-windows");
   } finally { rmSync(root, { recursive: true, force: true }); }

@@ -261,15 +261,20 @@ function guardWindowsConfig(root, app = readManifest(path.join(root, "package.js
     catch (error) { if (error.code !== "MODULE_NOT_FOUND") throw error; }
   };
   const direct = declares(name) && resolve(req, name);
-  if (direct) guardWindowsDirectory(desktopCopy(root, name, path.dirname(direct), installed));
+  const guard = file => {
+    const copy = desktopCopy(root, name, path.dirname(file), installed);
+    guardWindowsDirectory(copy);
+    return copy;
+  };
+  if (direct) return guard(direct);
 
   // The macOS starter gets RNW through Expo Desktop. Resolve from its owner so
   // nested installs work and unrelated workspace packages stay untouched.
   const template = "expo-desktop-template-bare-minimum";
   const file = declares(template) && resolve(req, template);
-  if (!direct && file && readManifest(file).dependencies?.[name]) {
+  if (file && readManifest(file).dependencies?.[name]) {
     const transitive = resolve(createRequire(file), name);
-    if (transitive) guardWindowsDirectory(desktopCopy(root, name, path.dirname(transitive), installed));
+    if (transitive) return guard(transitive);
   }
 }
 
@@ -292,7 +297,7 @@ function prepareNativePatches(root, installed = []) {
   const app = readManifest(manifestFile);
   const usesSpark = app.name === "@legendapp/spark" || !!app.dependencies?.["@legendapp/spark"] || !!app.devDependencies?.["@legendapp/spark"];
   if (!usesSpark) return {};
-  guardWindowsConfig(root, app, installed);
+  const windows = guardWindowsConfig(root, app, installed);
   validatePackageSettings(app.spark, root);
   assertRegistryVersions(root);
   const appRequire = createRequire(manifestFile);
@@ -445,6 +450,12 @@ function prepareNativePatches(root, installed = []) {
     layered.add(packageRoot);
     layerApp(packageRoot, name, undefined, own, relative => `Cannot apply ${own.file} to ${relative}. Reinstall dependencies or redo it with spark patch ${name}.`);
     stamp(path.join(packageRoot, "package.json"), installed, manifest => { manifest.spark.dependencyPatch = { schema: 1, version, appPatchHash: hash(own.bytes), appRoot: ownRoot }; });
+  }
+  // Older installs left patch layers in shared RNW. Strip them from the
+  // guard-only copy before cleanup can discard it during native discovery.
+  if (windows && !layered.has(windows)) {
+    layerSpark(windows, "react-native-windows", undefined, undefined, false);
+    layered.add(windows);
   }
   const sdk = createRequire(sparkFile);
   const copies = new Map();
