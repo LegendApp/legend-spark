@@ -165,3 +165,30 @@ test("every bundled fix is named after its library and fits the installed copy",
     layerPatches(path.join(root, name), name, [{ text, apply: true, error: relative => `${name}: ${relative}` }]);
   }
 });
+
+test("nested and hoisted installs keep separate fixes and the host resolves its own copy", () => {
+  fixture();
+  const nested = "node_modules/host/node_modules/@scope/lib";
+  install("node_modules/host", "host", "1.0.0", { dependencies: { "@scope/lib": "2.0.0" } });
+  install(nested, "@scope/lib", "2.0.0");
+  write("node_modules/@legendapp/spark/patches/fixes/@scope+lib@2.0.0.patch", diff(upstream, ported));
+  write("node_modules/@legendapp/spark/patches/fixes/host@1.0.0.patch", diff(upstream, fixed));
+  app({ dependencies: { host: "1.0.0", "@scope/lib": "1.0.0", "@legendapp/spark": "1.0.0" } });
+  for (let pass = 0; pass < 2; pass++) {
+    prepareNativePatches(root);
+    expect(native(lib)).toBe(fixed);
+    expect(native(nested)).toBe(ported);
+    expect(realpathSync(path.join(effective("node_modules/host"), lib))).toBe(effective(nested));
+    for (const original of [lib, nested]) expect(readFileSync(path.join(root, original, "Native.mm"), "utf8")).toBe(upstream);
+  }
+  const previous = effective(nested);
+  rmSync(path.join(root, nested), { recursive: true });
+  prepareNativePatches(root);
+  expect(existsSync(previous)).toBe(false);
+  expect(native(lib)).toBe(fixed);
+  install(nested, "@scope/lib");
+  prepareNativePatches(root);
+  expect(effective(nested)).not.toBe(effective(lib));
+  expect(native(nested)).toBe(fixed);
+  expect(realpathSync(path.join(effective("node_modules/host"), lib))).toBe(effective(nested));
+});

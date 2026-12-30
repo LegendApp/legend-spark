@@ -83,11 +83,12 @@ function selectPatch(library, version, sparkVersion) {
   return library.versions.filter(entry => entry.version === version && compareVersions(entry.minSpark, sparkVersion) <= 0)
     .sort((a, b) => compareVersions(b.minSpark, a.minSpark))[0];
 }
+// An install can move a dependency between nested and hoisted paths during
+// this process. Node caches require.resolve results across those moves.
 function resolveManifest(req, name) {
-  try { return req.resolve(`${name}/package.json`); }
-  catch (error) {
-    if (!["ERR_PACKAGE_PATH_NOT_EXPORTED", "MODULE_NOT_FOUND"].includes(error.code)) throw error;
-    return (req.resolve.paths(name) ?? []).map(base => path.join(base, name, "package.json")).find(fs.existsSync);
+  for (const base of req.resolve.paths(name) ?? []) {
+    const file = path.join(base, name, "package.json");
+    if (fs.existsSync(file)) return fs.realpathSync(file);
   }
 }
 function bundledSource(root) {
@@ -249,10 +250,9 @@ function libraryFixes(sparkFile) {
   return fixes;
 }
 function installedRegistryPackages(root, source) {
-  const found = [], visited = new Set(), queue = [{ file: path.join(root, "package.json"), app: true }];
+  const found = [], visited = new Set(), queue = [{ file: fs.realpathSync(path.join(root, "package.json")), app: true }];
   while (queue.length) {
-    const { file, app } = queue.shift();
-    const real = fs.realpathSync(file);
+    const { file: real, app } = queue.shift();
     if (visited.has(real)) continue;
     visited.add(real);
     const pkg = read(real), directory = path.dirname(real);
@@ -383,4 +383,4 @@ async function ensurePatchRegistry(root, options = {}) {
   if (reinstalls.size) await loadInstalled(root, source, options);
 }
 function patchSourceSHA(root) { return sourceFor(root)?.sha ?? "bundled"; }
-module.exports = { desktopPatchesEnabled, validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };
+module.exports = { resolveManifest, desktopPatchesEnabled, validateRegistry, compareVersions, selectPatch, bundledSource, sourceFor, fetchRegistry, installedRegistryPackages, registryFindings, assertRegistryVersions, ensurePatchRegistry, patchSourceSHA, patchDisabled, readPatch, bundledPatches, libraryFixes, hash };

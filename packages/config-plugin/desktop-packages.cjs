@@ -2,29 +2,38 @@ const { createRequire } = require("node:module");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
-const { desktopPatchesEnabled } = require("./patch-registry.cjs");
+const { desktopPatchesEnabled, resolveManifest } = require("./patch-registry.cjs");
 
 function desktopModules(root, platform = process.env.SPARK_PLATFORM || (process.platform === "win32" ? "windows" : "macos")) {
   if (!["macos", "windows"].includes(platform)) throw new Error("Desktop packages require a desktop platform.");
   return path.join(fs.realpathSync(root), ".spark", platform, "node_modules");
 }
 
-function packages(root, platform) {
-  const copies = new Map();
+function entries(root, platform) {
+  const copies = [];
   if (!fs.existsSync(root)) return copies;
   const directory = desktopModules(root, platform);
   if (!fs.existsSync(directory)) return copies;
-  function visit(folder) {
+  function visit(folder, scoped = false) {
     for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
       if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
       const copy = path.join(folder, entry.name);
-      if (entry.name.startsWith("@") && folder === directory) { visit(copy); continue; }
+      if (entry.name.startsWith("@") && !scoped) { visit(copy, true); continue; }
       const marker = path.join(copy, ".spark-source.json");
-      if (fs.existsSync(marker)) copies.set(JSON.parse(fs.readFileSync(marker, "utf8")).source, copy);
+      if (fs.existsSync(marker)) copies.push([JSON.parse(fs.readFileSync(marker, "utf8")).source, copy]);
     }
   }
   visit(directory);
+  const instances = path.join(directory, ".instances");
+  if (fs.lstatSync(instances, { throwIfNoEntry: false })?.isDirectory()) for (const entry of fs.readdirSync(instances, { withFileTypes: true })) {
+    const modules = path.join(instances, entry.name, "node_modules");
+    if (entry.isDirectory() && fs.lstatSync(modules, { throwIfNoEntry: false })?.isDirectory()) visit(modules);
+  }
   return copies;
+}
+
+function packages(root, platform) {
+  return new Map(entries(root, platform));
 }
 
 // Expo 55 breaks equal-depth ties in favor of packages with fewer node_modules
@@ -42,22 +51,21 @@ function desktopSearchPath(root, platform) {
 }
 
 function dependency(req, name) {
-  for (const base of req.resolve.paths(name) ?? []) {
-    const dir = path.join(base, name);
-    if (fs.existsSync(path.join(dir, "package.json"))) return fs.realpathSync(dir);
-  }
+  const file = resolveManifest(req, name);
+  return file && path.dirname(file);
 }
 
 // Preserve isolated dependencies. Spark supplies dependencies added by its patches.
-function linkDependencies(source, copy, sdk) {
+function linkDependencies(source, copy, sdk, copies) {
   const original = createRequire(path.join(source, "package.json"));
   const local = createRequire(path.join(copy, "package.json"));
   const manifest = JSON.parse(fs.readFileSync(path.join(copy, "package.json"), "utf8"));
   for (const name of Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies })) {
     if (!packageName.test(name)) continue;
-    const target = dependency(original, name) || (sdk && dependency(sdk, name));
+    const upstream = dependency(original, name) || (sdk && dependency(sdk, name));
+    const target = copies?.get(upstream) ?? upstream;
     const resolved = dependency(local, name);
-    if (target === resolved || (resolved && fs.existsSync(path.join(resolved, ".spark-source.json")))) continue;
+    if (target === resolved) continue;
     const link = path.join(copy, "node_modules", name);
     if (fs.lstatSync(link, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(link);
     if (!target) continue;
@@ -89,13 +97,17 @@ function sourceKey(source) {
 
 // Only the dependency being adapted is copied. Keep Node's normal ancestor lookup
 // for peers, and preserve direct dependencies nested by npm or isolated by pnpm.
-function desktopCopy(root, name, source, installed = []) {
+function desktopCopy(root, name, source, installed = [], primary = new Map()) {
   if (!desktopPatchesEnabled(root)) throw new Error("Cannot prepare desktop dependencies for mobile.");
   if (!packageName.test(name)) throw new Error(`Invalid desktop dependency: ${name}`);
   source = fs.realpathSync(source);
   const directory = desktopModules(root);
-  const copy = path.join(directory, name);
-  if (source === copy) return copy;
+  // Keep the app resolution (or first transitive install) visible to autolinking.
+  const direct = dependency(createRequire(path.resolve(root, "package.json")), name);
+  if (!primary.has(name)) primary.set(name, direct ?? source);
+  const copy = primary.get(name) === source ? path.join(directory, name) :
+    path.join(directory, ".instances", createHash("sha256").update(source).digest("hex").slice(0, 20), "node_modules", name);
+  if (source.startsWith(directory + path.sep) && fs.existsSync(path.join(source, ".spark-source.json"))) return source;
   const project = fs.realpathSync(root);
   for (let dir = copy; dir !== project; dir = path.dirname(dir)) {
     if (fs.lstatSync(dir, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`Unexpected desktop dependency link: ${dir}`);
@@ -129,4 +141,4 @@ function desktopCopy(root, name, source, installed = []) {
   return copy;
 }
 
-module.exports = { desktopModules, desktopSearchPath, desktopCopy, packages, linkDependencies };
+module.exports = { desktopModules, desktopSearchPath, desktopCopy, packages, entries, linkDependencies };

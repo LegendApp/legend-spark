@@ -1,10 +1,10 @@
-const { desktopCopy, linkDependencies, packages: desktopPackages } = require("./desktop-packages.cjs");
+const { desktopCopy, linkDependencies, entries: desktopEntries } = require("./desktop-packages.cjs");
 const { SparkError, validatePackageSettings } = require("./validation.cjs");
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 const { createRequire } = require("node:module");
-const { desktopPatchesEnabled, bundledSource, sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
+const { resolveManifest: installedManifest, desktopPatchesEnabled, bundledSource, sourceFor, selectPatch, assertRegistryVersions, patchDisabled, installedRegistryPackages, readPatch, bundledPatches, libraryFixes } = require("./patch-registry.cjs");
 
 const optionalBackends = ["react-native-enriched-markdown", "react-native-enriched-html", "react-native-webview", "@op-engineering/op-sqlite"];
 const cameraPackages = ["react-native-nitro-image", "react-native-vision-camera"];
@@ -15,13 +15,9 @@ function readManifest(file) {
 
 // Find a package's manifest even when its exports map hides package.json, as Node finds the package.
 function resolveManifest(req, name) {
-  try { return req.resolve(`${name}/package.json`); }
-  catch (error) {
-    if (error.code !== "ERR_PACKAGE_PATH_NOT_EXPORTED") throw error;
-    const file = (req.resolve.paths(name) ?? []).map(directory => path.join(directory, name, "package.json")).find(fs.existsSync);
-    if (!file) throw error;
-    return file;
-  }
+  const file = installedManifest(req, name);
+  if (!file) throw Object.assign(new Error(`Cannot find module '${name}/package.json'`), { code: "MODULE_NOT_FOUND" });
+  return file;
 }
 
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -362,7 +358,7 @@ function prepareNativePatches(root, installed = []) {
   // Resolving from unrelated installed modules can find another workspace's copy.
   const adapterRoots = new Set(registryPackages.filter(pkg => adapters[pkg.name]).map(pkg => pkg.root));
   const visited = new Set();
-  const packages = {};
+  const packages = {}, primary = new Map();
   for (const { req, optionalOnly } of queue) {
     for (const name of active) {
       if (optionalOnly && !source && name !== "react-native-nitro-modules" && !cameraPackages.includes(name) && !optionalBackends.includes(name)) continue;
@@ -389,8 +385,8 @@ function prepareNativePatches(root, installed = []) {
         const owner = readManifest(req.resolve("./package.json"));
         throw new Error(`Spark needs ${name}@${pin.version}; found ${manifest.version} at ${original}, required by ${owner.name ?? root}. Add an override/resolution for the pinned version.`);
       }
-      const packageRoot = desktopCopy(root, name, original, installed);
-      packages[name] = { root: packageRoot };
+      const packageRoot = desktopCopy(root, name, original, installed, primary);
+      packages[name] ??= { root: packageRoot };
       queue.push({ req: createRequire(file), optionalOnly });
 
       const own = appPatch(name, manifest.version);
@@ -401,6 +397,7 @@ function prepareNativePatches(root, installed = []) {
       const applied = layerSpark(packageRoot, name, manifest.version, enabled ? patchBytes(inventory, name, pin).toString("utf8") : undefined, enabled, own,
         relative => `Cannot apply Spark's ${name} patch to ${relative}. Reinstall dependencies before retrying.`);
       layered.add(name);
+      layered.add(packageRoot);
       stamp(path.join(packageRoot, "package.json"), installed, manifest => {
         if (adapters[name]) {
           if (applied) {
@@ -421,7 +418,7 @@ function prepareNativePatches(root, installed = []) {
   for (const { name, version, file, root: original } of registryPackages) {
     if (pins[name] || !Object.hasOwn(fixes[name] ?? {}, version)) continue;
     const own = ownPatches[name] && [undefined, version].includes(ownPatches[name].version) ? appPatch(name, version) : undefined;
-    const packageRoot = desktopCopy(root, name, original, installed);
+    const packageRoot = desktopCopy(root, name, original, installed, primary);
     const ownRoot = own && path.resolve(root);
     const applied = layerSpark(packageRoot, name, version, undefined, !patchDisabled(root, name, file), own, relative => `Cannot apply Spark's fixes for ${name} to ${relative}.`);
     layered.add(packageRoot);
@@ -441,21 +438,24 @@ function prepareNativePatches(root, installed = []) {
       warnOnce(`${own.file} patches ${name}, which isn't installed.`);
       continue;
     }
-    const manifest = readManifest(file), { version } = manifest, packageRoot = desktopCopy(root, name, path.dirname(file), installed);
+    const manifest = readManifest(file), { version } = manifest, packageRoot = desktopCopy(root, name, path.dirname(file), installed, primary);
     appPatch(name, version);
     if (layered.has(packageRoot)) continue;
     const ownRoot = own && path.resolve(root);
+    layered.add(packageRoot);
     layerApp(packageRoot, name, undefined, own, relative => `Cannot apply ${own.file} to ${relative}. Reinstall dependencies or redo it with spark patch ${name}.`);
     stamp(path.join(packageRoot, "package.json"), installed, manifest => { manifest.spark.dependencyPatch = { schema: 1, version, appPatchHash: hash(own.bytes), appRoot: ownRoot }; });
   }
   const sdk = createRequire(sparkFile);
-  for (const [original, copy] of desktopPackages(root)) {
-    const name = readManifest(path.join(copy, "package.json")).name;
-    if (layered.has(name) || layered.has(copy) || ownPatches[name] && !ownPatches[name].thirdParty) {
-      linkDependencies(original, copy, sdk);
-    } else if (fs.existsSync(path.join(copy, ".spark-app.patch")) || fs.existsSync(path.join(copy, ".spark-base.patch")) || !fs.existsSync(original)) {
+  const copies = new Map();
+  for (const [original, copy] of desktopEntries(root)) {
+    if (!layered.has(copy) && (fs.existsSync(path.join(copy, ".spark-app.patch")) ||
+        fs.existsSync(path.join(copy, ".spark-base.patch")) || !fs.existsSync(original))) {
       fs.rmSync(copy, { recursive: true });
-    }
+    } else copies.set(original, copy);
+  }
+  for (const [original, copy] of copies) {
+    if (layered.has(copy)) linkDependencies(original, copy, sdk, copies);
   }
   for (const name of active) {
     if (!packages[name] && !skipped.has(name) && !pins[name].optional && app.spark?.patches?.[name] !== false) throw new Error(`Spark needs ${name}@${pins[name].version}. Finish installing dependencies before native preparation.`);

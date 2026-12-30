@@ -21,3 +21,4 @@ export function patchDisabled(root: string, name: string, file?: string): boolea
 export function readPatch(source: RegistrySource, entry: RegistryVersion): Buffer;
 export function bundledPatches(sparkFile: string): string;
 export function libraryFixes(sparkFile: string): Record<string, Record<string, string>>;
+export function resolveManifest(req: NodeJS.Require, name: string): string | undefined;
