@@ -82,7 +82,7 @@ vi.mock("../packages/cli/src/commands.ts", () => ({ run: async (_root: string, a
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
-test.each(["success", "registry unavailable", "registry mismatch", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
+test.each(["success", "runner unavailable", "runner mismatch", "registry unavailable", "registry mismatch", "next only", "draft", "stable", "stable draft", "stable next draft", "new preview", "new stable", "E404 tags", "E401 tags", "create failure", "not visible", "push failure", "fetch failure", "main moved", "partial moved", "moved retry draft", "retry", "stable newer SDK", "stable newer creator retry", "stable creator advanced", "invalid creator", "no terminal"])("release publication publishes to its channel: %s", async scenario => {
   vi.resetModules();
   state.commands = [];
   state.checks.clear();
@@ -95,7 +95,7 @@ test.each(["success", "registry unavailable", "registry mismatch", "next only", 
   state.newRelease = scenario.startsWith("new ") || scenario === "push failure" || scenario === "fetch failure";
   state.failFetch = scenario === "fetch failure";
   state.failPush = scenario === "push failure" || state.failFetch;
-  state.draft = scenario.includes("draft") || state.newRelease;
+  state.draft = scenario.includes("draft") || state.newRelease || scenario.startsWith("runner ");
   state.latest = scenario !== "next only" && scenario !== "stable next draft";
   state.tagError = scenario.endsWith(" tags") ? scenario.slice(0, 4) : "";
   const version = scenario.includes("stable") ? "0.0.1" : "0.0.1-next.3";
@@ -107,7 +107,7 @@ test.each(["success", "registry unavailable", "registry mismatch", "next only", 
   if (scenario === "stable newer creator retry") state.tags["@legendapp/create-spark"]!.latest = "0.0.2";
   const hash = createHash("sha256").update("archive bytes").digest("hex");
   state.release = { version, revision: "a".repeat(40), npm: "spark.tgz", createNpm: "create-spark.tgz",
-    sha256: { "spark.tgz": hash, "create-spark.tgz": hash, "runner-manifest.json": hash } };
+    sha256: { "spark.tgz": hash, "create-spark.tgz": hash, "runner-manifest.json": hash, "spark-runner-macos-arm64.zip": hash } };
   vi.spyOn(process, "argv", "get").mockReturnValue([process.execPath, "publish-release.ts", ...(scenario === "stable next draft" ? ["--next"] : state.latest && version.includes("-") ? ["--latest"] : [])]);
   vi.spyOn(console, "log").mockImplementation(() => {});
   const helpers = await import("../scripts/npm-release.ts");
@@ -116,6 +116,13 @@ test.each(["success", "registry unavailable", "registry mismatch", "next only", 
   if (scenario === "invalid creator") vi.mocked(helpers.verifyCreatorArchive).mockImplementation(() => { throw new Error("Invalid creator release"); });
   if (scenario === "no terminal") vi.mocked(helpers.requireNpmTerminal).mockImplementation(() => { throw new Error("Requires TTYs"); });
   vi.stubGlobal("fetch", async (url: string) => {
+    if (url.startsWith("https://github.com/")) {
+      expect(url).toBe(`https://github.com/LegendApp/legend-spark/releases/download/v${version}/spark-runner-macos-arm64.zip`);
+      expect(state.commands.some(argv => argv[2] === "edit")).toBe(state.draft);
+      expect(state.commands.some(argv => ["publish", "dist-tag"].includes(argv[1]!))).toBe(false);
+      if (scenario === "runner unavailable") return new Response(null, { status: 404 });
+      return new Response(scenario === "runner mismatch" ? "corrupt" : "archive bytes");
+    }
     expect(url).toBe(`https://raw.githubusercontent.com/LegendApp/legend-spark/${state.release.revision}/patches/registry.json`);
     expect(state.commands.some(argv => argv[1] === "push")).toBe(true);
     if (scenario === "registry unavailable") return new Response(null, { status: 404 });
@@ -140,7 +147,7 @@ test.each(["success", "registry unavailable", "registry mismatch", "next only", 
   }
   const api = () => state.commands.filter(argv => argv[0] === "gh").map(argv => argv[2]);
   const distTags = () => state.commands.filter(argv => argv[1] === "dist-tag").map(argv => argv.slice(3));
-  // Publish the patch revision before npm and keep release assets in draft until both packages are live.
+  // Both release inputs must be public before npm changes.
   const order = () => state.commands.map(argv => argv[0] === "git" ? argv[1] === "push" ? argv.includes("--atomic") ? "push" : "push tag" : argv[1] : argv[0] === "npm" && argv[1] === "publish" ? `npm ${path.basename(argv[2]!)}` : argv[1] === "release" && argv[2] !== "view" ? argv[2] : undefined).filter(Boolean);
   if (scenario === "main moved" || state.partial) {
     await expect(publication).rejects.toThrow("diverged");
@@ -150,6 +157,12 @@ test.each(["success", "registry unavailable", "registry mismatch", "next only", 
   if (state.failPush) {
     await expect(publication).rejects.toThrow(state.failFetch ? "fetch failed" : "push rejected");
     expect(order()).toEqual(state.failFetch ? [] : ["merge-base", "create", "upload", "push"]);
+    return;
+  }
+  if (scenario.startsWith("runner ")) {
+    await expect(publication).rejects.toThrow("Public Runner");
+    expect(order()).toEqual(["merge-base", "push", "edit"]);
+    expect(distTags()).toEqual([]);
     return;
   }
   if (scenario.startsWith("registry ")) {
@@ -176,7 +189,7 @@ test.each(["success", "registry unavailable", "registry mismatch", "next only", 
     const creates = state.commands.filter(argv => argv[1] === "release" && argv[2] === "create");
     expect(creates).toHaveLength(state.newRelease ? 1 : 0);
     for (const argv of creates) expect(argv).toContain("--draft");
-    expect(order()).toEqual(["merge-base", ...state.moved ? ["merge-base"] : [], ...state.newRelease ? ["create", "upload"] : [], "push", ...state.retry ? [] : ["npm spark.tgz", "npm create-spark.tgz"], ...state.draft ? ["edit"] : []]);
+    expect(order()).toEqual(["merge-base", ...state.moved ? ["merge-base"] : [], ...state.newRelease ? ["create", "upload"] : [], "push", ...state.draft ? ["edit"] : [], ...state.retry ? [] : ["npm spark.tgz", "npm create-spark.tgz"]]);
     for (const argv of [...creates, ...edits]) {
       expect(argv).toContain(version.includes("-") ? "--prerelease" : "--prerelease=false");
       expect(argv).toContain(version.includes("-") ? "--latest=false" : "--latest");

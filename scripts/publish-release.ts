@@ -90,6 +90,17 @@ await releaseCommand(root, async () => {
   });
   if (!registry.ok || !Buffer.from(await registry.arrayBuffer()).equals(readFileSync(path.join(root, "patches/registry.json"))))
     throw new Error("Public patch registry is unavailable or differs from the release. Retry the same release after GitHub serves the staged revision.");
+  const runners = Object.keys(release.sha256).filter(name => /^spark-runner-[\w-]+\.zip$/.test(name));
+  if (!runners.length) throw new Error("Missing staged Spark Runner");
+  if (existing.isDraft) await run(root, ["gh", "release", "edit", tag, "--repo", repo, "--draft=false", ...releaseFlags]);
+  // A draft's authenticated asset digest does not establish public availability.
+  for (const name of runners) {
+    const response = await fetch(`https://github.com/${repo}/releases/download/${tag}/${name}`, { signal: AbortSignal.timeout(180000) });
+    if (!response.ok || !response.body) throw new Error(`Public Runner unavailable: ${name} (HTTP ${response.status}). Retry the same release.`);
+    const digest = createHash("sha256");
+    for await (const chunk of response.body) digest.update(chunk);
+    if (digest.digest("hex") !== release.sha256[name]) throw new Error(`Public Runner hash mismatch: ${name}`);
+  }
   // npm web authentication needs the terminal; piping output disables its prompt.
   // Publish straight to the release channel: the SDK moves before the creator that pins it.
   for (const [index, name] of publishedPackages.entries()) {
@@ -107,6 +118,5 @@ await releaseCommand(root, async () => {
     }
     await waitForReleaseTags(VERSION, latest, registryCommand, undefined, name);
   }
-  if (existing.isDraft) await run(root, ["gh", "release", "edit", tag, "--repo", repo, "--draft=false", ...releaseFlags]);
   console.log(`Published ${tag} under ${channel}. Native UI and clean-machine Runner acceptance remain separate evidence.`);
 });

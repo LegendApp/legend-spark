@@ -169,8 +169,8 @@ and runs the packed-consumer integration against the **exact staged npm archive*
 After successful checks it tags the release locally, creates a draft GitHub release
 with verified assets, then pushes main and the tag atomically. The remote tag
 must resolve to the staged source before either npm package goes live because
-desktop installs can fetch SDK patches from that commit. The GitHub release
-stays in draft until both packages are verified on npm.
+desktop installs can fetch SDK patches from that commit. Spark publishes the GitHub release and
+checks every Runner download without credentials before publishing to npm.
 
 If notarization is pending or a later step fails, retry the same release command
 to continue the unfinished release automatically, or run:
@@ -340,8 +340,10 @@ bun run release:publish
 
 The publisher verifies staged checksums and repository visibility, creates a
 draft release, uploads and verifies assets, and pushes the reviewed source and tag.
-It verifies the remote tag before publishing the SDK and creator to npm. Only
-then does it publish the GitHub release. Retry the same command after a failure.
+It verifies the remote tag and public patch registry, publishes the GitHub
+release, and checks each public Runner against the staged SHA-256 digest.
+Only then does it publish the SDK and creator to npm. If npm fails, leave the
+public release intact and retry the same command with the original artifacts.
 If main already contains the revision, the retry can push the tag alone.
 Diverged history stops publication. The command does not replace
 existing assets or move tags. Run interactively if npm needs browser
@@ -372,7 +374,10 @@ The installed CLI also supports `spark create`.
 Press `d` and verify download progress, app launch, native controls, Fast Refresh,
 close/reopen, and offline reuse of the cached Runner. Interrupt a download and
 verify retry/recovery. Clone the generated project to another directory and
-reinstall from its preserved lockfile and project-relative package archives.
+reinstall from its preserved lockfile. Run desktop prebuild online at the new
+path, then repeat offline. Verify a project with an optional library whose patch
+was added after the SDK release when such a version is available. Confirm that
+an older Spark project still builds using the same Spark home directory.
 Repeat create, clone, and reinstall for each manager advertised in the release
 notes (npm, pnpm, Yarn, or Bun); list unavailable managers as `not-tested`. A
 successful package fixture or bundle is not a substitute for this recipient
