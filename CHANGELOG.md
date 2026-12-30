@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.13
+
+macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified
+
+- Bun desktop installs now recover dependencies left patched by older Spark versions. Spark retries once from the frozen workspace lockfile before preparing desktop copies.
+
 ## 0.0.12
 
 macOS 14+ (Apple Silicon) supported; Windows preview, not yet verified

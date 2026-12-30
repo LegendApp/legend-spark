@@ -915,6 +915,21 @@ startup, workers, URL handling, text decoding and any Expo or Worklets features.
 For search fields, test typing, clearing and submitting. For FFF, confirm a
 known file appears after the initial scan.
 
+## 0.0.13
+
+### Upgrade a Bun desktop app
+
+Change `"@legendapp/spark": "0.0.12"` to `"@legendapp/spark": "0.0.13"`
+and run `bun install`. If Bun kept dependencies patched by an older SDK,
+Spark now runs `bun install --force --frozen-lockfile` once at the workspace
+root during desktop postinstall. Remove any app-specific retry for stale
+Spark patches. Keep the normal desktop preparation hook.
+
+Run `bun install --frozen-lockfile` again and check that Spark does not retry.
+Run `spark doctor` and start the desktop app. If stale patches remain, stop
+Metro, move the affected node_modules aside and reinstall from the updated
+workspace lockfile.
+
 ## 0.0.12
 
 ### Upgrade desktop dependencies
