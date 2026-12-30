@@ -18,6 +18,7 @@ checks:
       - ./files#move
       - ./files#exists
       - ./files#list
+      - ./files#listEntries
       - ./files#remove
       - ./files#watch
       - ./files#writeTextIfUnchanged

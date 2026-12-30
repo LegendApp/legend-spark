@@ -62,6 +62,10 @@ export async function runChecks(onResult: (result: Check) => void | Promise<void
       await files.move(`${root}/copy`, `${root}/moved`);
       assert(!await files.exists(`${root}/copy`) && await files.exists(`${root}/moved`), "Move did not move");
       assert((await files.list(root)).some(entry => entry.name === "moved"), "Directory listing");
+      await files.mkdir(`${root}/folder`);
+      const entries = await files.listEntries(root);
+      assert(entries.some(entry => entry.name === "moved" && entry.path === `${root}/moved` && entry.type === "file"), "File entry");
+      assert(entries.some(entry => entry.name === "folder" && entry.type === "directory"), "Directory entry");
       await rejects(() => files.remove(root), "E_NOT_EMPTY");
       await files.remove(`${root}/moved`); assert(!await files.exists(`${root}/moved`), "Removal failed");
       await files.remove(`${root}/moved`);
