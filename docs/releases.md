@@ -256,6 +256,18 @@ automated checks do not perform native UI or clean-recipient Runner acceptance.
 Record those separately in the dossier. Intel macOS is not yet verified.
 Promoting npm `latest` does not change the platform support listed above.
 
+### Runner build and recovery files
+
+On macOS the release scripts keep the Runner in a private directory under
+`/Users/Shared/.legend-spark-release-<uid>-<checkout hash>`. The build uses
+this directory as its own `SPARK_HOME` because Swift can embed absolute paths
+in runtime diagnostics. Ordinary app builds keep their existing Spark home.
+
+Resume from the same checkout path and macOS account. Keep this directory
+until publication completes, including while notarization is pending. A
+successful release removes only that version’s Runner project and preserves
+the incremental build cache. Existing projects in `~/.spark` stay in place.
+
 ## Manual release prerequisites
 
 - Start from the exact reviewed source revision and confirm the approved

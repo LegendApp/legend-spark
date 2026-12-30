@@ -3,7 +3,7 @@ import { loadReleaseEnv } from "./release-env.ts";
 import { existsSync, mkdirSync, openSync, closeSync, readFileSync, rmSync, statfsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { credentials } from "../packages/cli/src/credentials.ts";
-import { sparkHome } from "../packages/cli/src/local.ts";
+import { releaseHome } from "./release-home.ts";
 import { spawnProcess } from "../packages/cli/src/process.ts";
 import { requireNpmTerminal } from "./npm-release.ts";
 import { cleanPublishedRunner, releaseWorkflow, signingProject, type Execute } from "./release-workflow.ts";
@@ -26,7 +26,7 @@ await releaseCommand(root, async () => {
     if (!args.includes("--finish") && !resumeFrom && (process.platform !== "darwin" || process.arch !== "arm64")) throw new Error("This automated release targets macOS Apple Silicon");
     loadReleaseEnv(root);
     function checkSpace(headroom = 0) {
-      const destinations = args.includes("--finish") ? [root] : ["/System/Volumes/Data", root, process.env.TMPDIR ?? "/tmp", path.dirname(sparkHome())];
+      const destinations = args.includes("--finish") ? [root] : ["/System/Volumes/Data", root, process.env.TMPDIR ?? "/tmp", "/Users/Shared"];
       for (const destination of destinations) {
         const space = statfsSync(destination);
         const available = space.bavail * space.bsize;
@@ -72,10 +72,10 @@ await releaseCommand(root, async () => {
         process.env.SPARK_DEVELOPER_ID_APPLICATION = signing.hash;
         process.env.SPARK_NOTARY_KEYCHAIN_PROFILE = signing.keychainProfile;
         if (signing.keychain) process.env.SPARK_SIGNING_KEYCHAIN = signing.keychain;
-      }, version => path.join(sparkHome(), "sdk-builds", version, "SparkRunner"));
-      if (process.exitCode === 0) {
+      }, version => path.join(releaseHome(root), "sdk-builds", version, "SparkRunner"));
+      if (process.exitCode === 0 && process.platform === "darwin") {
         try {
-          cleanPublishedRunner(sparkHome(), JSON.parse(readFileSync(path.join(root, ".spark/release-workflow.json"), "utf8")));
+          cleanPublishedRunner(releaseHome(root), JSON.parse(readFileSync(path.join(root, ".spark/release-workflow.json"), "utf8")));
         } catch (error) {
           console.warn("Release complete. Could not clean the published Runner build.", error);
         }

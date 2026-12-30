@@ -3,7 +3,7 @@ import { loadReleaseEnv } from "./release-env.ts";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import { run } from "../packages/cli/src/commands.ts";
-import { sparkHome } from "../packages/cli/src/local.ts";
+import { releaseHome } from "./release-home.ts";
 import { VERSION, readJson } from "../packages/cli/src/project.ts";
 import { packageApp } from "../packages/cli/src/package.ts";
 
@@ -15,8 +15,9 @@ await releaseCommand(root, async () => {
   const revision = (await run(root, ["git", "rev-parse", "HEAD"], { capture: true })).trim();
   // Packaging rebuilds the mirrored Runner when its fingerprint differs; that build must record the revision too.
   process.env.SPARK_RELEASE_REVISION = revision;
+  process.env.SPARK_HOME = releaseHome(root);
   await run(root, [process.execPath, "scripts/pack.ts"]);
-  const project = path.join(sparkHome(), "sdk-builds", VERSION, "SparkRunner");
+  const project = path.join(process.env.SPARK_HOME, "sdk-builds", VERSION, "SparkRunner");
   // A resumed signing run reuses its original build; a fresh invocation forces a
   // native build carrying the exact source revision instead of trusting old caches.
   if (!process.argv.includes("--resume")) await run(root, [process.execPath, "scripts/spark.mjs", "sdk", "build-runner", "--force"], { env: { SPARK_RELEASE_REVISION: revision, SPARK_RELEASE_FIXED_RUNNER: "1", SPARK_XCODEBUILD_JOBS: "6" } });
