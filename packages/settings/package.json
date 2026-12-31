@@ -1,15 +1,15 @@
 {
   "name": "@legendapp/spark-settings",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "license": "MIT",
   "main": "src/index.ts",
   "files": [
     "src"
   ],
   "dependencies": {
-    "@legendapp/spark-file-system": "0.0.12",
+    "@legendapp/spark-file-system": "0.0.13",
     "@legendapp/state": "^3.0.0-beta.42",
-    "@legendapp/spark-desktop-app": "0.0.12"
+    "@legendapp/spark-desktop-app": "0.0.13"
   },
   "private": true,
   "spark": {

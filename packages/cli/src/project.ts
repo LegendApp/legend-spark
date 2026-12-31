@@ -25,7 +25,7 @@ import { readPnpmConfig } from "./package-manager-config.ts";
 import { parsePatch } from "diff";
 export { readJson, writeJson };
 
-export const VERSION = "0.0.12";
+export const VERSION = "0.0.13";
 export type Package = { name: string; root: string; json: any };
 export type NativePackage = Package & {
   signature: string;
